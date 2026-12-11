@@ -119,6 +119,7 @@ my @OPERATOR_FAMILIES = (
             '&&=' => ['||='],
             '//=' => ['||='],
         },
+        idle => { '+=' => 0, '-=' => 0, '*=' => 1, '/=' => 1, '**=' => 1 },
     },
 );
 
@@ -201,6 +202,16 @@ sub _blank ($text) {
 # An operand in the idle table leaves the value as it is under the operator and under its replacement.
 # Zero added or subtracted never differs, and neither does one as an exponent.
 # One as a factor differs from one as a divisor for negative zero alone.
+# A compound assignment stores the value of its operator, so the same operands leave it idle.
+# The rule assumes that an overloaded or tied operand keeps these identities.
+# use integer truncates the operands of the operators below but not those of the power operator.
+# In its scope, a pair with one truncated operator stays a mutant, such as one as an exponent and one as a factor.
+my %TRUNCATED = map { $_ => 1 } qw(+ - * / % += -= *= /= %=);
+
+sub _truncation_differs ( $text, $replacement ) {
+    return ( $TRUNCATED{$text} ? 1 : 0 ) != ( $TRUNCATED{$replacement} ? 1 : 0 );
+}
+
 sub _operator_mutator ($family) {
     my %tables   = ( $family->{role} => $family->{table}, unary => $family->{unary} || {} );
     my $idle     = $family->{idle}     || {};
@@ -215,7 +226,8 @@ sub _operator_mutator ($family) {
             my $text         = $site->text;
             my $replacements = $table->{$text} or return;
             my $operand      = $site->facts->{right};
-            return if defined $operand && defined $idle->{$text} && $operand == $idle->{$text};
+            my $idle_operand = defined $operand && defined $idle->{$text} && $operand == $idle->{$text};
+            my $integer      = $site->facts->{integer};
 
             # A settled comparison gives the same result on both sides of its boundary.
             my $settled = $site->facts->{settled} ? $boundary->{$text} : undef;
@@ -225,7 +237,8 @@ sub _operator_mutator ($family) {
                     description => $_ ne q{}                              ? "replaced $text with $_" : "removed $text",
                 }
               }
-              grep { !defined $settled || $_ ne $settled } $replacements->@*;
+              grep { !defined $settled || $_ ne $settled }
+              grep { !$idle_operand    || $integer && _truncation_differs( $text, $_ ) } $replacements->@*;
         },
     );
 }

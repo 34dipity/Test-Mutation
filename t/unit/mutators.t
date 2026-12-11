@@ -672,6 +672,24 @@ subtest 'an arithmetic change without effect yields no mutant' => sub {
       'another number, another side, another operator, and a number that belongs to a tighter operator';
 };
 
+subtest 'a compound assignment without effect yields no mutant' => sub {
+    is changes( '$a += 0; $b -= 0; $c *= 1; $d /= 1; $e **= 1; $f += 0.0;', 'assignment' ), [],
+      'zero added or subtracted, and one as a factor, a divisor, or an exponent';
+    is changes( '$a += 1; $b *= 0; $c %= 1; $d -= 0 * $e; $f .= 0; $g ||= 0; $h /= 1 if $i;', 'assignment' ),
+      [ [ '+=', '-=' ], [ '*=', '/=' ], [ '%=', '*=' ], [ '-=', '+=' ], [ '.=', '=' ], [ '||=', '&&=' ] ],
+      'another number, another operator, and a compound right operand keep their mutants';
+};
+
+subtest 'one as an exponent keeps its mutant where use integer truncates the factor' => sub {
+    my $code =
+      "use integer;\n\$a ** 1; \$b **= 1; \$c * 1; \$d += 0;\n{ no integer; \$e ** 1; }\nsub f { \$_[0] ** 1 }\n";
+    is changes( $code, 'arithmetic' ), [ [ '**', '*' ], [ '**', '*' ] ],
+      'the power keeps its mutant in the scope of the pragma, the factor and an inner no integer stay idle';
+    is changes( $code, 'assignment' ), [ [ '**=', '*=' ] ], 'the power assignment keeps its mutant as well';
+    is changes( "{ use integer; }\n\$a ** 1; \$b **= 1;\n", 'arithmetic' ), [],
+      'the scope of the pragma ends with its block';
+};
+
 subtest 'a comparison with the version of Perl keeps its boundary on another version' => sub {
     my $code          = 'f() if $] < 5.010; g() if "$]" >= 5.036; h() if 5.008 > $]; i() if $] <= 5.012001;';
     my %with_boundary = ( enable => ['comparison-boundary'] );

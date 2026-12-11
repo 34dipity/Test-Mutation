@@ -124,6 +124,13 @@ subtest 'operators carry a role' => sub {
           sites_of( $code, 'operator' )->@* ],
       [qw(+0 -0 *1 +? +? *? *? **? /? +? -1 +0)],
       'an arithmetic operator names a number that is its whole right operand';
+    my $assigned = '$a += 0; $b -= 1.5; $c *= $d; $e /= 1 + $f; $g **= 1; $h .= 0; $i %= 2;';
+    is [
+        map  { $_->text . ( defined $_->facts->{right} ? $_->facts->{right} : q{?} ) }
+        grep { $_->text =~ /=\z/ } sites_of( $assigned, 'operator' )->@*
+      ],
+      [qw(+=0 -=1.5 *=? /=? **=1 .=? %=2)],
+      'an arithmetic assignment names a number that is its whole right operand';
     my $versions = '$] < 5.010; "$]" >= 5.036; 5.008 > $]; $] == 5.010; $n < 5.010; $] < $least; $] >= 5.36.0;';
     is [ map { $_->text . ( defined $_->facts->{version} ? $_->facts->{version} : q{?} ) }
           sites_of( $versions, 'operator' )->@* ],
