@@ -18,6 +18,8 @@ use Test::Mutation::Tap ();
 
 my %source = ProofRules::sources()->%*;
 my $rules  = ProofRules::lean( \%source );
+my @VERDICT_VARIANTS =
+  qw(OneTimeoutTried NoTimeoutTried ThirdTimeoutWaits UnguardedDecidedState SurvivedWithoutLoad ServedBeforeLoadCheck UnservedTimeoutIgnored LoadFailureAfterFail SwappedConflictWait LaterTimeoutReplacesWaiting UncountedTimeout PlanRevivesFailedStream DeadlineBeforeStop DetectedDuplicatesGrouped RecordedDetectorTrial);
 
 sub windows_xsubpp_output ( $xs, $report, $additional = {} ) {
     my $directory = File::Temp::tempdir( CLEANUP => 1 );
@@ -2443,6 +2445,17 @@ subtest 'proofs have independent generated inputs' => sub {
         like Test::Mutation::Source::read_bytes($path), qr/namespace BoundedWindowsProcessCapture/,
           "$name remains in the Windows capture proof model";
     }
+    my @verdict_rules = split /\n/, Test::Mutation::Source::read_bytes("$directory/VerdictRules.lean");
+    like join( "\n", @verdict_rules ), qr/namespace VerdictRules/, 'the verdict rules are generated';
+    for my $name (@VERDICT_VARIANTS) {
+        my $path = "$directory/$name.lean";
+        ok -f $path, "$name is generated";
+        next if !-f $path;
+        my @lines   = split /\n/, Test::Mutation::Source::read_bytes($path);
+        my @changed = grep { !defined $lines[$_] || $lines[$_] ne $verdict_rules[$_] } 0 .. $#verdict_rules;
+        is scalar @lines,   scalar @verdict_rules, "$name keeps the lines of the verdict rules";
+        is scalar @changed, 1,                     "$name changes exactly one verdict rule";
+    }
 
     my $runner = Test::Mutation::Source::read_bytes('xt/bin/check-measurement-proofs');
     like $runner, qr/BoundedProcessCapture\.lean/,          'the proof runner includes the bounded capture model';
@@ -2466,7 +2479,7 @@ subtest 'proofs have independent generated inputs' => sub {
         ++$dispatch_count{$1} if $row =~ /\A\[([A-Z]\w*)=>/;
     }
     my %baseline = map { $_ => 1 }
-      qw(Rules BoundedProcessCaptureRules BoundedWindowsProcessCaptureRules CacheVerificationRules ReportCompilerBoundaryRules SelfMeasurementMemoryRules);
+      qw(Rules BoundedProcessCaptureRules BoundedWindowsProcessCaptureRules CacheVerificationRules ReportCompilerBoundaryRules SelfMeasurementMemoryRules VerdictRules);
     for my $path ( sort glob "$directory/*.lean" ) {
         my ($variant) = $path =~ m{/([^/]+)[.]lean\z};
         next if !defined $variant || $baseline{$variant};
@@ -2770,6 +2783,57 @@ subtest 'self-measurement memory boundaries are source-bound proof obligations' 
     {
         like $checker, qr/\Q$variant\E/, "$variant has a checked counterexample";
     }
+};
+
+subtest 'the verdict rules that let a run skip tests are source-bound proof obligations' => sub {
+    my $builder = ProofRules->can('verdict_lean');
+    ok $builder, 'the proof rules expose the verdict model';
+    if ($builder) {
+        my $verdict = $builder->( map { Test::Mutation::Source::read_bytes("lib/Test/Mutation/$_.pm") }
+              qw(Verdict Tap Pool Runner Score) );
+        for my $flag (
+            qw(decidedGuard conflictWaits limitBeforeLoad servedAfterLoad loadFailureFirst timeoutKeepsWaiting waitsBelowBudget survivedNeedsLoad)
+          )
+        {
+            like $verdict, qr/^  \Q$flag\E := true\n/m, "$flag is bound to the production source";
+        }
+        for my $rule (
+            qw(stopFirst trialNeedsKilled dedupUndetectedOnly stepChecksInOrder concludeKeepsTheRest timeoutResultIsRead tapFailureIsKept poolEndingIsRead detectorRestartsTheJob inventoryIsRead)
+          )
+        {
+            like $verdict, qr/^def \Q$rule\E : Bool := true\n/m, "$rule is bound to the production source";
+        }
+        like $verdict, qr/^  timeoutsTried := 2\n/m, 'the proof input keeps the budget of timeouts';
+        like $verdict, qr/^  timeoutStep := 1\n/m,   'the proof input counts each timeout once';
+        like $verdict, qr/^  heldBytes := \Q${\ Test::Mutation::Tap::held_bytes() }\E\n/m,
+          'the proof input keeps the bound of the TAP reader';
+        like $verdict, qr/^    \| \.plan => \[\.planned, \.planned, \.failed, \.closed, \.failed, \.failed\]\n/m,
+          'the proof input keeps the phases after a plan line';
+    }
+
+    for my $model (qw(VerdictCore Verdict VerdictContracts)) {
+        ok -f "xt/proofs/$model.lean", "$model exists";
+    }
+    my $text = Test::Mutation::Source::read_bytes('xt/proofs/Verdict.lean');
+    for my $theorem (
+        qw(stopAtFirstDecision neutralObservationsDecideNothing skippingATestThatNeverLoads skippingATestThatNeverReaches timeoutBudget scoreIgnoresTheRepresentative detectorKeepsUndetected productionVerdictRulesAreSourceBound)
+      )
+    {
+        like $text, qr/^theorem \Q$theorem\E\b/m, "$theorem is a theorem of the bound model";
+    }
+    unlike Test::Mutation::Source::read_bytes('xt/proofs/VerdictCore.lean'), qr/^import /m,
+      'the generic model imports no generated rule';
+
+    my $runner = Test::Mutation::Source::read_bytes('xt/bin/check-measurement-proofs');
+    like $runner, qr/\Q$_\E[.]lean/, "the proof runner includes $_" for qw(VerdictCore Verdict VerdictContracts);
+
+    my $checker = Test::Mutation::Source::read_bytes('xt/proofs/check.pl');
+    like $checker, qr/verdict_rules\('VerdictRules'\)/, 'the checker compiles the production verdict rules';
+    like $checker, qr/verify_axioms\( 'VerdictContracts', 'Verdict',/,
+      'the checker verifies the verdict theorem axioms';
+    like $checker, qr/'leanchecker', qw\(VerdictCore VerdictRules Verdict VerdictContracts\)/,
+      'the kernel replays the verdict model';
+    like $checker, qr/\Q$_\E/, "$_ has a checked counterexample" for @VERDICT_VARIANTS;
 };
 
 Gate::checked( 'production modules linked to the proof', scalar keys %source, at_least => 7 );

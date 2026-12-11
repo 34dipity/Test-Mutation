@@ -12,7 +12,7 @@ local $ENV{LEAN_PATH} = $work;
 File::Copy::copy( "$inputs/$_", $_ )
   or die "copy $_: $!"
   for
-  qw(Measurement.lean Contracts.lean CacheVerification.lean CacheVerificationContracts.lean ReportCompilerBoundaries.lean ReportCompilerBoundariesContracts.lean SelfMeasurementMemory.lean SelfMeasurementMemoryContracts.lean BoundedProcessCapture.lean BoundedProcessCaptureContracts.lean BoundedWindowsProcessCapture.lean BoundedWindowsProcessCaptureContracts.lean PublicationRules.lean Publication.lean PublicationContracts.lean);
+  qw(Measurement.lean Contracts.lean CacheVerification.lean CacheVerificationContracts.lean ReportCompilerBoundaries.lean ReportCompilerBoundariesContracts.lean SelfMeasurementMemory.lean SelfMeasurementMemoryContracts.lean BoundedProcessCapture.lean BoundedProcessCaptureContracts.lean BoundedWindowsProcessCapture.lean BoundedWindowsProcessCaptureContracts.lean PublicationRules.lean Publication.lean PublicationContracts.lean VerdictCore.lean Verdict.lean VerdictContracts.lean);
 
 sub run_lean ($module) {
     open my $process, q{-|}, 'lean', '-DwarningAsError=true', '-o', "$module.olean", "$module.lean"
@@ -76,6 +76,12 @@ sub publication_rules ($variant) {
     return;
 }
 
+sub verdict_rules ($variant) {
+    File::Copy::copy( "$inputs/$variant.lean", 'VerdictRules.lean' ) or die "copy $variant: $!";
+    checked('VerdictRules');
+    return;
+}
+
 my %allowed_axiom = map { $_ => 1 } qw(propext Classical.choice Quot.sound);
 
 sub verify_axioms ( $module, $namespace, @obligations ) {
@@ -127,6 +133,12 @@ checked('SelfMeasurementMemory');
 verify_axioms( 'SelfMeasurementMemoryContracts', 'SelfMeasurementMemory',
     qw(stableCountersContinue changedCountersFailClosed unreadableCountersFailClosed exitedCommandPreservesStatus stopSequenceAlwaysReaps stopSequenceIsBounded perProcessLimitIsSourceBound aggregateLimitIsSourceBound liveCounterPollingIsSourceBound readFailureStopIsSourceBound changedCounterStopIsSourceBound exactChildTargetIsSourceBound boundedEscalationIsSourceBound terminalReapIsSourceBound reportGateIsSourceBound productionMemoryBoundariesAreSourceBound tapReaderIsCutIndependent tapReaderHoldsTheBound tapReaderIsSourceBound tapBlockIsSourceBound poolBuffersAreSourceBound overlongTestOverflowIsSourceBound keptTestBytesFitTheAddressSpace)
 );
+checked('VerdictCore');
+verdict_rules('VerdictRules');
+checked('Verdict');
+verify_axioms( 'VerdictContracts', 'Verdict',
+    qw(stopAtFirstDecision laterObservationsChangeNothing neutralObservationsDecideNothing neutralInsertion skippingATestThatNeverLoads skippingATestThatNeverReaches timeoutBudget stepNeverDecidesUndetected killedFromStart failedStaysFailed stopOnFailureKeepsTheVerdict stopWinsTheTurn stopOnFailureResult sameObservationsSameVerdict scoreIgnoresTheRepresentative detectorKeepsKilled detectorOutcome detectorKeepsUndetected detectorWithDeterminism detectorTurnsSurvivedIntoKilledOnlyIf neutralChangesTheCoverageReason lineModeSkipChangesTheStatus planThenPassingTestPasses planAfterFailureFails representativeDecidesTheShownStatus timeoutTrialKeepsKilled detectorTurnsTimeoutIntoKilled detectorTurnsNoVerdictIntoKilled timeoutsTriedIsTwo oneTimeoutThenFailKills twoTimeoutsEndTheWork anomalyBeforeBypass bypassBeforeInvalidCall invalidCallBeforeReadCheck readCheckBeforeLimit limitBeforeServed unservedFailDecidesNothing loadFailureBeforeFail conflictWaits servedTimeoutOutranksUnserved conflictAndTimeoutOrder survivedNeedsALoad guardKeepsTheFirstDecision servedAfterLoadKeepsSkipsNeutral survivedNeedsLoadKeepsSkipsNeutral countedTimeoutsEndTheWork waitingBelowTheBudgetKeepsIt positiveBudgetKeepsIt failedRowsKeepTheFailure stopFirstKeepsTheFailure undetectedGroupsKeepTheScore trialNeedsKilledKeepsKilled stepOrderIsSourceBound concludeIsSourceBound timeoutResultIsSourceBound tapFailureIsSourceBound poolEndingIsSourceBound detectorIsSourceBound inventoryIsSourceBound productionVerdictRulesAreSourceBound)
+);
 system( 'leanchecker',
     qw(Rules Measurement Contracts BoundedProcessCaptureRules BoundedProcessCapture BoundedProcessCaptureContracts) )
   == 0
@@ -142,6 +154,8 @@ system( 'leanchecker', qw(ReportCompilerBoundaryRules ReportCompilerBoundaries R
   or die "report and compiler boundary kernel replay failed: $?";
 system( 'leanchecker', qw(SelfMeasurementMemoryRules SelfMeasurementMemory SelfMeasurementMemoryContracts) ) == 0
   or die "self-measurement memory kernel replay failed: $?";
+system( 'leanchecker', qw(VerdictCore VerdictRules Verdict VerdictContracts) ) == 0
+  or die "verdict kernel replay failed: $?";
 
 sub declarations ($path) {
     open my $model, '<', $path or die "read $path: $!";
@@ -842,6 +856,56 @@ for my $case (
 {
     my ( $variant, @obligations ) = @$case;
     rejects_at( $variant, 'Publication', \&publication_rules, $publication_declaration, \@obligations );
+}
+my $verdict_declaration = declarations('Verdict.lean');
+for my $case (
+    [
+        OneTimeoutTried => qw(conflictAndTimeoutOrder oneTimeoutThenFailKills servedTimeoutOutranksUnserved
+          timeoutTrialKeepsKilled timeoutsTriedIsTwo)
+    ],
+    [
+        NoTimeoutTried => qw(conflictAndTimeoutOrder oneTimeoutThenFailKills servedTimeoutOutranksUnserved timeoutBudget
+          timeoutTrialKeepsKilled timeoutsTriedIsTwo)
+    ],
+    [ ThirdTimeoutWaits => qw(detectorTurnsTimeoutIntoKilled timeoutBudget twoTimeoutsEndTheWork) ],
+    [
+        UnguardedDecidedState => qw(detectorKeepsUndetected detectorTurnsNoVerdictIntoKilled
+          detectorTurnsSurvivedIntoKilledOnlyIf detectorTurnsTimeoutIntoKilled detectorWithDeterminism
+          laterObservationsChangeNothing neutralInsertion neutralObservationsDecideNothing skippingATestThatNeverLoads
+          skippingATestThatNeverReaches stepNeverDecidesUndetected stopAtFirstDecision timeoutBudget twoTimeoutsEndTheWork)
+    ],
+    [
+        SurvivedWithoutLoad => qw(neutralChangesTheCoverageReason neutralInsertion neutralObservationsDecideNothing
+          skippingATestThatNeverLoads skippingATestThatNeverReaches survivedNeedsALoad)
+    ],
+    [
+        ServedBeforeLoadCheck => qw(neutralChangesTheCoverageReason neutralInsertion neutralObservationsDecideNothing
+          skippingATestThatNeverLoads survivedNeedsALoad)
+    ],
+    [ UnservedTimeoutIgnored => qw(limitBeforeServed) ],
+    [ LoadFailureAfterFail   => qw(loadFailureBeforeFail) ],
+    [
+        SwappedConflictWait =>
+          qw(anomalyBeforeBypass conflictAndTimeoutOrder conflictWaits detectorTurnsNoVerdictIntoKilled)
+    ],
+    [ LaterTimeoutReplacesWaiting => qw(servedTimeoutOutranksUnserved) ],
+    [
+        UncountedTimeout => qw(detectorTurnsTimeoutIntoKilled limitBeforeServed timeoutBudget twoTimeoutsEndTheWork)
+    ],
+    [
+        PlanRevivesFailedStream => qw(failedStaysFailed planAfterFailureFails stopOnFailureKeepsTheVerdict
+          stopOnFailureResult)
+    ],
+    [ DeadlineBeforeStop        => qw(stopOnFailureResult stopWinsTheTurn) ],
+    [ DetectedDuplicatesGrouped => qw(scoreIgnoresTheRepresentative) ],
+    [
+        RecordedDetectorTrial => qw(detectorKeepsKilled detectorKeepsUndetected detectorOutcome
+          detectorTurnsSurvivedIntoKilledOnlyIf detectorWithDeterminism timeoutTrialKeepsKilled)
+    ],
+  )
+{
+    my ( $variant, @obligations ) = ( $case->@*, 'productionVerdictRulesAreSourceBound' );
+    rejects_at( $variant, 'Verdict', \&verdict_rules, $verdict_declaration, \@obligations );
 }
 chdir $inputs or die "leave $work: $!";
 die join( "\n\n", @counterexample_failures ) . "\n" if @counterexample_failures;
