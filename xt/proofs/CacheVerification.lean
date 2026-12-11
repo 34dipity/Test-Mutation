@@ -522,18 +522,15 @@ def compileReadsAgree (w : ReuseWorld T P α) (reads : List (P × P)) : Bool :=
 
 def reuseVerdict (R : VerdictRules T α V) (K : KeyParts T P) (w : ReuseWorld T P α)
     (stored : StoredVerdict P V) : Option V :=
-  if noCoverageReuseNeedsNoTests = true ∧ R.classify stored.verdict = .noCoverage ∧ w.tests ≠ [] then
-    none
-  else
-    match verdictKey K w (R.classify stored.verdict) with
-    | none => none
-    | some key =>
-        if reuseComparesKey = true ∧ key ≠ stored.inputs then none
-        else if unobservedCompileReadsNeedStaticCheck = true ∧ stored.compileInputs = none ∧
-            w.mayRead = true then none
-        else if compileReadsCompared = true ∧
-            compileReadsAgree w (stored.compileInputs.getD []) = false then none
-        else some stored.verdict
+  match verdictKey K w (R.classify stored.verdict) with
+  | none => none
+  | some key =>
+      if reuseComparesKey = true ∧ key ≠ stored.inputs then none
+      else if unobservedCompileReadsNeedStaticCheck = true ∧ stored.compileInputs = none ∧
+          w.mayRead = true then none
+      else if compileReadsCompared = true ∧
+          compileReadsAgree w (stored.compileInputs.getD []) = false then none
+      else some stored.verdict
 
 private theorem throughTestHead (detector : T) (tests : List T) :
     (throughTest detector tests).head? = tests.head? := by
@@ -648,8 +645,6 @@ private theorem reuseConditions (R : VerdictRules T α V) (K : KeyParts T P)
     (w : ReuseWorld T P α) (stored : StoredVerdict P V) (verdict : V)
     (reused : reuseVerdict R K w stored = some verdict) :
     verdict = stored.verdict ∧
-      ¬(noCoverageReuseNeedsNoTests = true ∧ R.classify stored.verdict = .noCoverage ∧
-        w.tests ≠ []) ∧
       ∃ key, verdictKey K w (R.classify stored.verdict) = some key ∧
         ¬(reuseComparesKey = true ∧ key ≠ stored.inputs) ∧
         ¬(unobservedCompileReadsNeedStaticCheck = true ∧ stored.compileInputs = none ∧
@@ -659,46 +654,39 @@ private theorem reuseConditions (R : VerdictRules T α V) (K : KeyParts T P)
   unfold reuseVerdict at reused
   split at reused
   · contradiction
-  next guard =>
+  next key found =>
     split at reused
     · contradiction
-    next key found =>
+    next compared =>
       split at reused
       · contradiction
-      next compared =>
+      next unobserved =>
         split at reused
         · contradiction
-        next unobserved =>
-          split at reused
-          · contradiction
-          next unchecked =>
-            exact ⟨(Option.some.inj reused).symm, guard, key, found, compared, unobserved, unchecked⟩
+        next unchecked =>
+          exact ⟨(Option.some.inj reused).symm, key, found, compared, unobserved, unchecked⟩
 
 private theorem reuseSucceeds (R : VerdictRules T α V) (K : KeyParts T P)
     (w : ReuseWorld T P α) (stored : StoredVerdict P V)
-    (covered : R.classify stored.verdict = .noCoverage → w.tests = [])
     (found : verdictKey K w (R.classify stored.verdict) = some stored.inputs)
     (checked : stored.compileInputs = none → w.mayRead = false)
     (agree : compileReadsAgree w (stored.compileInputs.getD []) = true) :
     reuseVerdict R K w stored = some stored.verdict := by
   unfold reuseVerdict
   split
-  next guard => exact absurd (covered guard.2.1) guard.2.2
-  next =>
+  next missing => rw [found] at missing; contradiction
+  next key present =>
+    rw [found] at present
+    obtain rfl := Option.some.inj present
     split
-    next missing => rw [found] at missing; contradiction
-    next key present =>
-      rw [found] at present
-      obtain rfl := Option.some.inj present
+    next compared => exact absurd rfl compared.2
+    next =>
       split
-      next compared => exact absurd rfl compared.2
+      next unobserved => exact absurd unobserved.2.2 (by simp [checked unobserved.2.1])
       next =>
         split
-        next unobserved => exact absurd unobserved.2.2 (by simp [checked unobserved.2.1])
-        next =>
-          split
-          next unchecked => exact absurd (agree.symm.trans unchecked.2) (by decide)
-          next => rfl
+        next unchecked => exact absurd (agree.symm.trans unchecked.2) (by decide)
+        next => rfl
 
 private theorem throughTestOfHead (detector : T) (tests : List T)
     (first : tests.head? = some detector) : throughTest detector tests = [detector] := by
@@ -818,10 +806,10 @@ theorem reusedVerdictEqualsRerun (R : VerdictRules T α V) (K : KeyParts T P)
   | some key₁ =>
   simp only [key₁Found, Option.map_some, Option.some.injEq] at saved
   subst saved
-  obtain ⟨same, guard, key₂, key₂Found, compared, unobserved, unchecked⟩ :=
+  obtain ⟨same, key₂, key₂Found, compared, unobserved, unchecked⟩ :=
     reuseConditions R K w₂ _ verdict reused
   subst same
-  simp only at guard key₂Found compared unobserved unchecked ⊢
+  simp only at key₂Found compared unobserved unchecked ⊢
   have sameKey : key₂ = key₁ := by
     by_cases differ : key₂ = key₁
     · exact differ
@@ -867,7 +855,8 @@ theorem reusedVerdictEqualsRerun (R : VerdictRules T α V) (K : KeyParts T P)
     · have empty : w₂.tests = [] := by
         by_cases nonempty : w₂.tests = []
         · exact nonempty
-        · exact (guard ⟨by simp [noCoverageReuseNeedsNoTests], noCoverage, nonempty⟩).elim
+        · rw [noCoverage] at key₂Found
+          simp [verdictKey, noCoverageKeyNeedsNoTests, nonempty] at key₂Found
       have saving : w₁.tests = [] := by
         by_cases nonempty : w₁.tests = []
         · exact nonempty
@@ -958,8 +947,6 @@ theorem killedReuseNeedsOnlyTestsThroughDetector (R : VerdictRules T α V) (K : 
   subst saved
   have inside := killedKeyHasDetector K w₁ detector key key₁Found
   apply reuseSucceeds
-  · intro noCoverage
-    exact absurd (killed.symm.trans noCoverage) (fun same => by cases same)
   · show verdictKey K w₂ (R.classify (rerun R w₁)) = some key
     rw [killed, killedKeyFollowsPrefix K w₁ w₂ detector ends sameShared sameMutation sameThrough
       sameFacts inside]
@@ -977,11 +964,12 @@ theorem noCoverageReuseRequiresNoTests (R : VerdictRules T α V) (K : KeyParts T
     (w : ReuseWorld T P α) (stored : StoredVerdict P V) (verdict : V)
     (reused : reuseVerdict R K w stored = some verdict)
     (noCoverage : R.classify verdict = .noCoverage) : w.tests = [] := by
-  obtain ⟨same, guard, -⟩ := reuseConditions R K w stored verdict reused
+  obtain ⟨same, key, found, -⟩ := reuseConditions R K w stored verdict reused
   subst same
   by_cases empty : w.tests = []
   · exact empty
-  · exact (guard ⟨by simp [noCoverageReuseNeedsNoTests], noCoverage, empty⟩).elim
+  · rw [noCoverage] at found
+    simp [verdictKey, noCoverageKeyNeedsNoTests, empty] at found
 
 end Reuse
 

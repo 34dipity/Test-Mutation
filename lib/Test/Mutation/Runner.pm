@@ -2151,8 +2151,7 @@ sub _may_read_at_compile_time ( $run, $path ) {
 sub _reused_entry ( $run, $cache, $mutant, $tests ) {
     return if _confirms_named_mutants( $run->{config} );
     my $record = $cache->{records}{ $mutant->id } or return;
-    return if $record->{status} eq 'NoCoverage' && $tests->@*;
-    my $key = _verdict_key( $cache, $mutant, $tests, $record->{status}, $record->{by} );
+    my $key    = _verdict_key( $cache, $mutant, $tests, $record->{status}, $record->{by} );
     return unless defined $key && $key eq $record->{inputs};
     return if !defined $record->{compiler_inputs} && _may_read_at_compile_time( $run, $mutant->path );
     my $inputs = $record->{compiler_inputs} || {};

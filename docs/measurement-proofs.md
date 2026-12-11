@@ -70,7 +70,7 @@ A file that `_may_read_at_compile_time` clears reads no compiler inputs, and the
 A Killed verdict depends only on the tests through its detector.
 The model's verdict stands for the deterministic record fields, so the reused duration stays outside the claim.
 
-The checker rejects counterexamples that store or reuse NoCoverage with covering tests, skip the key comparison, or skip compiler inputs.
+The checker rejects counterexamples that store NoCoverage with covering tests, skip the key comparison, or skip compiler inputs.
 It also rejects keys without test facts, test facts without run inputs, and Killed keys through every test.
 Counterexamples with detector hints under the cache, unframed digest parts, or an unmarked detector key fail as well.
 

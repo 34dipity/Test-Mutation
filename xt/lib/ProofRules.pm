@@ -3705,8 +3705,7 @@ sub _cache_reuse_rules ( $runner, $key ) {
             q{returnif$statuseq'NoCoverage'&&@$tests;},
             q{returnTest::Mutation::Store::Key::digest($cache->{shared},$mutation,'no-tests')if$statuseq'NoCoverage';}
         ),
-        noCoverageReuseNeedsNoTests => index( $reused, q{returnif$record->{status}eq'NoCoverage'&&$tests->@*;} ) >= 0,
-        reuseComparesKey            => index( $reused, 'returnunlessdefined$key&&$keyeq$record->{inputs};' ) >= 0,
+        reuseComparesKey => index( $reused, 'returnunlessdefined$key&&$keyeq$record->{inputs};' ) >= 0,
         unobservedCompileReadsNeedStaticCheck => index(
             $reused, 'returnif!defined$record->{compiler_inputs}&&_may_read_at_compile_time($run,$mutant->path);'
         ) >= 0,
