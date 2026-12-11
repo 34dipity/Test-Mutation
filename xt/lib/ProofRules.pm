@@ -3573,9 +3573,10 @@ sub _boolean_rule ( $name, $holds ) {
     return "def $name : Bool := " . ( $holds ? 'true' : 'false' );
 }
 
-sub cache_verification_lean ( $store_source, $runner_source ) {
+sub cache_verification_lean ( $store_source, $runner_source, $key_source ) {
     my $store       = _document($store_source)  || die 'cannot parse cache store';
     my $runner      = _document($runner_source) || die 'cannot parse cache runner';
+    my $key         = _document($key_source)    || die 'cannot parse cache key';
     my $rotate      = body( $store,  '_rotating_sample' );
     my $generation  = body( $store,  '_cache_generation' );
     my $snapshot    = body( $store,  'verification_snapshot' );
@@ -3681,10 +3682,80 @@ sub cache_verification_lean ( $store_source, $runner_source ) {
             'if($run->{cache_mismatch}||$run->{cache_retry}||$interrupted){',
             '_measurement_jobs($run,$mutants,$baseline,undef,\%entry_of);'
           ),
+        _cache_reuse_rules( $runner, $key ),
     );
     return join "\n", 'namespace CacheVerificationRules',
       ( map { _boolean_rule( $_, $rule{$_} ) } sort keys %rule ),
       'end CacheVerificationRules', q{};
+}
+
+# Each reuse rule binds one statement of the cache key, reuse, save, or digest code to CacheVerification.lean.
+sub _cache_reuse_rules ( $runner, $key ) {
+    my $verdict_key = body( $runner, '_verdict_key' );
+    my $reused      = body( $runner, '_reused_entry' );
+    my $save        = body( $runner, '_save_observation' );
+    my $original    = body( $runner, '_original_key' );
+    my $open_cache  = body( $runner, '_open_cache' );
+    my $jobs        = body( $runner, '_measurement_jobs' );
+    my $run         = body( $runner, 'run' );
+    my $digest      = body( $key,    'digest' );
+    return (
+        noCoverageReuseNeedsNoTests => index( $reused, q{returnif$record->{status}eq'NoCoverage'&&$tests->@*;} ) >= 0,
+        reuseComparesKey            => index( $reused, 'returnunlessdefined$key&&$keyeq$record->{inputs};' ) >= 0,
+        unobservedCompileReadsNeedStaticCheck => index(
+            $reused, 'returnif!defined$record->{compiler_inputs}&&_may_read_at_compile_time($run,$mutant->path);'
+        ) >= 0,
+        compileReadsCompared => in_order(
+            $reused,                     'my$inputs=$record->{compiler_inputs}||{};',
+            'formy$path(keys%$inputs){', 'my$digest=_compiler_input_digest($run,$path);',
+            'returnunlessdefined$digest&&$digesteq$inputs->{$path};'
+        ),
+        keyIncludesTestFacts =>
+          index( $verdict_key,
+            'returnTest::Mutation::Store::Key::digest($mutation,map{($_,$cache->{facts}{$_})}@needed);' ) >= 0,
+        factCoversRunInputs =>
+          index( $original, 'returnTest::Mutation::Store::Key::digest($shared,$test,$test_digest,@digests);' ) >= 0
+          && in_order(
+            $open_cache,                                                'my$shared=_run_inputs($run,$baseline);',
+            '$facts{$test}=_original_key($run,$shared,$test,$record);', 'shared=>$shared,'
+          ),
+        killedKeyEndsAtDetector =>
+          in_order( $verdict_key, 'my($index)=grep{$needed[$_]eq$killer}0..$#needed;', 'splice@needed,$index+1;' ),
+        cacheDisablesDetectorHints => index( $run,    'detector_hints=>$config->cache||$filtered?{}:$hints,' ) >= 0,
+        digestFramesParts          => index( $digest, '$sha->add(length($bytes).q{:}.$bytes);' ) >= 0,
+        reuseShapeMatchesModel     => in_order(
+            $verdict_key,
+            q{returnTest::Mutation::Store::Key::digest($cache->{shared},$mutation,'none')if$statuseq'NoCoverage';},
+            'my@needed=@$tests;',
+            "if(\$statuseq'Killed'){",
+            'returnunlessdefined$killer&&exists$cache->{facts}{$killer};',
+            'my($index)=grep{$needed[$_]eq$killer}0..$#needed;',
+            'returnunlessdefined$index;',
+            'returnTest::Mutation::Store::Key::digest($cache->{facts}{$killer},$mutation)if!$index;',
+            q{$mutation=Test::Mutation::Store::Key::digest($mutation,'through-detector');},
+            'returnifgrep{!exists$cache->{facts}{$_}}@needed;'
+          )
+          && in_order(
+            $reused,
+            'my$key=_verdict_key($cache,$mutant,$tests,$record->{status},$record->{by});',
+            'my$entry=_entry($mutant,$record->@{qw(status reason detail by)},$tests,'
+              . '$record->@{qw(tests_run duration)});'
+          )
+          && in_order(
+            $save,
+            'my$key=_verdict_key($cache,$mutant,$entry->{covered_by},$entry->{status},$entry->{by});',
+            'return1unlessdefined$key;',
+            'my$record={inputs=>$key,',
+            '$entry->%{qw(status reason detail by tests_run duration)},',
+            'defined$run->{compiler_of_mutant}{$mutant->id}?(compiler_inputs=>$run->{compiler_of_mutant}{$mutant->id}):()'
+          )
+          && in_order(
+            $jobs,
+            '$entries->{$id}=_reused_entry($run,$cache,$mutant,$tests_for->($mutant));',
+            'my$tests=$tests_for->($mutant);',
+            'my$job=_fresh_job($mutant,$tests);'
+          ),
+    );
 }
 
 ## no critic (Subroutines::ProhibitExcessComplexity)

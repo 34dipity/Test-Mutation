@@ -2298,15 +2298,21 @@ subtest 'cache verification supplies source-bound proof rules' => sub {
     ok exists $source{Store}, 'the reusable cache store is included';
     my $store =
       exists $source{Store} ? $source{Store} : Test::Mutation::Source::read_bytes('lib/Test/Mutation/Store.pm');
-    my $cache_rules = ProofRules::cache_verification_lean( $store, $source{Runner} );
+    my $key         = Test::Mutation::Source::read_bytes('lib/Test/Mutation/Store/Key.pm');
+    my $cache_rules = ProofRules::cache_verification_lean( $store, $source{Runner}, $key );
     like $cache_rules, qr/namespace CacheVerificationRules/, 'cache verification has a separate rule namespace';
     for my $rule (
-        qw(boundedRotation generationCoversReusableContent recordsAndGenerationShareSnapshot beginRequiresSnapshotGeneration verificationUsesSerializedTransaction pendingReplayRequiresGeneration tokenBindsInventoryGenerationSequence agreementRequiresCurrentPending mismatchRequiresCurrentGeneration rejectionIsAtomic rollbackRestoresState interruptionPrecedesCompletion observationSetValidated completeSampleRequired mismatchDominatesMalformed publicationRequiresAcceptedAgreement staleSnapshotRetriesWithoutCache staleCompletionRetriesWithoutCache)
+        qw(boundedRotation generationCoversReusableContent recordsAndGenerationShareSnapshot beginRequiresSnapshotGeneration verificationUsesSerializedTransaction pendingReplayRequiresGeneration tokenBindsInventoryGenerationSequence agreementRequiresCurrentPending mismatchRequiresCurrentGeneration rejectionIsAtomic rollbackRestoresState interruptionPrecedesCompletion observationSetValidated completeSampleRequired mismatchDominatesMalformed publicationRequiresAcceptedAgreement staleSnapshotRetriesWithoutCache staleCompletionRetriesWithoutCache noCoverageReuseNeedsNoTests reuseComparesKey unobservedCompileReadsNeedStaticCheck compileReadsCompared keyIncludesTestFacts factCoversRunInputs killedKeyEndsAtDetector cacheDisablesDetectorHints digestFramesParts reuseShapeMatchesModel)
       )
     {
         like $cache_rules, qr/def \Q$rule\E : Bool := true/, "$rule is bound to the production source";
     }
 
+    my $altered_rules = sub ( $rule, $module, $before, $after ) {
+        my %altered = ( Store => $store, Runner => $source{Runner}, Key => $key );
+        $altered{$module} =~ s/\Q$before\E/$after/ or die "$rule counterexample did not change its source decision";
+        return ProofRules::cache_verification_lean( @altered{qw(Store Runner Key)} );
+    };
     for my $case (
         [
             boundedRotation => 'Store',
@@ -2373,12 +2379,47 @@ subtest 'cache verification supplies source-bound proof rules' => sub {
         ],
       )
     {
-        my ( $rule, $module, $before, $after ) = @$case;
-        my ( $altered_store, $altered_runner ) = ( $store, $source{Runner} );
-        my $altered = $module eq 'Store' ? \$altered_store : \$altered_runner;
-        $$altered =~ s/\Q$before\E/$after/ or die "$rule counterexample did not change its source decision";
-        like ProofRules::cache_verification_lean( $altered_store, $altered_runner ),
-          qr/def \Q$rule\E : Bool := false/, "$rule counterexample reaches Lean";
+        like $altered_rules->(@$case), qr/def \Q$case->[0]\E : Bool := false/, "$case->[0] counterexample reaches Lean";
+    }
+
+    # Each reuse counterexample changes exactly the statement its rule names.
+    for my $case (
+        [
+            noCoverageReuseNeedsNoTests => 'Runner',
+            q{return if $record->{status} eq 'NoCoverage' && $tests->@*;}, q{}
+        ],
+        [
+            reuseComparesKey => 'Runner',
+            'return unless defined $key && $key eq $record->{inputs};', 'return unless defined $key;'
+        ],
+        [
+            unobservedCompileReadsNeedStaticCheck => 'Runner',
+            'return if !defined $record->{compiler_inputs} && _may_read_at_compile_time( $run, $mutant->path );', q{}
+        ],
+        [
+            compileReadsCompared => 'Runner',
+            'return unless defined $digest && $digest eq $inputs->{$path};', 'return unless defined $digest;'
+        ],
+        [ keyIncludesTestFacts => 'Runner', 'map { ( $_, $cache->{facts}{$_} ) } @needed', '@needed' ],
+        [
+            factCoversRunInputs => 'Runner',
+            'digest( $shared, $test, $test_digest, @digests )', 'digest( $test, $test_digest, @digests )'
+        ],
+        [ killedKeyEndsAtDetector => 'Runner', 'splice @needed, $index + 1;', q{} ],
+        [
+            cacheDisablesDetectorHints => 'Runner',
+            '$config->cache || $filtered ? {} : $hints', '$filtered ? {} : $hints'
+        ],
+        [ digestFramesParts => 'Key', '$sha->add( length($bytes) . q{:} . $bytes );', '$sha->add($bytes);' ],
+        [
+            reuseShapeMatchesModel => 'Runner',
+            q{$mutation = Test::Mutation::Store::Key::digest( $mutation, 'through-detector' );}, q{}
+        ],
+      )
+    {
+        my $changed = $altered_rules->(@$case);
+        like $changed, qr/def \Q$case->[0]\E : Bool := false/, "$case->[0] counterexample reaches Lean";
+        is scalar( () = $changed =~ /: Bool := false/g ), 1, "$case->[0] counterexample changes one rule";
     }
 };
 
@@ -2403,7 +2444,7 @@ subtest 'proofs have independent generated inputs' => sub {
           'the preceding unbounded wait counterexample stays in the production Pool model';
     }
     for my $name (
-        qw(CacheVerificationRules UnboundedRotationSequence GenerationWithoutOriginals SplitVerificationSnapshot CrossGenerationVerificationBegin DeferredVerificationTransaction ReplayAcrossGeneration TokenWithoutGeneration AgreementWithoutToken MismatchAcrossGeneration SplitMismatchInvalidation FailedRollbackRetainsWrites InterruptedCompletion DuplicateObservationAccepted PartialAgreement DelayedPartialMismatch IgnoredStaleSnapshotStart IgnoredAgreementCompletion StaleCompletionKeepsCache)
+        qw(CacheVerificationRules UnboundedRotationSequence GenerationWithoutOriginals SplitVerificationSnapshot CrossGenerationVerificationBegin DeferredVerificationTransaction ReplayAcrossGeneration TokenWithoutGeneration AgreementWithoutToken MismatchAcrossGeneration SplitMismatchInvalidation FailedRollbackRetainsWrites InterruptedCompletion DuplicateObservationAccepted PartialAgreement DelayedPartialMismatch IgnoredStaleSnapshotStart IgnoredAgreementCompletion StaleCompletionKeepsCache CoveredNoCoverageReuse ReuseWithoutKeyComparison UnobservedCompileReadsReused UncheckedCompileReads KeyWithoutTestFacts TestFactWithoutRunInputs KilledKeyThroughEveryTest DetectorHintsUnderCache UnframedDigestParts UnmarkedDetectorKey)
       )
     {
         my $path = "$directory/$name.lean";

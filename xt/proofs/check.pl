@@ -110,7 +110,7 @@ verify_axioms( 'BoundedWindowsProcessCaptureContracts', 'BoundedWindowsProcessCa
 cache_rules('CacheVerificationRules');
 checked('CacheVerification');
 verify_axioms( 'CacheVerificationContracts', 'CacheVerification',
-    qw(stableInventoryGenerationCoveredWithinRounds interruptionReplaysPending interruptedStateIsUnchanged acceptedSnapshotUsesSameGeneration staleSnapshotCannotBegin staleSnapshotCannotPublish completeAgreementClearsPending nextAcceptedSampleUsesSuccessorSequence partialAgreementRetries malformedAgreementRetries partialMismatchInvalidates malformedPartialMismatchInvalidates lateSameGenerationMismatchInvalidates staleGenerationCompletionIsNoOp rollbackIdentity publicationRequiresAcceptedAgreement staleCompletionRetriesWithoutCache generationCoverageIsSourceBound snapshotReadIsSourceBound snapshotBeginIsSourceBound snapshotRetryIsSourceBound serializedTransactionIsSourceBound replayGenerationIsSourceBound tokenIdentityIsSourceBound agreementGuardIsSourceBound mismatchGuardIsSourceBound atomicRejectionIsSourceBound rollbackIsSourceBound interruptionIsSourceBound observationSetIsSourceBound completeSampleIsSourceBound mismatchDominanceIsSourceBound publicationGateIsSourceBound staleRetryIsSourceBound)
+    qw(stableInventoryGenerationCoveredWithinRounds interruptionReplaysPending interruptedStateIsUnchanged acceptedSnapshotUsesSameGeneration staleSnapshotCannotBegin staleSnapshotCannotPublish completeAgreementClearsPending nextAcceptedSampleUsesSuccessorSequence partialAgreementRetries malformedAgreementRetries partialMismatchInvalidates malformedPartialMismatchInvalidates lateSameGenerationMismatchInvalidates staleGenerationCompletionIsNoOp rollbackIdentity publicationRequiresAcceptedAgreement staleCompletionRetriesWithoutCache generationCoverageIsSourceBound snapshotReadIsSourceBound snapshotBeginIsSourceBound snapshotRetryIsSourceBound serializedTransactionIsSourceBound replayGenerationIsSourceBound tokenIdentityIsSourceBound agreementGuardIsSourceBound mismatchGuardIsSourceBound atomicRejectionIsSourceBound rollbackIsSourceBound interruptionIsSourceBound observationSetIsSourceBound completeSampleIsSourceBound mismatchDominanceIsSourceBound publicationGateIsSourceBound staleRetryIsSourceBound reusedVerdictEqualsRerun killedReuseNeedsOnlyTestsThroughDetector noCoverageReuseRequiresNoTests partDigestIsInjective reuseShapeIsSourceBound)
 );
 publication_rules('PublicationRules');
 checked('Publication');
@@ -756,6 +756,16 @@ for my $case (
     [ IgnoredStaleSnapshotStart        => 'snapshotRetryIsSourceBound' ],
     [ IgnoredAgreementCompletion       => 'publicationGateIsSourceBound', 'staleRetryIsSourceBound' ],
     [ StaleCompletionKeepsCache        => 'staleRetryIsSourceBound',      'snapshotRetryIsSourceBound' ],
+    [ CoveredNoCoverageReuse           => 'reusedVerdictEqualsRerun',     'noCoverageReuseRequiresNoTests' ],
+    [ ReuseWithoutKeyComparison        => 'reusedVerdictEqualsRerun' ],
+    [ UnobservedCompileReadsReused     => 'reusedVerdictEqualsRerun' ],
+    [ UncheckedCompileReads            => 'reusedVerdictEqualsRerun' ],
+    [ KeyWithoutTestFacts              => 'reusedVerdictEqualsRerun' ],
+    [ TestFactWithoutRunInputs         => 'reusedVerdictEqualsRerun' ],
+    [ KilledKeyThroughEveryTest        => 'killedReuseNeedsOnlyTestsThroughDetector' ],
+    [ DetectorHintsUnderCache          => 'reusedVerdictEqualsRerun' ],
+    [ UnframedDigestParts              => 'partDigestIsInjective' ],
+    [ UnmarkedDetectorKey              => 'reuseShapeIsSourceBound' ],
   )
 {
     my ( $variant, @obligations ) = @$case;
