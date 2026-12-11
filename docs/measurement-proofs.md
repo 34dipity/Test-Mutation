@@ -184,12 +184,15 @@ The model transcribes the rest of these subroutines, and source-bound theorems c
 The status roles, the selection of covering tests, `confirm`, overlapping runs, and control tests remain outside the model.
 The model of a detector trial also leaves out a failed restore, which `_observation_record_transition` reads as `restore_error`.
 
-The checker generates fifteen single edits of the source.
+The checker generates twenty-four single edits of the source.
 `xt/proof-rules.t` checks that each edit changes exactly one line of `VerdictRules`.
 Three edits lower the budget to one or zero, or wait at the budget.
 Others remove the guard, mark a test as served before its load check, or move the limit or the failure check.
 Others swap the conflict wait, replace a waiting timeout, or stop counting timeouts.
-The rest let a plan line revive a failed stream, check the deadline before a reported failure, group detected duplicates, or record every detector trial.
+Four more let a plan line revive a failed stream, check the deadline before a reported failure, group detected duplicates, or record every detector trial.
+Three edits reorder the checks of a step: the invalid call before the bypass, the read check before the invalid call, or the limit before the read check.
+The last six swap the reasons of `NoCoverage` or of the two limits, forget a bail-out, end on an overflow before a timeout, invert the release of a detector, or keep a duplicate beside its ignored entry.
+Each of the last nine breaks exactly one source predicate of the model.
 Each edit must fail exactly the theorems that `xt/proofs/check.pl` lists for it.
 
 ## Test the assertions

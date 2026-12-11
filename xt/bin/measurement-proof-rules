@@ -1667,6 +1667,16 @@ my $timed_out_call = 'return _timed_out( \%next, $test, $outcome->{served}, $lim
 my $killed_line    = q[    return $decide->( 'Killed', undef, "$test failed" ) if $outcome->{result} eq 'fail';] . "\n";
 my ($load_check)   = $verdict_source{verdict} =~ /^(    if \( \$outcome->\{load_failed\} \) \{\n.*?^    \}\n)/ms
   or die 'cannot find the load check of a step';
+my $bypass_return =
+    q[    return $decide->( 'NoVerdict', 'loaded-around-hook', "$test loaded the target without the hook" )]
+  . "\n      if \$outcome->{bypassed};\n";
+my $invalid_call_return =
+    q[    return $decide->( 'CompileError', 'parse', "the introduced function $outcome->{invalid_call} is undefined" )]
+  . "\n      if defined \$outcome->{invalid_call};\n";
+my ($read_check) = $verdict_source{verdict} =~ /^(    if \( defined \$outcome->\{read_check\} \) \{\n.*?^    \}\n)/ms
+  or die 'cannot find the read check of a step';
+my $limit_return = "    my \$limit = limit( \$outcome->{result} );\n    $timed_out_call\n";
+
 for my $case (
     [ OneTimeoutTried => verdict => undef, 'my $TIMEOUTS_TRIED = 2;', 'my $TIMEOUTS_TRIED = 1;' ],
     [ NoTimeoutTried  => verdict => undef, 'my $TIMEOUTS_TRIED = 2;', 'my $TIMEOUTS_TRIED = 0;' ],
@@ -1721,6 +1731,38 @@ for my $case (
         RecordedDetectorTrial => runner => '_observation_record_transition',
         "\n      && Test::Mutation::Verdict::final( \$job->{verdict} ) eq 'Killed';", q{;}
     ],
+    [
+        InvalidCallBeforeBypass => verdict => 'step',
+        $bypass_return . $invalid_call_return, $invalid_call_return . $bypass_return
+    ],
+    [
+        ReadCheckBeforeInvalidCall => verdict => 'step',
+        $invalid_call_return . $read_check, $read_check . $invalid_call_return
+    ],
+    [ LimitBeforeReadCheck => verdict => 'step', $read_check . $limit_return, $limit_return . $read_check ],
+    [
+        SwappedCoverageReasons => verdict => 'conclude',
+        q[$state->{tests} ? 'not-loaded' : 'unreached'], q[$state->{tests} ? 'unreached' : 'not-loaded']
+    ],
+    [
+        SwappedLimitReasons => verdict => undef,
+        q[( timeout => 'time-limit', overflow => 'output-limit' )],
+        q[( timeout => 'output-limit', overflow => 'time-limit' )]
+    ],
+    [
+        BailOutForgotten => tap => 'failed_already',
+        q[$state->{phase} eq 'failed' || $state->{bailed} ? 1 : 0], q[$state->{phase} eq 'failed' ? 1 : 0]
+    ],
+    [
+        OverflowBeforeTimeout => runner => '_ending',
+        "    return 'timeout'  if \$result->{timed_out};\n    return 'overflow' if \$result->{overflowed};\n",
+        "    return 'overflow' if \$result->{overflowed};\n    return 'timeout'  if \$result->{timed_out};\n"
+    ],
+    [
+        InvertedDetectorRelease => runner => '_observation_release_transition',
+        q[!defined $job->{detector} ? 'record' : 'release'], q[defined $job->{detector} ? 'record' : 'release']
+    ],
+    [ DuplicateKeptBesideIgnored => verdict => 'conclude_inventory', "                next;\n", q{} ],
   )
 {
     my ( $name, $input, $scope, $before, $after ) = @$case;

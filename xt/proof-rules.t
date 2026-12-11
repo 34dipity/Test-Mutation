@@ -19,7 +19,7 @@ use Test::Mutation::Tap ();
 my %source = ProofRules::sources()->%*;
 my $rules  = ProofRules::lean( \%source );
 my @VERDICT_VARIANTS =
-  qw(OneTimeoutTried NoTimeoutTried ThirdTimeoutWaits UnguardedDecidedState SurvivedWithoutLoad ServedBeforeLoadCheck UnservedTimeoutIgnored LoadFailureAfterFail SwappedConflictWait LaterTimeoutReplacesWaiting UncountedTimeout PlanRevivesFailedStream DeadlineBeforeStop DetectedDuplicatesGrouped RecordedDetectorTrial);
+  qw(OneTimeoutTried NoTimeoutTried ThirdTimeoutWaits UnguardedDecidedState SurvivedWithoutLoad ServedBeforeLoadCheck UnservedTimeoutIgnored LoadFailureAfterFail SwappedConflictWait LaterTimeoutReplacesWaiting UncountedTimeout PlanRevivesFailedStream DeadlineBeforeStop DetectedDuplicatesGrouped RecordedDetectorTrial InvalidCallBeforeBypass ReadCheckBeforeInvalidCall LimitBeforeReadCheck SwappedCoverageReasons SwappedLimitReasons BailOutForgotten OverflowBeforeTimeout InvertedDetectorRelease DuplicateKeptBesideIgnored);
 
 sub windows_xsubpp_output ( $xs, $report, $additional = {} ) {
     my $directory = File::Temp::tempdir( CLEANUP => 1 );

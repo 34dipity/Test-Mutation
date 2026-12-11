@@ -902,6 +902,15 @@ for my $case (
         RecordedDetectorTrial => qw(detectorKeepsKilled detectorKeepsUndetected detectorOutcome
           detectorTurnsSurvivedIntoKilledOnlyIf detectorWithDeterminism timeoutTrialKeepsKilled)
     ],
+    [ InvalidCallBeforeBypass    => qw(stepOrderIsSourceBound) ],
+    [ ReadCheckBeforeInvalidCall => qw(stepOrderIsSourceBound) ],
+    [ LimitBeforeReadCheck       => qw(stepOrderIsSourceBound) ],
+    [ SwappedCoverageReasons     => qw(concludeIsSourceBound) ],
+    [ SwappedLimitReasons        => qw(timeoutResultIsSourceBound) ],
+    [ BailOutForgotten           => qw(tapFailureIsSourceBound) ],
+    [ OverflowBeforeTimeout      => qw(poolEndingIsSourceBound) ],
+    [ InvertedDetectorRelease    => qw(detectorIsSourceBound) ],
+    [ DuplicateKeptBesideIgnored => qw(inventoryIsSourceBound) ],
   )
 {
     my ( $variant, @obligations ) = ( $case->@*, 'productionVerdictRulesAreSourceBound' );
