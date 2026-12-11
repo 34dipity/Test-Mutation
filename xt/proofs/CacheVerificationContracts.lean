@@ -140,9 +140,7 @@ example {T P α V : Type} [DecidableEq T] [DecidableEq P] (R : VerdictRules T α
     (staticCheckFollowsMutation : w₁.mutation = w₂.mutation → w₁.mayRead = w₂.mayRead)
     (observed : Bool) (stored : StoredVerdict P V) (verdict : V)
     (saved : saveVerdict R K w₁ observed = some stored)
-    (reused : reuseVerdict R K w₂ stored = some verdict) :
-    R.classify verdict = R.classify (rerun R w₂) ∧
-      (R.classify verdict ≠ .noCoverage ∨ w₁.tests = [] → verdict = rerun R w₂) :=
+    (reused : reuseVerdict R K w₂ stored = some verdict) : verdict = rerun R w₂ :=
   reusedVerdictEqualsRerun R K injective nameInjective w₁ w₂ determined staticCheck
     staticCheckFollowsMutation observed stored verdict saved reused
 

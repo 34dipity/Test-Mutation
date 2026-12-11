@@ -2120,7 +2120,11 @@ sub _verdict_key ( $cache, $mutant, $tests, $status, $killer ) {
         $mutant->comparable || 0,
         @{ $mutant->introduced_call || [] }
     );
-    return Test::Mutation::Store::Key::digest( $cache->{shared}, $mutation, 'none' ) if $status eq 'NoCoverage';
+
+    # Tests that never loaded the mutant give a reason and a count that a run without them would not repeat.
+    # The mark differs from the one of earlier records, which a run with such tests could still have saved.
+    return if $status eq 'NoCoverage' && @$tests;
+    return Test::Mutation::Store::Key::digest( $cache->{shared}, $mutation, 'no-tests' ) if $status eq 'NoCoverage';
     my @needed = @$tests;
     if ( $status eq 'Killed' ) {
         return unless defined $killer && exists $cache->{facts}{$killer};

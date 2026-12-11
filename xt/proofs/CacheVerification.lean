@@ -434,7 +434,6 @@ def throughTest {T : Type} [DecidableEq T] (detector : T) : List T → List T
 structure VerdictRules (T α V : Type) [DecidableEq T] where
   judge : List (T × α) → V
   classify : V → VerdictClass T
-  noCoverageWithoutTests : classify (judge []) = .noCoverage
   killedThroughDetector :
     ∀ (tests₁ tests₂ : List T) (observe₁ observe₂ : T → α) (detector : T),
       classify (judge (observations observe₁ tests₁)) = .killed detector →
@@ -487,7 +486,9 @@ def killedNeeded (detector : T) (tests : List T) : List T :=
   if killedKeyEndsAtDetector then throughTest detector tests else tests
 
 def verdictKey (K : KeyParts T P) (w : ReuseWorld T P α) : VerdictClass T → Option P
-  | .noCoverage => some (K.digest [w.shared, w.mutation, K.noneMark])
+  | .noCoverage =>
+      if noCoverageKeyNeedsNoTests = true ∧ w.tests ≠ [] then none
+      else some (K.digest [w.shared, w.mutation, K.noneMark])
   | .killed detector =>
       match testFact K w detector with
       | none => none
@@ -810,9 +811,7 @@ theorem reusedVerdictEqualsRerun (R : VerdictRules T α V) (K : KeyParts T P)
     (staticCheckFollowsMutation : w₁.mutation = w₂.mutation → w₁.mayRead = w₂.mayRead)
     (observed : Bool) (stored : StoredVerdict P V) (verdict : V)
     (saved : saveVerdict R K w₁ observed = some stored)
-    (reused : reuseVerdict R K w₂ stored = some verdict) :
-    R.classify verdict = R.classify (rerun R w₂) ∧
-      (R.classify verdict ≠ .noCoverage ∨ w₁.tests = [] → verdict = rerun R w₂) := by
+    (reused : reuseVerdict R K w₂ stored = some verdict) : verdict = rerun R w₂ := by
   unfold saveVerdict at saved
   cases key₁Found : verdictKey K w₁ (R.classify (rerun R w₁)) with
   | none => simp [key₁Found] at saved
@@ -869,14 +868,13 @@ theorem reusedVerdictEqualsRerun (R : VerdictRules T α V) (K : KeyParts T P)
         by_cases nonempty : w₂.tests = []
         · exact nonempty
         · exact (guard ⟨by simp [noCoverageReuseNeedsNoTests], noCoverage, nonempty⟩).elim
-      refine ⟨?_, fun condition => ?_⟩
-      · rw [noCoverage, judged₂, empty]
-        exact R.noCoverageWithoutTests.symm
-      · rcases condition with differ | saving
-        · exact absurd noCoverage differ
-        · simp only [judged₁, judged₂, saving, empty, observations, List.map_nil]
-    · have equal := sameRun noCoverage
-      exact ⟨by rw [equal], fun _ => equal.symm⟩
+      have saving : w₁.tests = [] := by
+        by_cases nonempty : w₁.tests = []
+        · exact nonempty
+        · rw [noCoverage] at key₁Found
+          simp [verdictKey, noCoverageKeyNeedsNoTests, nonempty] at key₁Found
+      simp only [judged₁, judged₂, saving, empty, observations, List.map_nil]
+    · exact (sameRun noCoverage).symm
   intro notNoCoverage
   rw [judged₁, judged₂]
   cases classified : R.classify (rerun R w₁) with
