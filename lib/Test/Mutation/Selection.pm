@@ -76,7 +76,7 @@ The decoded source files, ordered test paths, selected mutators, and mutants ass
 =head2 selection, catalog_digest
 
 The filters describe the requested subset.
-The catalog digest identifies the source and mutator inputs used to refresh a report.
+The catalog digest identifies the source and mutator inputs that determine the available mutants.
 
 =head2 analysis_rules_digest
 

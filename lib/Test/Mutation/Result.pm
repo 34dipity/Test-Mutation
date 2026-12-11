@@ -50,9 +50,8 @@ has cache_mismatch => ( is => 'ro', isa => Bool, default => 0 );
 has in_copies      => ( is => 'ro', isa => Bool, default => 0 );
 has shard          => ( is => 'ro', isa => Maybe [ StrMatch [qr{\A[1-9][0-9]*/[1-9][0-9]*\z}] ], default => undef );
 has selection      => ( is => 'ro', isa => ReportSelection, default => sub { {} } );
-has measured_scope => ( is => 'ro', isa => Maybe [ReportSelection], default => undef );
-has min_score      => ( is => 'ro', isa => Maybe [Num],             default => undef );
-has catalog_digest => ( is => 'ro', isa => Maybe [Str],             default => undef );
+has min_score      => ( is => 'ro', isa => Maybe [Num], default => undef );
+has catalog_digest => ( is => 'ro', isa => Maybe [Str], default => undef );
 has measurement_digest => ( is => 'ro', isa => Maybe [ StrMatch [qr/\A[0-9a-f]{64}\z/] ],   default => undef );
 has dependency_digest  => ( is => 'ro', isa => Maybe [ StrMatch [qr/\A[0-9a-f]{64}\z/] ],   default => undef );
 has compiler_inputs    => ( is => 'ro', isa => HashRef [ StrMatch [qr/\A[0-9a-f]{64}\z/] ], default => sub { {} } );
@@ -78,13 +77,6 @@ signature_for tally => (
 
 sub tally ($self) {
     return Test::Mutation::Score::tally( [ map { $_->{status} } $self->entries->@* ] );
-}
-
-signature_for score_scope => ( method => 1, positional => [], returns => ReportSelection );
-
-sub score_scope ($self) {
-    my $measured = $self->measured_scope;
-    return defined $measured ? $measured : $self->selection;
 }
 
 signature_for verified_measurement_digest => ( method => 1, positional => [], returns => Maybe [Str] );
@@ -183,15 +175,10 @@ True when the tests ran in copies of the project, and false when they ran in the
 
 The part of the mutants that the run covered, such as C<2/4>, or undefined for a whole run.
 
-=head2 selection, measured_scope, catalog_digest
+=head2 selection, catalog_digest
 
 The selection records the paths, changed lines or mutant identifiers requested by the caller.
-The optional measured scope describes the verdicts included in a refreshed score when it keeps earlier entries.
 The catalog digest identifies the inputs that determine the available mutants.
-
-=head2 score_scope
-
-Returns the selection whose verdicts contribute to the score, including earlier entries retained by a refresh.
 
 =head2 min_score
 

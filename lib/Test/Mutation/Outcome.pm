@@ -47,7 +47,7 @@ sub _measured ( $result, $floor, $tally ) {
     my $gated = defined $floor && !defined $result->shard;
     if ( !defined $score ) {
         return _decision( 'nothing', 'inconclusive', Test::Mutation::Message::text_of('inconclusive') )
-          if $gated && !keys $result->score_scope->%*;
+          if $gated && !keys $result->selection->%*;
         return _decision( 'nothing', 'success' );
     }
     return _decision( 'measured', 'below-gate',

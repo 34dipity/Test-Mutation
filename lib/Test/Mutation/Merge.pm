@@ -91,57 +91,6 @@ sub merge ( $reports, $floor = undef ) {
     );
 }
 
-signature_for refresh =>
-  ( positional => [ ( InstanceOf ['Test::Mutation::Result'] ) x 2 ], returns => InstanceOf ['Test::Mutation::Result'] );
-
-sub refresh ( $prior, $current ) {
-    return $current if defined $prior->shard || defined $current->shard || $prior->root ne $current->root;
-    return $current
-      unless defined $prior->catalog_digest
-      && defined $current->catalog_digest
-      && $prior->catalog_digest eq $current->catalog_digest;
-    return $current unless exists $current->selection->{paths} || exists $current->selection->{mutants};
-    return $current unless _confirms_inputs( $prior, $current );
-    my %replacement = map { $_->{mutant}->id => $_ } $current->entries->@*;
-    my @entries     = map { delete $replacement{ $_->{mutant}->id } || $_ } $prior->entries->@*;
-    push @entries, grep { exists $replacement{ $_->{mutant}->id } } $current->entries->@*;
-    my %tests = map { $_->{name} => $_ } $prior->tests->@*, $current->tests->@*;
-    my @ids   = map { $_->{mutant}->id } @entries;
-    my $scope = $current->measured_scope;
-
-    if ( @ids > $current->entries->@* ) {
-        $scope = $prior->score_scope;
-        $scope = { mutants => \@ids } if %replacement && keys %$scope;
-    }
-    return Test::Mutation::Result->new(
-        $current->%*,
-        measured_scope => $scope,
-        entries        => Test::Mutation::Verdict::conclude_inventory( \@entries ),
-        tests          => [ map { $tests{$_} } sort keys %tests ],
-        sources        => { $prior->sources->%*, $current->sources->%* },
-        inventory      => {
-            mutants => scalar @entries,
-            digest  => Digest::SHA::sha256_hex( join "\n", @ids )
-        },
-    );
-}
-
-sub _confirms_inputs ( $prior, $current ) {
-    for my $report ( $prior, $current ) {
-        return 0 if defined $report->interrupted || $report->baseline_failures->@* || $report->cache_mismatch;
-        return 0 unless defined $report->verified_measurement_digest;
-        return 0 if $report->tests->@* && !defined $report->dependency_digest;
-    }
-    return 0 if $prior->measurement_digest ne $current->measurement_digest;
-    my $dependencies = $prior->dependency_digest;
-    return 0
-      if defined $dependencies
-      && ( !defined $current->dependency_digest || $dependencies ne $current->dependency_digest );
-    my $before = $prior->compiler_inputs;
-    my $after  = $current->compiler_inputs;
-    return all { exists $after->{$_} && $after->{$_} eq $before->{$_} } keys %$before;
-}
-
 sub _work (@results) {
     my %work;
     for my $stats ( map { $_->stats } @results ) {
@@ -238,15 +187,6 @@ C<mutation run --shard K/N> measures one of C<N> parts of the mutants.
 This module joins the results of all parts into the result that one run without C<--shard> returns.
 
 =head1 FUNCTIONS
-
-=head2 refresh
-
-Updates the selected verdicts in a report from the same project and source catalog.
-Earlier verdicts require completed measurements with verified project, test, and compiler inputs.
-When the current measurement cannot confirm an earlier input, the function returns the current selection and its verdicts.
-The current test durations and entries take precedence.
-The requested selection stays available when the measured scope includes earlier verdicts.
-Shard reports remain independent until C<merge> joins them.
 
 =head2 merge
 
