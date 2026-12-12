@@ -2029,3 +2029,38 @@ for my $case (
       : altered_boundary_source( $name, $pattern_flag_source{$input}, $before, $after );
     write_pattern_flag_rules( $name, $input => $altered );
 }
+
+my $record_source = Test::Mutation::Source::read_bytes('lib/Test/Mutation/Record.pm');
+
+sub write_coverage_record_rules ( $name, $record = $record_source ) {
+    my $rules = ProofRules::coverage_record_lean($record);
+    open my $output, '>:encoding(UTF-8)', "$ARGV[0]/$name.lean" or die "create $name: $!";
+    print {$output} $rules or die "write $name: $!";
+    close $output          or die "close $name: $!";
+    return;
+}
+
+write_coverage_record_rules('CoverageRecordRules');
+for my $case (
+    [
+        ResetRecordPerStream => parse => 'my ( %missing, %compiled );',
+        'my ( %missing, %compiled ); %record = ( %record, served => {} );'
+    ],
+    [ ResetSeenPathHits => _served => ' if !exists $served->{$path}', q{} ],
+    [ DropHit => undef, '_served( $record, $path )->{hits}{$value} = 1;', '_served( $record, $path );' ],
+    [
+        ResetHitsOnLoad => undef,
+        'my $file = _served( $record, $path );',
+        'my $file = _served( $record, $path ); $file->{hits} = {};'
+    ],
+    [ SwapParseArguments  => undef, 'sub parse ( $texts, $targets )', 'sub parse ( $targets, $texts )' ],
+    [ SwapServedArguments => undef, 'sub _served ( $record, $path )', 'sub _served ( $path, $record )' ],
+  )
+{
+    my ( $name, $scope, $before, $after ) = @$case;
+    my $altered =
+      defined $scope
+      ? ProofRules::replace_in_perl_subroutine( $record_source, $scope, $before, $after )
+      : altered_boundary_source( $name, $record_source, $before, $after );
+    write_coverage_record_rules( $name, $altered );
+}

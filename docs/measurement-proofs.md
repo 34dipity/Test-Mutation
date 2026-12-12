@@ -294,6 +294,28 @@ With the workers, a local run on two arm64 processors took 153 seconds of wall t
 The counterexamples of the report and compiler model and of the two capture models take most of that time.
 The limit stops a check that exceeds the budget, and the printed times name the module to shrink.
 
+## Coverage records
+
+`Record::parse` folds every interpreter stream of every record file of a task into one record.
+The model reads a stream as the records that reach a handler: a hit names a line of a path, and a load serves a path.
+`recordIsUnion` proves that the hit lines of the record equal `compactCoverage` of the hit lines of the streams.
+`recordIgnoresStreamOrder` proves that every order of the streams gives the same record.
+`selectionReadsTheUnion` proves that the record of a test reaches a span of lines exactly when one of its streams hit one of those lines.
+`everyRuleKeepsTheUnion` gives, for each rule, streams whose record loses a line of the union without that rule.
+
+The Perl source supplies four rules.
+`oneRecordForAllStreams` requires `parse` to declare one record with an empty served map, apply every record of every stream to it, and return it.
+`servedKeepsHits` requires `_served` to create the entry of a path only when the record has none.
+Both rules also fix the order of the arguments that `parse` and `_served` declare.
+`hitAddsItsLine` requires the only `hit` handler to serve its path and set its line.
+`onlyHitWritesHits` requires the `seen` and `blind` handlers to only clear the trace of the entry that `_served` returns, and the rest of the module to name neither the served map nor the hits.
+Counterexamples start the served map again for each stream, start the entry of a seen path again, drop the line of a hit, and clear the hits on a load.
+Two more swap the arguments of `parse` or of `_served`.
+Each one fails `recordIsUnion` and the theorem of its rule.
+
+The model takes the streams that `_interpreter_streams` returns as given, and `Coverage::tests_for` stays outside the source rules.
+The rules read the source text, so another handler that replaces the whole record without naming the served map or the hits passes them.
+
 ## Test the assertions
 
 Run `mise x -- prove -l xt/test-strength.t`.

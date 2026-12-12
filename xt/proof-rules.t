@@ -2555,7 +2555,7 @@ subtest 'proofs have independent generated inputs' => sub {
         ++$dispatch_count{$1} if $row =~ /\A\[([A-Z]\w*)=>/;
     }
     my %baseline = map { $_ => 1 }
-      qw(Rules BoundedProcessCaptureRules BoundedWindowsProcessCaptureRules CacheVerificationRules ReportCompilerBoundaryRules SelfMeasurementMemoryRules VerdictRules PatternFlagRules PosixDeadlineRules OutcomeRules);
+      qw(Rules BoundedProcessCaptureRules BoundedWindowsProcessCaptureRules CacheVerificationRules ReportCompilerBoundaryRules SelfMeasurementMemoryRules VerdictRules PatternFlagRules PosixDeadlineRules CoverageRecordRules OutcomeRules);
     for my $path ( sort glob "$directory/*.lean" ) {
         my ($variant) = $path =~ m{/([^/]+)[.]lean\z};
         next if !defined $variant || $baseline{$variant};
@@ -3106,6 +3106,84 @@ subtest 'the pattern flags that production skips are source-bound proof obligati
     like $runner, qr/\Q$_\E[.]lean/, "the proof runner includes $_"
       for qw(PatternFlagCore PatternFlags PatternFlagsContracts);
     like $checker, qr/\Q$_\E/, "the checker compiles and replays $_" for qw(PatternFlagRules PatternFlagsContracts);
+};
+
+subtest 'the coverage record of a task is the union of its streams as source-bound proof obligations' => sub {
+    my $record       = Test::Mutation::Source::read_bytes('lib/Test/Mutation/Record.pm');
+    my $record_rules = ProofRules::coverage_record_lean($record);
+    for my $rule (qw(oneRecordForAllStreams servedKeepsHits hitAddsItsLine onlyHitWritesHits)) {
+        like $record_rules, qr/^def \Q$rule\E : Bool := true$/m, "$rule is bound to the production source";
+    }
+    for my $case (
+        [
+            'a loop that skips hits',
+            'next if !defined $kind;',
+            q[next if !defined $kind || $kind eq 'hit';],
+            'oneRecordForAllStreams'
+        ],
+        [
+            'a guard that drops a valid hit',
+            '_served( $record, $path )->{hits}{$value} = 1;',
+            'return if $value > 1; _served( $record, $path )->{hits}{$value} = 1;',
+            'hitAddsItsLine'
+        ],
+        [ 'a second handler for hits', 'lines => sub', 'hit => sub { return }, lines => sub', 'hitAddsItsLine' ],
+        [
+            'a handler that starts the served map again',  '$record->{ended}++;',
+            '$record->{ended}++; $record->{served} = {};', 'onlyHitWritesHits'
+        ],
+        [
+            'a load that replaces the entry of its path',
+            '$file->{traced} = 0 if !${$trace};',
+            '%$file = ( traced => 0 ) if !${$trace};',
+            'onlyHitWritesHits'
+        ],
+      )
+    {
+        my ( $change, $before, $after, $rule ) = @$case;
+        my $altered = $record;
+        is( ( $altered =~ s/\Q$before\E/$after/g ), 1, "$change changes the source once" );
+        like ProofRules::coverage_record_lean($altered), qr/^def \Q$rule\E : Bool := false$/m,
+          "$change turns off $rule";
+    }
+
+    my $directory = File::Temp::tempdir( CLEANUP => 1 );
+    is system( $^X, 'xt/bin/measurement-proof-rules', $directory ), 0,
+      'the proof input generator writes the coverage record rules';
+    my @baseline = split /\n/, Test::Mutation::Source::read_bytes("$directory/CoverageRecordRules.lean");
+    my $checker  = Test::Mutation::Source::read_bytes('xt/proofs/check.pl');
+    for my $case (
+        [ ResetRecordPerStream => 'oneRecordForAllStreams' ],
+        [ ResetSeenPathHits    => 'servedKeepsHits' ],
+        [ DropHit              => 'hitAddsItsLine' ],
+        [ ResetHitsOnLoad      => 'onlyHitWritesHits' ],
+        [ SwapParseArguments   => 'oneRecordForAllStreams' ],
+        [ SwapServedArguments  => 'servedKeepsHits' ],
+      )
+    {
+        my ( $variant, $rule ) = @$case;
+        my $path = "$directory/$variant.lean";
+        ok -f $path, "$variant is generated";
+        next if !-f $path;
+        my $variant_rules = Test::Mutation::Source::read_bytes($path);
+        my @lines         = split /\n/, $variant_rules;
+        is scalar(@lines), scalar(@baseline), "$variant keeps every rule";
+        is [ grep { $lines[$_] ne $baseline[$_] } keys @baseline ]->@*, 1,
+          "$variant changes one rule of the production source";
+        like $variant_rules, qr/^def \Q$rule\E : Bool := false$/m, "$variant turns off $rule";
+        like $checker, qr/\[ \Q$variant\E\s+=> 'recordIsUnion', '\Q$rule\EIsSourceBound' \]/,
+          "$variant must fail the union theorem and the theorem of $rule";
+    }
+
+    my $model = Test::Mutation::Source::read_bytes('xt/proofs/CoverageRecord.lean');
+    like $model, qr/theorem recordIsUnion/, 'the record formally holds the union of the hit lines of its streams';
+    like $model, qr/theorem recordIgnoresStreamOrder/, 'the order of the streams formally leaves the record unchanged';
+    like $model, qr/theorem selectionReadsTheUnion/,   'the selection of a mutant formally reads the union alone';
+    like $model, qr/theorem everyRuleKeepsTheUnion/,   'each rule formally keeps a line of the union';
+    my $runner = Test::Mutation::Source::read_bytes('xt/bin/check-measurement-proofs');
+    like $runner, qr/\Q$_\E[.]lean/, "the proof runner includes $_" for qw(CoverageRecord CoverageRecordContracts);
+    like $checker, qr/\Q$_\E/, "the checker compiles and replays $_"
+      for qw(CoverageRecordRules CoverageRecordContracts);
 };
 
 Gate::checked( 'production modules linked to the proof', scalar keys %source, at_least => 7 );
