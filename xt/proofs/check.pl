@@ -23,7 +23,7 @@ local $ENV{LEAN_PATH} = $work;
 File::Copy::copy( "$inputs/$_", $_ )
   or die "copy $_: $!"
   for
-  qw(Measurement.lean Contracts.lean CacheVerification.lean CacheVerificationContracts.lean ReportCompilerBoundaries.lean ReportCompilerBoundariesContracts.lean SelfMeasurementMemory.lean SelfMeasurementMemoryContracts.lean BoundedProcessCapture.lean BoundedProcessCaptureContracts.lean BoundedWindowsProcessCapture.lean BoundedWindowsProcessCaptureContracts.lean PublicationRules.lean Publication.lean PublicationContracts.lean VerdictCore.lean Verdict.lean VerdictContracts.lean PatternFlagCore.lean PatternFlags.lean PatternFlagsContracts.lean PosixDeadlines.lean PosixDeadlinesContracts.lean Outcome.lean OutcomeContracts.lean);
+  qw(Measurement.lean Contracts.lean CacheVerification.lean CacheVerificationContracts.lean ReportCompilerBoundaries.lean ReportCompilerBoundariesContracts.lean SelfMeasurementMemory.lean SelfMeasurementMemoryContracts.lean BoundedProcessCapture.lean BoundedProcessCaptureContracts.lean BoundedWindowsProcessCapture.lean BoundedWindowsProcessCaptureContracts.lean PublicationRules.lean Publication.lean PublicationContracts.lean VerdictCore.lean Verdict.lean VerdictContracts.lean PatternFlagCore.lean PatternFlags.lean PatternFlagsContracts.lean PosixDeadlines.lean PosixDeadlinesContracts.lean CoverageRecord.lean CoverageRecordContracts.lean Outcome.lean OutcomeContracts.lean);
 
 sub run_lean ($module) {
     my $started = elapsed_ticks();
@@ -123,6 +123,12 @@ sub pattern_flag_rules ($variant) {
     return;
 }
 
+sub coverage_record_rules ($variant) {
+    File::Copy::copy( "$inputs/$variant.lean", 'CoverageRecordRules.lean' ) or die "copy $variant: $!";
+    checked('CoverageRecordRules');
+    return;
+}
+
 my %allowed_axiom = map { $_ => 1 } qw(propext Classical.choice Quot.sound);
 
 sub verify_axioms ( $module, $namespace, @obligations ) {
@@ -191,6 +197,11 @@ checked('PosixDeadlines');
 verify_axioms( 'PosixDeadlinesContracts', 'PosixDeadlines',
     qw(custodianFrameDecidesStartup sessionStopContainsSessionCleanup expiryContainsSessionStop forcedFrameReachesPool failureBeforeStartReleasedNoCommand retriedStartupReleasesCommandAtMostOnce timedOutStartupIsRetried startupTimeBounded)
 );
+coverage_record_rules('CoverageRecordRules');
+checked('CoverageRecord');
+verify_axioms( 'CoverageRecordContracts', 'CoverageRecord',
+    qw(recordIsUnion recordIgnoresStreamOrder selectionReadsTheUnion everyRuleKeepsTheUnion oneRecordForAllStreamsIsSourceBound servedKeepsHitsIsSourceBound hitAddsItsLineIsSourceBound onlyHitWritesHitsIsSourceBound)
+);
 outcome_rules('OutcomeRules');
 checked('Outcome');
 verify_axioms( 'OutcomeContracts', 'Outcome',
@@ -216,6 +227,8 @@ replayed(qw(PatternFlagCore PatternFlagRules PatternFlags PatternFlagsContracts)
   or die "pattern flag kernel replay failed: $?";
 replayed(qw(PosixDeadlineRules PosixDeadlines PosixDeadlinesContracts)) == 0
   or die "POSIX deadline kernel replay failed: $?";
+replayed(qw(CoverageRecordRules CoverageRecord CoverageRecordContracts)) == 0
+  or die "coverage record kernel replay failed: $?";
 replayed(qw(Rules Measurement OutcomeRules Outcome OutcomeContracts)) == 0
   or die "outcome kernel replay failed: $?";
 
@@ -1160,6 +1173,19 @@ for my $case (
     my ( $variant, @obligations ) = @$case;
     rejects_at( $variant, 'PatternFlags', \&pattern_flag_rules,
         $pattern_flag_declaration, \@obligations, [ @obligations, 'productionPatternFlagRulesAreSourceBound' ] );
+}
+my $coverage_record_declaration = declarations('CoverageRecord.lean');
+for my $case (
+    [ ResetRecordPerStream => 'recordIsUnion', 'oneRecordForAllStreamsIsSourceBound' ],
+    [ ResetSeenPathHits    => 'recordIsUnion', 'servedKeepsHitsIsSourceBound' ],
+    [ DropHit              => 'recordIsUnion', 'hitAddsItsLineIsSourceBound' ],
+    [ ResetHitsOnLoad      => 'recordIsUnion', 'onlyHitWritesHitsIsSourceBound' ],
+    [ SwapParseArguments   => 'recordIsUnion', 'oneRecordForAllStreamsIsSourceBound' ],
+    [ SwapServedArguments  => 'recordIsUnion', 'servedKeepsHitsIsSourceBound' ],
+  )
+{
+    my ( $variant, @obligations ) = @$case;
+    rejects_at( $variant, 'CoverageRecord', \&coverage_record_rules, $coverage_record_declaration, \@obligations );
 }
 
 # The container receives two processors, so two workers share the counterexamples.

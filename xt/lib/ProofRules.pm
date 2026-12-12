@@ -3,6 +3,7 @@ use v5.36;
 use utf8;
 use Hash::Util::FieldHash ();
 use PPI;
+use Scalar::Util ();
 use Library;
 use Test::Mutation::Source ();
 
@@ -4629,6 +4630,77 @@ sub pattern_flag_lean ( $flags_source, $syntax_source, $catalog_source ) {
       ( map { "def $_ : List String := " . _lean_strings( _word_table( $flags, $table{$_} ) ) } sort keys %table ),
       ( map { _boolean_rule( $_, $rule{$_} ) } sort keys %rule ),
       'end PatternFlagRules', q{};
+}
+
+# The anonymous subroutine that the table of record handlers maps one kind to.
+sub _record_handler ( $document, $kind ) {
+    my @tables =
+      grep { index( compact($_), 'my%APPLY=(' ) == 0 } @{ $document->find('PPI::Statement::Variable') || [] };
+    my @lists   = @tables == 1  ? grep { $_->isa('PPI::Structure::List') } $tables[0]->schildren : ();
+    my @entries = @lists == 1   ? $lists[0]->schildren                                           : ();
+    my @parts   = @entries == 1 ? $entries[0]->schildren                                         : ();
+    my @at = grep { $parts[$_]->content eq $kind && $parts[ $_ + 1 ] && $parts[ $_ + 1 ]->content eq '=>' } keys @parts;
+    return unless @at == 1;
+    my ( $word, $signature, $block, $next ) = @parts[ $at[0] + 2 .. $at[0] + 5 ];
+    return if !$word      || $word->content ne 'sub';
+    return if !$signature || !$signature->isa('PPI::Structure::List');
+    return if !$block     || !$block->isa('PPI::Structure::Block');
+    return if $next && $next->content ne q{,};
+    return ( $word, $signature, $block );
+}
+
+sub coverage_record_lean ($record_source) {
+    my $record  = _document($record_source) || die 'cannot parse the record module';
+    my $parse   = subroutine( $record, 'parse' );
+    my $served  = subroutine( $record, '_served' );
+    my %handler = map { $_ => [ _record_handler( $record, $_ ) ] } qw(hit seen blind);
+    my $handler = sub ($kind) {
+        join q{}, map { compact($_) } $handler{$kind}->@*;
+    };
+    my ( $declaration, $loop, $return, @more ) = map { compact($_) } $parse->block->schildren;
+    my ($table) = ( $declaration // q{} ) =~ /\Amy%record=\(([^;]*)\);\z/;
+    my @bound   = map { $_->isa('PPI::Token') ? $_ : $_->tokens } $parse, $served, map { $_->@* } values %handler;
+    my %bound   = map { Scalar::Util::refaddr($_) => 1 } @bound;
+    my $rest    = join q{},
+      map { $_->content } grep { $_->significant && !$bound{ Scalar::Util::refaddr($_) } } $record->tokens;
+
+    # PPI reads a signature as one token with its spaces, so the head of a declaration drops every space.
+    my $head = sub ($declaration) { ( compact($declaration) =~ s/\s+//gr ) =~ s/\{.*\z//sr };
+    my %rule = (
+        oneRecordForAllStreams => $head->($parse) eq 'subparse($texts,$targets)'
+          && !@more
+          && defined $table
+          && index( ",$table,", ',served=>{},' ) >= 0
+          && count_fragment( $table, 'served' ) == 1
+          && index( $table, 'hits' ) < 0
+          && ( $loop // q{} ) eq
+          q[formy$text(map{_interpreter_streams($_)}$texts->@*){my(%missing,%compiled);my$traced=0;]
+          . q[formy$line(split/\n/,$text){my($kind,$path,$value)=split/\t/,$line,3;nextif!defined$kind;]
+          . q[my$apply=$APPLY{$kind};if(!$apply){push$record{errors}->@*,"unknown record kind $kind";next;}]
+          . q[if(!defined$path||!length$path){push$record{errors}->@*,"missing field for record kind $kind";next;}]
+          . q[if($kindeq'blind'&&$path=~/\A[0-9]+\z/){if(!defined$targets->[$path]){]
+          . q[push$record{errors}->@*,"unknown target index $path";next;}$path=$targets->[$path];}]
+          . q[my$stage=$value//q{};if($kindeq'seen'&&$stageeq'unresolved'){$missing{$path}=1;next;}]
+          . q[if($kindeq'seen'&&$stageeq'unresolved-at-exit'){$record{unresolved}{$path}=1if$missing{$path};next;}]
+          . q[nextif$kindeq'blind'&&$stageeq'loaded-at-exit'&&$compiled{$path};]
+          . q[$compiled{$path}=1if$kindeq'seen'&&!length$stage;$apply->(\%record,\$traced,$path,$stage);}}]
+          && ( $return // q{} ) eq 'return\%record;',
+        servedKeepsHits => $head->($served) eq 'sub_served($record,$path)'
+          && compact( $served->block ) eq q[{my$served=$record->{served};]
+          . q[$served->{$path}={traced=>1,hits=>{}}if!exists$served->{$path};return$served->{$path};}],
+        hitAddsItsLine => $handler->('hit') eq q[sub($record,$traced,$path,$value){]
+          . q[if($value!~/\A[1-9][0-9]*\z/){push$record->{errors}->@*,"$path: invalid hit line";return;}]
+          . q[_served($record,$path)->{hits}{$value}=1;return;}] && count_fragment( compact($record), 'APPLY' ) == 2,
+        onlyHitWritesHits => $handler->('seen') eq q[sub($record,$trace,$path,$value){my$file=_served($record,$path);]
+          . q[$file->{traced}=0if!${$trace};if(!length$value){$record->{compiled}{$path}=1;}]
+          . q[elsif($valueeq'failed'){$record->{load_failed}{$path}=1;}]
+          . q[elsif($valuene'opened'){push$record->{errors}->@*,"$path: unknown load stage $value";}return;}]
+          && $handler->('blind') eq q[sub($record,$trace,$path,$value){_served($record,$path)->{traced}=0;]
+          . q[$record->{compiled}{$path}=1;return;}]
+          && ( $rest =~ s/_served\(//gr ) !~ /served|hits/,
+    );
+    return join "\n", 'namespace CoverageRecordRules', ( map { _boolean_rule( $_, $rule{$_} ) } sort keys %rule ),
+      'end CoverageRecordRules', q{};
 }
 
 sub lean ($source) {
