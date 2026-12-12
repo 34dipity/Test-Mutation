@@ -38,12 +38,22 @@ sub run_lean ($module) {
     return ( $status, $output );
 }
 
+# One checker for a whole chain held about 2 GiB, the memory limit of the container, so each module replays alone.
 sub replayed (@modules) {
-    my $started = elapsed_ticks();
-    my $status  = system( 'leanchecker', @modules );
-    $spent{"leanchecker $modules[-1]"}{runs}++;
-    $spent{"leanchecker $modules[-1]"}{ticks} += elapsed_ticks() - $started;
-    return $status;
+    for my $module (@modules) {
+        my $started = elapsed_ticks();
+        my $status  = system( 'leanchecker', $module );
+        $spent{"leanchecker $module"}{runs}++;
+        $spent{"leanchecker $module"}{ticks} += elapsed_ticks() - $started;
+        next unless $status;
+        my $why =
+            $status == -1 ? "did not start: $!"
+          : $status & 127 ? 'stopped by signal ' . ( $status & 127 )
+          :                 'exited with ' . ( $status >> 8 );
+        warn "leanchecker $module $why\n";
+        return $status;
+    }
+    return 0;
 }
 
 sub checked ($module) {

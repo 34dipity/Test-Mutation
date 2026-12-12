@@ -3231,4 +3231,15 @@ subtest 'the campaign follows the package snapshot of its base image' => sub {
     is \@packages,      [], 'Renovate updates the base digest instead of a separate mutable package index';
 };
 
+subtest 'each Lean module replays in its own checker' => sub {
+    my $checker = Test::Mutation::Source::read_bytes('xt/proofs/check.pl');
+    my ($replay) = $checker =~ /^sub replayed \(\@modules\) \{\n(.*?)^\}/ms;
+    ok defined $replay, 'the proof check defines its replay';
+    $replay //= q{};
+    is [ $replay =~ /system\(\s*'leanchecker',\s*([^)]*?)\s*\)/g ], ['$module'],
+      'one checker process replays one module, since a whole chain nearly fills the container memory';
+    like $replay, qr/for my \$module \(\@modules\)/, 'every listed module replays';
+    like $replay, qr/stopped by signal/,             'a replay that a signal stops names the signal';
+};
+
 done_testing;
