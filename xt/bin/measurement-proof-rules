@@ -67,8 +67,8 @@ sub write_windows_capture_rules (
     return;
 }
 
-sub write_cache_rules ( $name, $store, $runner ) {
-    my $rules = ProofRules::cache_verification_lean( $store, $runner );
+sub write_cache_rules ( $name, $store, $runner, $key = $store_key_source ) {
+    my $rules = ProofRules::cache_verification_lean( $store, $runner, $key );
     open my $output, '>:encoding(UTF-8)', "$ARGV[0]/$name.lean" or die "create $name: $!";
     print {$output} $rules or die "write $name: $!";
     close $output          or die "close $name: $!";
@@ -332,14 +332,38 @@ for my $case (
         '$run->{cache_mismatch} || $run->{cache_retry} || $interrupted',
         '$run->{cache_mismatch} || $interrupted'
     ],
+    [ CoveredNoCoverageReuse => 'Runner', q{return if $record->{status} eq 'NoCoverage' && $tests->@*;}, q{} ],
+    [
+        ReuseWithoutKeyComparison => 'Runner',
+        'return unless defined $key && $key eq $record->{inputs};', 'return unless defined $key;'
+    ],
+    [
+        UnobservedCompileReadsReused => 'Runner',
+        'return if !defined $record->{compiler_inputs} && _may_read_at_compile_time( $run, $mutant->path );', q{}
+    ],
+    [
+        UncheckedCompileReads => 'Runner',
+        'return unless defined $digest && $digest eq $inputs->{$path};', 'return unless defined $digest;'
+    ],
+    [ KeyWithoutTestFacts => 'Runner', 'map { ( $_, $cache->{facts}{$_} ) } @needed', '@needed' ],
+    [
+        TestFactWithoutRunInputs => 'Runner',
+        'digest( $shared, $test, $test_digest, @digests )', 'digest( $test, $test_digest, @digests )'
+    ],
+    [ KilledKeyThroughEveryTest => 'Runner', 'splice @needed, $index + 1;',               q{} ],
+    [ DetectorHintsUnderCache   => 'Runner', '$config->cache || $filtered ? {} : $hints', '$filtered ? {} : $hints' ],
+    [ UnframedDigestParts       => 'Key',    '$sha->add( length($bytes) . q{:} . $bytes );', '$sha->add($bytes);' ],
+    [
+        UnmarkedDetectorKey => 'Runner',
+        q{$mutation = Test::Mutation::Store::Key::digest( $mutation, 'through-detector' );}, q{}
+    ],
   )
 {
     my ( $name, $module, $before, $after ) = @$case;
-    my ( $store, $runner ) = @source{qw(Store Runner)};
-    my $altered = $module eq 'Store' ? \$store : \$runner;
-    my $count   = $$altered =~ s/\Q$before\E/$after/g;
+    my %altered = ( Store => $source{Store}, Runner => $source{Runner}, Key => $store_key_source );
+    my $count   = $altered{$module} =~ s/\Q$before\E/$after/g;
     die "expected one cache source change for $name in $module" unless $count == 1;
-    write_cache_rules( $name, $store, $runner );
+    write_cache_rules( $name, @altered{qw(Store Runner Key)} );
 }
 
 write_report_compiler_rules('ReportCompilerBoundaryRules');
