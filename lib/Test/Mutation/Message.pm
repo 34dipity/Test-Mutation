@@ -96,9 +96,10 @@ my @ROWS = (
         'The project requests an external test executor in its prove configuration.'
     ],
     [
-        'glob-unmatched', 'usage',
+        'glob-unmatched',
+        'usage',
         '{setting} pattern "{pattern}" matches no project file',
-        'An explicitly supplied include or exclude pattern must match a file in the project.'
+        'An explicit include pattern must match a project file, and an explicit exclude pattern must remove a selected file unless it comes from the configuration file and the command line or the library call gives the include patterns.'
     ],
     [
         'interpreter-invalid', 'usage',

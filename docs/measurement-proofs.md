@@ -123,7 +123,7 @@ The supervisor calls `setsid` before starting the command.
 Before releasing the command, the supervisor verifies that the command leads its own process group inside the new session.
 On the portable POSIX path, the supervisor sends `SIGTERM` to the group while the command still belongs to it.
 Forced cleanup sends `SIGKILL` to the original group before reaping the command, even when macOS can no longer look up the exited leader.
-If group delivery cannot confirm a signal to the command, forced cleanup also signals the unreaped command directly.
+If group delivery can't confirm a signal to the command, forced cleanup also signals the unreaped command directly.
 The proofs distinguish a running supervisor from a controller, a collected supervisor, and a process observed through a workspace lease.
 A reported PID gives the last three states no signal target.
 
@@ -189,6 +189,79 @@ Each change must fail its corresponding theorem.
 The project inspects theorem dependencies using Lean's validation procedure.
 [Lean reference](https://lean-lang.org/doc/reference/latest/ValidatingProofs/)
 
+### Nested POSIX deadlines
+
+Each wait of the driver and the pool lasts as long as the wait inside it and a relay margin of `RELAY_SECONDS`.
+The driver waits for the readiness frame for the startup deadline of the custodian and the margin.
+The timeout frame of the custodian then decides a startup whose session never becomes ready.
+The custodian waits `SESSION_STOP_SECONDS` for a stopped session, which covers the cleanup of its descendants and the margin.
+After the driver asks a custodian to stop, it waits for that session stop and the margin before it reports a timeout.
+The end of the pool and each turn wait up to `FORCE_SECONDS` after the force before they read the terminal frame.
+
+The margin covers what the source can't bound: the preparation of the custodian, the reap of a killed command, and the delivery of a reply over a local socket.
+Each theorem takes the margin as a hypothesis, so a machine that exceeds it can still end a startup at the deadline of the driver.
+
+The driver sends `S` as the last step of `start`, and the pool retries only a `process-unstartable` error that `start` raises.
+A startup that fails before `S` released no command, so the pool starts it again with new pipes, up to `STARTUP_ATTEMPTS` attempts.
+The Lean model proves that the attempts release the command at most once, and that a startup that times out once and then starts releases it exactly once.
+It also proves that the deadlines of the attempts of one startup sum to at most 18 seconds.
+The fork and a reap after an end of file have no deadline of their own.
+The source rules bind each deadline as whole milliseconds, the reply of the custodian at its deadline, the order of the startup, and the bound of the retry.
+A deadline that the rules can't read becomes zero, and each theorem requires its inner deadlines and the margin to be positive.
+Counterexamples shorten each outer wait, hide the cleanup deadline from the rules, or silence the custodian at its deadline.
+Others send `S` before the readiness frame, keep one attempt, or remove the bound of the retry.
+Each must fail its corresponding theorem.
+
+## Verdicts of skipped tests
+
+The verdict model shows which tests a run can skip without changing a verdict.
+`xt/proofs/VerdictCore.lean` states the model and its theorems for any rules.
+`VerdictRules` reads the rules from `Verdict.pm`, `Tap.pm`, `Pool.pm`, `Runner.pm`, and `Score.pm`.
+`xt/proofs/Verdict.lean` applies each theorem to the generated rules and evaluates each rule that its proof uses.
+
+`stopAtFirstDecision` shows that stopping at the first decided status gives the state of running every test.
+`neutralObservationsDecideNothing` and `neutralInsertion` show that a passing test that never loaded the mutant changes at most the reason of `NoCoverage`.
+`skippingATestThatNeverLoads` shows that skipping such a test leaves the status unchanged.
+`skippingATestThatNeverReaches` shows that skipping a passing test that loaded the mutant changes at most `Survived` into `NoCoverage`.
+Both statuses have the undetected role, so the score stays the same.
+`timeoutBudget` shows that the count of timeouts never passes `$TIMEOUTS_TRIED`, and that reaching it ends the work.
+`stopOnFailureResult` shows that a test that stops at its first reported failure still gives `fail`.
+`scoreIgnoresTheRepresentative` shows that the score after `conclude_inventory` ignores the order of the inventory.
+`detectorOutcome` and `detectorKeepsUndetected` show that a detector trial either gives `Killed` or leaves the verdict of the normal order.
+
+The theorems about a skipped test hold under explicit hypotheses.
+`NeverLoads` asks for a complete trace and for locality.
+The test still loads nothing of the mutant, and it observes what it observed on the original.
+`CleanBaseline` asks for a passing baseline run without an anomaly.
+`LoadsButNeverReaches` asks for a complete line trace, a mutant that compiles, and a passing run.
+`sameObservationsSameVerdict` takes equal observations as its premise `sameCode`.
+`detectorWithDeterminism` takes a trial that repeats the observation of the normal order as its premise `determinism`.
+Lean checks each conclusion from its premises, and the premises remain properties of the tests of each project.
+
+Code inside the debugger callback leaves no line trace, as [the line-trace decision](adr/select-tests-with-a-built-in-line-trace.md) records.
+A mutant in that code breaks `LoadsButNeverReaches`, and the model makes no claim about it.
+Such a mutant can get `NoCoverage` while a test reaches it, so the run reports less detection than a complete trace gives.
+The `file` value of `coverage` needs no line trace and runs every test that loaded the file.
+That value depends on `NeverLoads` and `CleanBaseline` alone and avoids the gap of the line trace.
+
+`VerdictRules` reads the budget of timeouts, the guard and the order of the checks in `step`, and the rules of `conclude` and `_timed_out`.
+It also reads the rows of `@KINDS`, the order of the causes in `_supervise`, and the conditions of `conclude_inventory` and `_observation_record_transition`.
+Each rule becomes one line of the generated file.
+The model transcribes the rest of these subroutines, and source-bound theorems check by exact text that each transcribed statement stays in place.
+The status roles, the selection of covering tests, `confirm`, overlapping runs, and control tests remain outside the model.
+The model of a detector trial also leaves out a failed restore, which `_observation_record_transition` reads as `restore_error`.
+
+The checker generates twenty-four single edits of the source.
+`xt/proof-rules.t` checks that each edit changes exactly one line of `VerdictRules`.
+Three edits lower the budget to one or zero, or wait at the budget.
+Others remove the guard, mark a test as served before its load check, or move the limit or the failure check.
+Others swap the conflict wait, replace a waiting timeout, or stop counting timeouts.
+Four more let a plan line revive a failed stream, check the deadline before a reported failure, group detected duplicates, or record every detector trial.
+Three edits reorder the checks of a step: the invalid call before the bypass, the read check before the invalid call, or the limit before the read check.
+The last six swap the reasons of `NoCoverage` or of the two limits, forget a bail-out, end on an overflow before a timeout, invert the release of a detector, or keep a duplicate beside its ignored entry.
+Each of the last nine breaks exactly one source predicate of the model.
+Each edit must fail exactly the theorems that `xt/proofs/check.pl` lists for it.
+
 ## Pattern flags
 
 The model reads a pattern as leaves, sets of leaves, sequences, alternatives, greedy and lazy repetition, atomic groups, and lookaround in both directions.
@@ -201,6 +274,17 @@ It also supplies the guards for an unknown token, a modifier of `m` or `s`, an e
 The analysis marks a flag unread only when the rule finds it unread, and the mutator skips only a marked flag.
 A counterexample for each table and each guard breaks the theorem that depends on it.
 `t/assumptions/pattern-flags.t` checks the compiler and the matches of perl for the steps of the model.
+
+## Time budget
+
+`mise run proofs` runs the checker under a limit of 600 seconds in a container with two processors.
+The checker compiles the models and replays their kernels first, then two workers share the counterexamples in private copies of the models and their compiled modules.
+At the end it prints the Lean time of each module, summed over the workers, and the wall time of the whole check.
+
+Before the workers, the hosted release gate of 2026-12-11 spent 390 seconds on the step, image build included, with every counterexample on one processor.
+With the workers, a local run on two arm64 processors took 153 seconds of wall time for 286 seconds of Lean time.
+The counterexamples of the report and compiler model and of the two capture models take most of that time.
+The limit stops a check that exceeds the budget, and the printed times name the module to shrink.
 
 ## Test the assertions
 
