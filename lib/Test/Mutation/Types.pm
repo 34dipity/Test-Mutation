@@ -85,6 +85,7 @@ declare Entry,
 declare Facts,
   as Dict [
     right         => Optional [Num],
+    integer       => Optional [Bool],
     version       => Optional [Num],
     settled       => Optional [Bool],
     flip_flop     => Optional [Bool],

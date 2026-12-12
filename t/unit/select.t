@@ -257,6 +257,39 @@ subtest 'the selection carries matching files, mutants and the bytes that produc
     is $phases[-1], 'release', 'the failed copy releases its workspace';
 };
 
+subtest 'an exclusion needs a match only among the files that its own layer or an earlier one chose' => sub {
+    my $project = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
+    write_file( "$project/lib/Example.pm",       "package Example;\nsub add { return \$_[0] + \$_[1] }\n1;\n" );
+    write_file( "$project/lib/Vendored/Copy.pm", "package Vendored::Copy;\nsub one { return 1 }\n1;\n" );
+    write_file( "$project/t/one.t",              "use Test::More tests => 1;\nok 1;\n" );
+    write_file( "$project/t/fixtures/two.t",     "use Test::More tests => 1;\nok 1;\n" );
+    write_file( "$project/mutation.toml",
+        qq{source-exclude = ["lib/Vendored/**"]\ntest-exclude = ["t/fixtures/**"]\n} );
+    my $resolve = sub (%settings) {
+        return Test::Mutation::Select::resolve(
+            config => Test::Mutation::Settings::of_call( { root => $project, %settings } ) );
+    };
+    my $whole = $resolve->();
+    is $whole->tests, ['t/one.t'], 'the file excludes its fixtures from its own test patterns';
+    is [ sort map { $_->path } $whole->mutants->@* ], array { all_items 'lib/Example.pm'; etc },
+      'the file excludes its vendored copy from its own source patterns';
+    is $resolve->( test => ['t/one.t'] )->tests, ['t/one.t'],
+      'a call that names a test keeps the exclusion of the file without a match';
+    is [ sort map { $_->path } $resolve->( source => ['lib/Example.pm'] )->mutants->@* ],
+      array { all_items 'lib/Example.pm'; etc },
+      'a call that names a source keeps the exclusion of the file without a match';
+    is Raised::error( sub { $resolve->( test => ['t/one.t'], test_exclude => ['t/fixtures/**'] ) } )->[1],
+      'glob-unmatched', 'an exclusion beside its include patterns still has to remove a file';
+    my $error;
+    is warnings {
+        $error = Raised::error( sub { $resolve->( test_exclude => ['t/gone.t'] ) } )
+    }, [], 'the default include patterns rank below every exclusion without a warning';
+    is $error->[1], 'glob-unmatched', 'an unmatched exclusion beside the default include patterns still fails';
+    write_file( "$project/mutation.toml", qq{test = ["t/one.t"]\n} );
+    is Raised::error( sub { $resolve->( test_exclude => ['t/fixtures/**'] ) } )->[1], 'glob-unmatched',
+      'an exclusion of a later layer still has to remove a file of the earlier patterns';
+};
+
 subtest 'an interruption after parsing stops the file before mutant generation' => sub {
     require Test::Mutation::Syntax::PPI;
     require Test::Mutation::Mutant::Generator;

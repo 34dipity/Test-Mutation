@@ -96,9 +96,10 @@ my @ROWS = (
         'The project requests an external test executor in its prove configuration.'
     ],
     [
-        'glob-unmatched', 'usage',
+        'glob-unmatched',
+        'usage',
         '{setting} pattern "{pattern}" matches no project file',
-        'An explicitly supplied include or exclude pattern must match a file in the project.'
+        'An explicit include pattern must match a project file, and an explicit exclude pattern must remove a selected file unless it comes from the configuration file and the command line or the library call gives the include patterns.'
     ],
     [
         'interpreter-invalid', 'usage',
@@ -572,6 +573,11 @@ my @ROWS = (
     [
         'invalid-mutant',                'internal',
         'invalid mutant {id} in {path}', 'Perl rejected a replacement or a function that the replacement introduced.'
+    ],
+    [
+        'mutant-repeated-id', 'internal',
+        '{first} and {second} share the mutant identifier {id}',
+        'Two mutants of one run have one identifier, so the verdict of one would replace the verdict of the other.'
     ],
     [
         'internal-error',         'internal',

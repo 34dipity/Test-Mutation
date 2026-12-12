@@ -18,6 +18,8 @@ use Test::Mutation::Tap ();
 
 my %source = ProofRules::sources()->%*;
 my $rules  = ProofRules::lean( \%source );
+my @VERDICT_VARIANTS =
+  qw(OneTimeoutTried NoTimeoutTried ThirdTimeoutWaits UnguardedDecidedState SurvivedWithoutLoad ServedBeforeLoadCheck UnservedTimeoutIgnored LoadFailureAfterFail SwappedConflictWait LaterTimeoutReplacesWaiting UncountedTimeout PlanRevivesFailedStream DeadlineBeforeStop DetectedDuplicatesGrouped RecordedDetectorTrial InvalidCallBeforeBypass ReadCheckBeforeInvalidCall LimitBeforeReadCheck SwappedCoverageReasons SwappedLimitReasons BailOutForgotten OverflowBeforeTimeout InvertedDetectorRelease DuplicateKeptBesideIgnored);
 
 sub windows_xsubpp_output ( $xs, $report, $additional = {} ) {
     my $directory = File::Temp::tempdir( CLEANUP => 1 );
@@ -2304,15 +2306,21 @@ subtest 'cache verification supplies source-bound proof rules' => sub {
     ok exists $source{Store}, 'the reusable cache store is included';
     my $store =
       exists $source{Store} ? $source{Store} : Test::Mutation::Source::read_bytes('lib/Test/Mutation/Store.pm');
-    my $cache_rules = ProofRules::cache_verification_lean( $store, $source{Runner} );
+    my $key         = Test::Mutation::Source::read_bytes('lib/Test/Mutation/Store/Key.pm');
+    my $cache_rules = ProofRules::cache_verification_lean( $store, $source{Runner}, $key );
     like $cache_rules, qr/namespace CacheVerificationRules/, 'cache verification has a separate rule namespace';
     for my $rule (
-        qw(boundedRotation generationCoversReusableContent recordsAndGenerationShareSnapshot beginRequiresSnapshotGeneration verificationUsesSerializedTransaction pendingReplayRequiresGeneration tokenBindsInventoryGenerationSequence agreementRequiresCurrentPending mismatchRequiresCurrentGeneration rejectionIsAtomic rollbackRestoresState interruptionPrecedesCompletion observationSetValidated completeSampleRequired mismatchDominatesMalformed publicationRequiresAcceptedAgreement staleSnapshotRetriesWithoutCache staleCompletionRetriesWithoutCache)
+        qw(boundedRotation generationCoversReusableContent recordsAndGenerationShareSnapshot beginRequiresSnapshotGeneration verificationUsesSerializedTransaction pendingReplayRequiresGeneration tokenBindsInventoryGenerationSequence agreementRequiresCurrentPending mismatchRequiresCurrentGeneration rejectionIsAtomic rollbackRestoresState interruptionPrecedesCompletion observationSetValidated completeSampleRequired mismatchDominatesMalformed publicationRequiresAcceptedAgreement staleSnapshotRetriesWithoutCache staleCompletionRetriesWithoutCache noCoverageKeyNeedsNoTests reuseComparesKey unobservedCompileReadsNeedStaticCheck compileReadsCompared keyIncludesTestFacts factCoversRunInputs killedKeyEndsAtDetector cacheDisablesDetectorHints digestFramesParts reuseShapeMatchesModel)
       )
     {
         like $cache_rules, qr/def \Q$rule\E : Bool := true/, "$rule is bound to the production source";
     }
 
+    my $altered_rules = sub ( $rule, $module, $before, $after ) {
+        my %altered = ( Store => $store, Runner => $source{Runner}, Key => $key );
+        $altered{$module} =~ s/\Q$before\E/$after/ or die "$rule counterexample did not change its source decision";
+        return ProofRules::cache_verification_lean( @altered{qw(Store Runner Key)} );
+    };
     for my $case (
         [
             boundedRotation => 'Store',
@@ -2379,12 +2387,44 @@ subtest 'cache verification supplies source-bound proof rules' => sub {
         ],
       )
     {
-        my ( $rule, $module, $before, $after ) = @$case;
-        my ( $altered_store, $altered_runner ) = ( $store, $source{Runner} );
-        my $altered = $module eq 'Store' ? \$altered_store : \$altered_runner;
-        $$altered =~ s/\Q$before\E/$after/ or die "$rule counterexample did not change its source decision";
-        like ProofRules::cache_verification_lean( $altered_store, $altered_runner ),
-          qr/def \Q$rule\E : Bool := false/, "$rule counterexample reaches Lean";
+        like $altered_rules->(@$case), qr/def \Q$case->[0]\E : Bool := false/, "$case->[0] counterexample reaches Lean";
+    }
+
+    # Each reuse counterexample changes exactly the statement its rule names.
+    for my $case (
+        [ noCoverageKeyNeedsNoTests => 'Runner', q{return if $status eq 'NoCoverage' && @$tests;}, q{} ],
+        [
+            reuseComparesKey => 'Runner',
+            'return unless defined $key && $key eq $record->{inputs};', 'return unless defined $key;'
+        ],
+        [
+            unobservedCompileReadsNeedStaticCheck => 'Runner',
+            'return if !defined $record->{compiler_inputs} && _may_read_at_compile_time( $run, $mutant->path );', q{}
+        ],
+        [
+            compileReadsCompared => 'Runner',
+            'return unless defined $digest && $digest eq $inputs->{$path};', 'return unless defined $digest;'
+        ],
+        [ keyIncludesTestFacts => 'Runner', 'map { ( $_, $cache->{facts}{$_} ) } @needed', '@needed' ],
+        [
+            factCoversRunInputs => 'Runner',
+            'digest( $shared, $test, $test_digest, @digests )', 'digest( $test, $test_digest, @digests )'
+        ],
+        [ killedKeyEndsAtDetector => 'Runner', 'splice @needed, $index + 1;', q{} ],
+        [
+            cacheDisablesDetectorHints => 'Runner',
+            '$config->cache || $filtered ? {} : $hints', '$filtered ? {} : $hints'
+        ],
+        [ digestFramesParts => 'Key', '$sha->add( length($bytes) . q{:} . $bytes );', '$sha->add($bytes);' ],
+        [
+            reuseShapeMatchesModel => 'Runner',
+            q{$mutation = Test::Mutation::Store::Key::digest( $mutation, 'through-detector' );}, q{}
+        ],
+      )
+    {
+        my $changed = $altered_rules->(@$case);
+        like $changed, qr/def \Q$case->[0]\E : Bool := false/, "$case->[0] counterexample reaches Lean";
+        is scalar( () = $changed =~ /: Bool := false/g ), 1, "$case->[0] counterexample changes one rule";
     }
 };
 
@@ -2409,7 +2449,7 @@ subtest 'proofs have independent generated inputs' => sub {
           'the preceding unbounded wait counterexample stays in the production Pool model';
     }
     for my $name (
-        qw(CacheVerificationRules UnboundedRotationSequence GenerationWithoutOriginals SplitVerificationSnapshot CrossGenerationVerificationBegin DeferredVerificationTransaction ReplayAcrossGeneration TokenWithoutGeneration AgreementWithoutToken MismatchAcrossGeneration SplitMismatchInvalidation FailedRollbackRetainsWrites InterruptedCompletion DuplicateObservationAccepted PartialAgreement DelayedPartialMismatch IgnoredStaleSnapshotStart IgnoredAgreementCompletion StaleCompletionKeepsCache)
+        qw(CacheVerificationRules UnboundedRotationSequence GenerationWithoutOriginals SplitVerificationSnapshot CrossGenerationVerificationBegin DeferredVerificationTransaction ReplayAcrossGeneration TokenWithoutGeneration AgreementWithoutToken MismatchAcrossGeneration SplitMismatchInvalidation FailedRollbackRetainsWrites InterruptedCompletion DuplicateObservationAccepted PartialAgreement DelayedPartialMismatch IgnoredStaleSnapshotStart IgnoredAgreementCompletion StaleCompletionKeepsCache CoveredNoCoverageStored ReuseWithoutKeyComparison UnobservedCompileReadsReused UncheckedCompileReads KeyWithoutTestFacts TestFactWithoutRunInputs KilledKeyThroughEveryTest DetectorHintsUnderCache UnframedDigestParts UnmarkedDetectorKey)
       )
     {
         my $path = "$directory/$name.lean";
@@ -2426,6 +2466,16 @@ subtest 'proofs have independent generated inputs' => sub {
         ok -f $path, "$name is generated";
         next if !-f $path;
         like Test::Mutation::Source::read_bytes($path), qr/namespace SelfMeasurementMemoryRules/,
+          "$name remains separate from the other proof models";
+    }
+    for my $name (
+        qw(PosixDeadlineRules DriverWaitsInnerStartup CustodianSilentAtStartupDeadline ExpiryInsideSessionStop StartSentBeforeReady SessionStopInsideCleanup CollectRightAfterForce SupervisedCollectRightAfterForce UnboundedStartupRetry SingleStartupAttempt UnparsedDescendantCleanup)
+      )
+    {
+        my $path = "$directory/$name.lean";
+        ok -f $path, "$name is generated";
+        next if !-f $path;
+        like Test::Mutation::Source::read_bytes($path), qr/namespace PosixDeadlineRules/,
           "$name remains separate from the other proof models";
     }
     for my $name (
@@ -2458,6 +2508,17 @@ subtest 'proofs have independent generated inputs' => sub {
         like Test::Mutation::Source::read_bytes($path), qr/namespace BoundedWindowsProcessCapture/,
           "$name remains in the Windows capture proof model";
     }
+    my @verdict_rules = split /\n/, Test::Mutation::Source::read_bytes("$directory/VerdictRules.lean");
+    like join( "\n", @verdict_rules ), qr/namespace VerdictRules/, 'the verdict rules are generated';
+    for my $name (@VERDICT_VARIANTS) {
+        my $path = "$directory/$name.lean";
+        ok -f $path, "$name is generated";
+        next if !-f $path;
+        my @lines   = split /\n/, Test::Mutation::Source::read_bytes($path);
+        my @changed = grep { !defined $lines[$_] || $lines[$_] ne $verdict_rules[$_] } 0 .. $#verdict_rules;
+        is scalar @lines,   scalar @verdict_rules, "$name keeps the lines of the verdict rules";
+        is scalar @changed, 1,                     "$name changes exactly one verdict rule";
+    }
 
     my $runner = Test::Mutation::Source::read_bytes('xt/bin/check-measurement-proofs');
     like $runner, qr/BoundedProcessCapture\.lean/,          'the proof runner includes the bounded capture model';
@@ -2481,7 +2542,7 @@ subtest 'proofs have independent generated inputs' => sub {
         ++$dispatch_count{$1} if $row =~ /\A\[([A-Z]\w*)=>/;
     }
     my %baseline = map { $_ => 1 }
-      qw(Rules BoundedProcessCaptureRules BoundedWindowsProcessCaptureRules CacheVerificationRules ReportCompilerBoundaryRules SelfMeasurementMemoryRules PatternFlagRules CoverageRecordRules OutcomeRules);
+      qw(Rules BoundedProcessCaptureRules BoundedWindowsProcessCaptureRules CacheVerificationRules ReportCompilerBoundaryRules SelfMeasurementMemoryRules VerdictRules PatternFlagRules PosixDeadlineRules CoverageRecordRules OutcomeRules);
     for my $path ( sort glob "$directory/*.lean" ) {
         my ($variant) = $path =~ m{/([^/]+)[.]lean\z};
         next if !defined $variant || $baseline{$variant};
@@ -2827,6 +2888,113 @@ subtest 'self-measurement memory boundaries are source-bound proof obligations' 
     like $checker, qr/SelfMeasurementMemoryContracts/, 'the checker verifies the memory theorem axioms';
     for my $variant (
         qw(UnboundedMeasurementProcess UnboundedMeasurementContainer DeferredMemoryObservation MemoryReadFailureDoesNotStopChild MemoryChangeDoesNotStopChild GroupMemorySignal BlockingMemoryStop MemoryStopDoesNotReap ReportWithoutMemoryCheck ReportOutsideMemoryCheck UncheckedCompleteLine ReadPastOverlongLine UnboundedUnfinishedLine ReadAfterOverlongStream UnboundedYamlBlock UncountedBlockLine UncountedBlockOpening LargeHeldLine GrowingStreamTail UnboundedDigestTail OverlongTestKeepsGoing)
+      )
+    {
+        like $checker, qr/\Q$variant\E/, "$variant has a checked counterexample";
+    }
+};
+
+subtest 'the verdict rules that let a run skip tests are source-bound proof obligations' => sub {
+    my $builder = ProofRules->can('verdict_lean');
+    ok $builder, 'the proof rules expose the verdict model';
+    if ($builder) {
+        my $verdict = $builder->( map { Test::Mutation::Source::read_bytes("lib/Test/Mutation/$_.pm") }
+              qw(Verdict Tap Pool Runner Score) );
+        for my $flag (
+            qw(decidedGuard conflictWaits limitBeforeLoad servedAfterLoad loadFailureFirst timeoutKeepsWaiting waitsBelowBudget survivedNeedsLoad)
+          )
+        {
+            like $verdict, qr/^  \Q$flag\E := true\n/m, "$flag is bound to the production source";
+        }
+        for my $rule (
+            qw(stopFirst trialNeedsKilled dedupUndetectedOnly stepChecksInOrder concludeKeepsTheRest timeoutResultIsRead tapFailureIsKept poolEndingIsRead detectorRestartsTheJob inventoryIsRead)
+          )
+        {
+            like $verdict, qr/^def \Q$rule\E : Bool := true\n/m, "$rule is bound to the production source";
+        }
+        like $verdict, qr/^  timeoutsTried := 2\n/m, 'the proof input keeps the budget of timeouts';
+        like $verdict, qr/^  timeoutStep := 1\n/m,   'the proof input counts each timeout once';
+        like $verdict, qr/^  heldBytes := \Q${\ Test::Mutation::Tap::held_bytes() }\E\n/m,
+          'the proof input keeps the bound of the TAP reader';
+        like $verdict, qr/^    \| \.plan => \[\.planned, \.planned, \.failed, \.closed, \.failed, \.failed\]\n/m,
+          'the proof input keeps the phases after a plan line';
+    }
+
+    for my $model (qw(VerdictCore Verdict VerdictContracts)) {
+        ok -f "xt/proofs/$model.lean", "$model exists";
+    }
+    my $text = Test::Mutation::Source::read_bytes('xt/proofs/Verdict.lean');
+    for my $theorem (
+        qw(stopAtFirstDecision neutralObservationsDecideNothing skippingATestThatNeverLoads skippingATestThatNeverReaches timeoutBudget scoreIgnoresTheRepresentative detectorKeepsUndetected productionVerdictRulesAreSourceBound)
+      )
+    {
+        like $text, qr/^theorem \Q$theorem\E\b/m, "$theorem is a theorem of the bound model";
+    }
+    unlike Test::Mutation::Source::read_bytes('xt/proofs/VerdictCore.lean'), qr/^import /m,
+      'the generic model imports no generated rule';
+
+    my $runner = Test::Mutation::Source::read_bytes('xt/bin/check-measurement-proofs');
+    like $runner, qr/\Q$_\E[.]lean/, "the proof runner includes $_" for qw(VerdictCore Verdict VerdictContracts);
+
+    my $checker = Test::Mutation::Source::read_bytes('xt/proofs/check.pl');
+    like $checker, qr/verdict_rules\('VerdictRules'\)/, 'the checker compiles the production verdict rules';
+    like $checker, qr/verify_axioms\( 'VerdictContracts', 'Verdict',/,
+      'the checker verifies the verdict theorem axioms';
+    like $checker, qr/replayed\(qw\(VerdictCore VerdictRules Verdict VerdictContracts\)\)/,
+      'the kernel replays the verdict model';
+    like $checker, qr/\Q$_\E/, "$_ has a checked counterexample" for @VERDICT_VARIANTS;
+};
+
+subtest 'POSIX deadlines nest inside the deadlines that wait for them' => sub {
+    my $builder = ProofRules->can('posix_deadlines_lean');
+    ok $builder, 'the proof rules expose the POSIX deadline model';
+    if ($builder) {
+        my $deadline_rules = $builder->(
+            Test::Mutation::Source::read_bytes('lib/Test/Mutation/Pool/Posix.pm'),
+            Test::Mutation::Source::read_bytes('lib/Test/Mutation/Pool.pm')
+        );
+        for my $rule (qw(custodianRepliesAtDeadline startSendsStartLast retryWrapsOnlyStart retryBounded)) {
+            like $deadline_rules, qr/def \Q$rule\E : Bool := true/, "$rule is bound to the production source";
+        }
+        for my $wait (
+            [ relayMillis             => 1000, 'the relay margin' ],
+            [ custodianReadyMillis    => 1000, 'the wait of the custodian for its session' ],
+            [ driverReadyMillis       => 2000, 'the wait of the driver for the readiness frame' ],
+            [ abortMillis             => 1000, 'the wait of the driver after a failed startup' ],
+            [ descendantCleanupMillis => 1000, 'the cleanup of the descendants of a session' ],
+            [ sessionStopMillis       => 2000, 'the wait of the custodian for its stopped session' ],
+            [ expiryMillis            => 3000, 'the wait of the driver for a custodian that it stops' ],
+            [ endAllForceMillis       => 5000, 'the wait of the end of the pool after the force' ],
+            [ superviseForceMillis    => 5000, 'the wait of a turn after the force' ],
+            [ startupAttempts         => 3,    'the attempts of a startup' ],
+          )
+        {
+            my ( $name, $value, $meaning ) = @$wait;
+            like $deadline_rules, qr/def \Q$name\E : Nat := \Q$value\E\n/, "the proof input keeps $meaning";
+        }
+    }
+
+    my $model = 'xt/proofs/PosixDeadlines.lean';
+    ok -f $model, 'the POSIX deadline model exists';
+    if ( -f $model ) {
+        my $text = Test::Mutation::Source::read_bytes($model);
+        for my $theorem (
+            qw(custodianFrameDecidesStartup sessionStopContainsSessionCleanup expiryContainsSessionStop forcedFrameReachesPool failureBeforeStartReleasedNoCommand retriedStartupReleasesCommandAtMostOnce timedOutStartupIsRetried startupTimeBounded)
+          )
+        {
+            like $text, qr/theorem \Q$theorem\E\b/, "the model states $theorem";
+        }
+    }
+
+    my $runner = Test::Mutation::Source::read_bytes('xt/bin/check-measurement-proofs');
+    like $runner, qr/PosixDeadlines[.]lean/,          'the proof runner includes the deadline model';
+    like $runner, qr/PosixDeadlinesContracts[.]lean/, 'the proof runner includes the deadline contracts';
+
+    my $checker = Test::Mutation::Source::read_bytes('xt/proofs/check.pl');
+    like $checker, qr/PosixDeadlineRules/,      'the checker compiles the production deadline rules';
+    like $checker, qr/PosixDeadlinesContracts/, 'the checker verifies the deadline theorem axioms';
+    for my $variant (
+        qw(DriverWaitsInnerStartup CustodianSilentAtStartupDeadline ExpiryInsideSessionStop StartSentBeforeReady SessionStopInsideCleanup CollectRightAfterForce SupervisedCollectRightAfterForce UnboundedStartupRetry SingleStartupAttempt UnparsedDescendantCleanup)
       )
     {
         like $checker, qr/\Q$variant\E/, "$variant has a checked counterexample";

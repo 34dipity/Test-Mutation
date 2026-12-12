@@ -762,7 +762,7 @@ The project requests an external test executor in its prove configuration.
 =item C<glob-unmatched>
 
 C<{setting} pattern "{pattern}" matches no project file>
-An explicitly supplied include or exclude pattern must match a file in the project.
+An explicit include pattern must match a project file, and an explicit exclude pattern must remove a selected file unless it comes from the configuration file and the command line or the library call gives the include patterns.
 
 =item C<interpreter-invalid>
 
@@ -1278,6 +1278,11 @@ A source file fails a syntax check of its own, so a mutant that fails to load co
 
 C<invalid mutant {id} in {path}>
 Perl rejected a replacement or a function that the replacement introduced.
+
+=item C<mutant-repeated-id>
+
+C<{first} and {second} share the mutant identifier {id}>
+Two mutants of one run have one identifier, so the verdict of one would replace the verdict of the other.
 
 =item C<internal-error>
 
