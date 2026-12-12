@@ -637,6 +637,15 @@ PERL
       'the sample uses the recorded detector and keeps all covering tests for an undetected mutant';
     is $entries{ $excluded->id }{reason}, 'suppressed', 'a suppressed change stays outside the measurement queue';
 
+    my %pending;
+    my $hinted = { config => $settings, detector_hints => { $other_id => 't/detect.t' }, stats => {} };
+    ## no critic (Subroutines::ProtectPrivateSubs)
+    Test::Mutation::Runner::_pending_jobs(
+        Test::Mutation::Runner::_measurement_jobs( $hinted, [$other], $baseline, undef, \%pending ), \%pending );
+    ## use critic
+    is $pending{$other_id}{status}, 'Pending', 'an interrupted run leaves the mutant with a detector pending';
+    is $hinted->{stats}, {}, 'a detector that never ran counts no trial';
+
     for my $case ( [ 0, 0, 0 ], [ 1, 1, 2 ], [ 1, 0, 0 ] ) {
         my ( $enabled, $sampling, $reused ) = @$case;
         my $config = Test::Mutation::Settings::of_call( { root => $project, cache => $enabled } );

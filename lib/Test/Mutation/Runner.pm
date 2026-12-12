@@ -1563,10 +1563,7 @@ sub _measurement_jobs ( $run, $mutants, $baseline, $cache, $entries ) {
             my $hint  = _eligible_detector( $run->{rules}, $tests,
                 scalar _suggested_detector( $run, $cache, $mutant, $tests, $sites ) );
             my $job = _fresh_job( $mutant, $tests );
-            if ( defined $hint ) {
-                $job->{detector} = $hint;
-                $run->{stats}{trials}++;
-            }
+            $job->{detector} = $hint if defined $hint;
             return $job;
         }
         return;
@@ -1777,6 +1774,9 @@ sub _execute_jobs ( $run, $baseline, $next_job, $entries, $cache ) {
                     return $prepared if $prepared;
                     return           if keys %unfinished >= $run->{jobs};
                     my $job = $next_job->() or return;
+
+                    # A job that an interruption leaves pending never runs its detector, so only a started job counts.
+                    $run->{stats}{trials}++ if defined $job->{detector};
                     $cache->{checkpoint} ||= Test::Mutation::Store::checkpoints( $cache->{path} ) if $cache;
                     $unfinished{ $job->{mutant}->id } = $job;
                     my $task = _start_job( $run, $job, $baseline );
