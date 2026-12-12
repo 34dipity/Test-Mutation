@@ -191,7 +191,9 @@ sub resolve ($arg) {
     );
     my @mutants = $analysis->{mutants}->@*;
 
+    # A requested identifier that two mutants share is ambiguous before the run checks its own mutants.
     @mutants = _named( $arg, $prefixes, \@mutants, \%matches ) if @$prefixes;
+    _distinct( \@mutants );
     my $inventory =
       { mutants => scalar @mutants, digest => Digest::SHA::sha256_hex( join "\n", map { $_->id } @mutants ) };
     if ( defined $config->shard ) {
@@ -223,6 +225,25 @@ sub resolve ($arg) {
         ) ? 1 : 0,
         analysis_rules_digest => $rules,
     );
+}
+
+# A runner entry, a verdict, and a saved result each belong to one identifier.
+sub _distinct ($mutants) {
+    my %first;
+    for my $mutant (@$mutants) {
+        my $seen = $first{ $mutant->id };
+        if ( !defined $seen ) {
+            $first{ $mutant->id } = $mutant;
+            next;
+        }
+        die Test::Mutation::Message::text_of(
+            'mutant-repeated-id',
+            id     => $mutant->id,
+            first  => $seen->path . ':' . $seen->from->[0],
+            second => $mutant->path . ':' . $mutant->from->[0]
+        ) . "\n";
+    }
+    return;
 }
 
 sub _named ( $arg, $prefixes, $mutants, $matches ) {
