@@ -190,9 +190,10 @@ sub resolve ($arg) {
         }
     );
     my @mutants = $analysis->{mutants}->@*;
-    _distinct( \@mutants );
 
+    # A requested identifier that two mutants share is ambiguous before the run checks its own mutants.
     @mutants = _named( $arg, $prefixes, \@mutants, \%matches ) if @$prefixes;
+    _distinct( \@mutants );
     my $inventory =
       { mutants => scalar @mutants, digest => Digest::SHA::sha256_hex( join "\n", map { $_->id } @mutants ) };
     if ( defined $config->shard ) {
