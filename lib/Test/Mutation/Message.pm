@@ -575,6 +575,11 @@ my @ROWS = (
         'invalid mutant {id} in {path}', 'Perl rejected a replacement or a function that the replacement introduced.'
     ],
     [
+        'mutant-repeated-id', 'internal',
+        '{first} and {second} share the mutant identifier {id}',
+        'Two mutants of one run have one identifier, so the verdict of one would replace the verdict of the other.'
+    ],
+    [
         'internal-error',         'internal',
         'internal error: {text}', 'An error that the tool did not foresee ended the command.'
     ],
