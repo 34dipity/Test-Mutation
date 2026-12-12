@@ -3573,6 +3573,210 @@ sub _boolean_rule ( $name, $holds ) {
     return "def $name : Bool := " . ( $holds ? 'true' : 'false' );
 }
 
+# The verdict model names each row of the TAP table by its action and each phase as @PHASES lists it.
+my %TAP_KIND = (
+    '\&_test'       => 'test',
+    '$NOTHING'      => 'comment',
+    '\&_plan'       => 'plan',
+    '\&_version'    => 'version',
+    '\&_bail_out'   => 'bailOut',
+    '\&_open_block' => 'blockStart',
+    '\&_pragma'     => 'pragma',
+    '\&_unknown'    => 'unknown',
+);
+my @TAP_PHASES = qw(start versioned planned unplanned closed failed);
+
+sub _statement ( $document, $prefix ) {
+    my @found = grep { index( compact($_), $prefix ) == 0 } $document->schildren;
+    die "expected one statement $prefix" unless @found == 1;
+    return compact( $found[0] );
+}
+
+# Each row gives the next phase of every phase, as the loop over @KINDS in Tap.pm builds %follows.
+sub _tap_rows ($tap) {
+    my ($listed) = _statement( $tap, 'my@PHASES=' ) =~ /\Amy\@PHASES=qw\(([^)]*)\);\z/;
+    die 'unknown TAP phases' unless defined $listed;
+    my @phases = split q{ }, $listed;
+    die 'unknown TAP phases' unless join( q{ }, sort @phases ) eq join q{ }, sort @TAP_PHASES;
+    my %known = map { $_ => 1 } @TAP_PHASES;
+    my $kinds = _statement( $tap, 'my@KINDS=' );
+    my %row;
+    while (
+        $kinds =~ m{
+            \[ [^\[\]]*? , [^\[\]]*? ,
+            ( \[qw\( [^)]* \)\] | \\\@PHASES ) ,
+            ( \\&\w+ | \$NOTHING ) \]
+        }gx
+      )
+    {
+        my ( $after, $action ) = ( $1, $2 );
+        my $kind = $TAP_KIND{$action};
+        die "unknown TAP action $action" unless defined $kind;
+        die "two TAP rows for $kind" if $row{$kind};
+        my @after = $after eq '\@PHASES' ? @phases : split q{ }, substr $after, 4, -2;
+        die "the TAP row of $kind lists no phase for each phase" unless @after == @phases;
+        die "unknown TAP phase in the row of $kind" if grep { !$known{$_} } @after;
+        my %follows;
+        @follows{@phases} = @after;
+        $row{$kind}       = '[' . join( ', ', map { ".$follows{$_}" } @TAP_PHASES ) . ']';
+    }
+    die 'missing TAP row' unless keys %row == keys %TAP_KIND;
+    return map { "    | .$_ => $row{$_}" } qw(test comment plan version bailOut blockStart pragma unknown);
+}
+
+# Each flag of the verdict rules holds for the statement of the source.
+# A single edit that the model describes turns exactly one flag false.
+sub _verdict_flags ($verdict) {
+    my $step      = body( $verdict, 'step' );
+    my $timed_out = body( $verdict, '_timed_out' );
+    return (
+        decidedGuard  => index( $step, q[{return$stateifdefined$state->{status};] ) == 0,
+        conflictWaits =>
+          index( $step,
+            q[return$decide->('NoVerdict',$anomaly->@{qw(reason detail)})if$anomaly->{reason}ne'conflicting-test';] )
+          >= 0,
+        limitBeforeLoad => in_order(
+            $step,
+            q[return_timed_out(\%next,$test,$outcome->{served},$limit)ifdefined$limit;],
+            q[return\%nextif!$outcome->{served};]
+        ),
+        servedAfterLoad  => in_order( $step, q[return\%nextif!$outcome->{served};], q[$next{served}=1;] ),
+        loadFailureFirst => in_order(
+            $step,
+            q[if($outcome->{load_failed}){my$syntax=$outcome->{syntax};],
+            q[return$decide->('CompileError',$syntax,$COMPILE_DETAIL{$syntax})if$syntaxne'ok';}],
+            q[return$decide->('Killed',undef,"$test failed")if$outcome->{result}eq'fail';return\%next;}]
+        ),
+        timeoutKeepsWaiting =>
+          index( $timed_out, q[$waiting=$resultif!$waiting||($served&&$waiting->{status}ne'Timeout');] ) >= 0,
+        waitsBelowBudget => index( $timed_out, q[return$state{timeouts}<$TIMEOUTS_TRIED?\%state:conclude(\%state);] )
+          >= 0,
+        survivedNeedsLoad =>
+          index( body( $verdict, 'conclude' ), q[return{$state->%*,status=>'Survived'}if$state->{served};] ) >= 0,
+    );
+}
+
+# The rest of the statements that the verdict model transcribes.
+sub _verdict_statements ( $verdict, $tap, $pool, $runner, $score ) {
+    my $step      = body( $verdict, 'step' );
+    my $timed_out = body( $verdict, '_timed_out' );
+    my $conclude  = body( $verdict, 'conclude' );
+    my $inventory = body( $verdict, 'conclude_inventory' );
+    my $all_tap   = compact($tap);
+    return (
+        stepChecksInOrder => in_order(
+            $step,
+            q[my%next=($state->%*,tests=>$state->{tests}+1);],
+            q[return{%next,status=>$status,reason=>$reason,by=>$test,detail=>$detail,waiting=>undef};],
+            q[if(my$anomaly=$outcome->{anomaly}){],
+            q[return{%next,waiting=>{status=>'NoVerdict',by=>$test,$anomaly->%*}};],
+            q[return$decide->('NoVerdict','loaded-around-hook',"$test loaded the target without the hook")]
+              . q[if$outcome->{bypassed};],
+            q[return$decide->('CompileError','parse',"the introduced function $outcome->{invalid_call} is undefined")]
+              . q[ifdefined$outcome->{invalid_call};],
+            q[if(defined$outcome->{read_check}){my$check=$outcome->{read_check};],
+            q[return$decide->('CompileError',$outcome->{syntax},$COMPILE_DETAIL{$outcome->{syntax}})]
+              . q[if$checkeq'compile-error';],
+            q[return$decide->('Killed',undef,"$test failed twice with the changed source")if$checkeq'fail';],
+            q[return$decide->('NoVerdict','unstable-test',],
+            q[my$limit=limit($outcome->{result});]
+        ),
+        concludeKeepsTheRest => index(
+            $conclude,
+            q[{return$stateifdefined$state->{status};return{$state->%*,$state->{waiting}->%*,waiting=>undef}]
+              . q[if$state->{waiting};]
+          ) == 0
+          && substr( $conclude,
+            -length q[return{$state->%*,status=>'NoCoverage',reason=>$state->{tests}?'not-loaded':'unreached'};}] ) eq
+          q[return{$state->%*,status=>'NoCoverage',reason=>$state->{tests}?'not-loaded':'unreached'};}]
+          && body( $verdict, 'final' ) eq q[{returnconclude($state)->{status};}],
+        timeoutResultIsRead => in_order(
+            $timed_out,
+            q[my$result=$served?{status=>'Timeout',reason=>$limit,by=>$test,],
+            q[:{status=>'NoVerdict',reason=>'unstable-test',by=>$test,],
+            q[my$waiting=$next->{waiting};],
+            q[my%state=($next->%*,waiting=>$waiting,timeouts=>$next->{timeouts}+]
+          )
+          && index( compact($verdict), q[my%LIMIT=(timeout=>'time-limit',overflow=>'output-limit');] ) >= 0
+          && body( $verdict, 'limit' ) eq q[{return$LIMIT{$result};}],
+        tapFailureIsKept => index( body( $tap, '_read' ),
+            q[$work->{phase}=$kind->{follows}{$work->{phase}};$kind->{act}->($work,@parts);] ) >= 0
+          && count_fragment( $all_tap, q[{phase}=] ) == 1 + count_fragment( $all_tap, q[{phase}='failed'] )
+          && count_fragment( $all_tap, q[{bailed}=] ) == count_fragment( $all_tap, q[{bailed}=1;] )
+          && body( $tap, 'failed_already' ) eq q[{return$state->{phase}eq'failed'||$state->{bailed}?1:0;}],
+        poolEndingIsRead => index(
+            body( $pool, '_result' ),
+            q[my$overflowed=$slot->{overflowed}||_overlong($slot->{task},$tap)&&!$slot->{stopped}]
+              . q[&&!$slot->{timed_out};my$limited=$slot->{timed_out}||$overflowed;]
+          ) >= 0
+          && index( body( $pool, '_result' ),
+            q[passed=>!$limited&&Test::Mutation::Tap::passed($tap,$slot->{status})?1:0,] ) >= 0
+          && body( $runner, '_ending' ) eq
+          q[{return'timeout'if$result->{timed_out};return'overflow'if$result->{overflowed};]
+          . q[return$result->{passed}?'pass':'fail';}]
+          && index( body( $runner, '_next_test' ), q[stop_on_failure=>1,] ) >= 0,
+        detectorRestartsTheJob => index( body( $runner, '_eligible_detector' ),
+            q[{returnunlessdefined$hint;returnunlessList::Util::first{$tests->[$_]eq$hint}1..$#$tests;] ) == 0
+          && body( $runner, '_observation_release_transition' ) eq
+          q[{return{kind=>!defined$job->{detector}?'record':'release'};}]
+          && in_order(
+            body( $runner, '_record_observation' ),
+            q[$job->{verdict}=Test::Mutation::Verdict::step($job->{verdict},$job->{outcome});],
+            q[return_discard_detector($run,$job)if$transition->{kind}eq'discard';]
+          )
+          && index( body( $runner, '_discard_detector' ),
+            q[$job->%*=_fresh_job($job->{mutant},$job->{tests},$job->{duration})->%*;] ) >= 0
+          && index( body( $runner, '_fresh_job' ), q[index=>0,verdict=>Test::Mutation::Verdict::start(),] ) >= 0,
+        inventoryIsRead => in_order(
+            $inventory,
+            q[my$entry=_observed_verdict($raw);my$code=$entry->{compiled_digest};],
+            q[my$seen=$first{$mutant->path}||={};if(defined$seen->{$code}){push@result,{$entry->%*,status=>'Ignored',],
+            q[next;}$seen->{$code}=$mutant->id;}push@result,$entry;}return\@result;}]
+          )
+          && index(
+            body( $score, 'tally' ),
+            q[formy$row(Test::Mutation::Status::rows()->@*){$side{$row->role}+=]
+              . q[$counts{$row->name};}my$detected=$side{detected};my$valid=$detected+$side{undetected};]
+          ) >= 0,
+    );
+}
+
+# The verdict model reads the budget of timeouts, the checks of a step, the TAP table, and the causes that end a test.
+# It also reads the condition of a detector trial and the entries that join a group of equal code.
+sub verdict_lean ( $verdict_source, $tap_source, $pool_source, $runner_source, $score_source ) {
+    my $verdict = _document($verdict_source) || die 'cannot parse the verdict rules';
+    my $tap     = _document($tap_source)     || die 'cannot parse the TAP reader';
+    my $pool    = _document($pool_source)    || die 'cannot parse the pool';
+    my $runner  = _document($runner_source)  || die 'cannot parse the runner';
+    my $score   = _document($score_source)   || die 'cannot parse the score';
+    my %flag    = _verdict_flags($verdict);
+    my ($step)  = body( $verdict, '_timed_out' ) =~ /timeouts=>\$next->\{timeouts\}\+([0-9]+)\);/;
+    my %rule    = (
+        stopFirst => index(
+            body( $pool, '_supervise' ),
+            q[my$cause=$task->{stop_on_failure}&&Test::Mutation::Tap::failed_already($slot->{tap})?'stopped']
+              . q[:defined$slot->{deadline}&&$now>=$slot->{deadline}?'timed_out']
+              . q[:_overflowed($slot,$task)?'overflowed':undef;]
+        ) >= 0,
+        trialNeedsKilled => index( body( $runner, '_observation_record_transition' ),
+            q[my$record=!defined$job->{restore_error}&&Test::Mutation::Verdict::final($job->{verdict})eq'Killed';] ) >=
+          0,
+        dedupUndetectedOnly => index( body( $verdict, 'conclude_inventory' ),
+            q[if(defined$code&&Test::Mutation::Status::of($entry->{status})->roleeq'undetected'){] ) >= 0,
+        _verdict_statements( $verdict, $tap, $pool, $runner, $score ),
+    );
+    my $flag = sub ($name) { return "  $name := " . ( $flag{$name} ? 'true' : 'false' ) };
+    return join "\n", 'import VerdictCore', q{}, 'namespace VerdictRules', 'open VerdictCore', q{},
+      'def verdict : Rules where', '  timeoutsTried := ' . _count_constant( $verdict_source, 'TIMEOUTS_TRIED' ),
+      ( map { $flag->($_) } qw(decidedGuard conflictWaits limitBeforeLoad servedAfterLoad loadFailureFirst) ),
+      $flag->('timeoutKeepsWaiting'), '  timeoutStep := ' . ( defined $step ? 0 + $step : 0 ),
+      ( map { $flag->($_) } qw(waitsBelowBudget survivedNeedsLoad) ), q{},
+      'def tap : Tap.Table where', '  rows := fun', _tap_rows($tap),
+      '  heldBytes := ' . _byte_constant( $tap_source, 'HELD_BYTES' ), q{},
+      ( map { _boolean_rule( $_, $rule{$_} ) } sort keys %rule ),
+      'end VerdictRules', q{};
+}
+
 sub cache_verification_lean ( $store_source, $runner_source ) {
     my $store       = _document($store_source)  || die 'cannot parse cache store';
     my $runner      = _document($runner_source) || die 'cannot parse cache runner';
