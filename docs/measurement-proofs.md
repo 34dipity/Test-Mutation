@@ -1,4 +1,4 @@
-# Verify shard results, prepared work, capture signals, and POSIX process ownership
+# Verify shard results, prepared work, the score gate, capture signals, and POSIX process ownership
 
 Run `mise run setup`, then `mise run proofs`.
 The command reads the Perl source, checks the theorems with Lean 4.34.1, and replays them with the kernel.
@@ -47,6 +47,24 @@ The checker rejects counterexamples for split snapshots, cross-generation starts
 The model treats generation digests and verification tokens as opaque identities.
 Digest equality assumes collision resistance.
 SQLite transaction isolation, rollback, and durability remain implementation properties checked by integration tests rather than proved by Lean.
+
+## Score gate
+
+`Outcome::of` decides interruptions, failing original tests, invalid mutants, and problems before the verdicts.
+A passing run has none of those facts and no unfinished verdict.
+The gate reads each timeout both ways.
+A passed gate meets the threshold with every timeout counted as undetected, and a failed gate misses it with every timeout counted as detected.
+Any other gated result is inconclusive.
+A merge without its own threshold applies the threshold of every report or refuses the reports.
+The merge theorem reuses the shard result above, so the merged counts equal the counts of the whole run.
+The theorem still assumes that the other facts agree, because the merge combines them from the reports.
+
+The source rules bind the order in `Outcome::of`, each early outcome in `Outcome::_early_outcome`, the unfinished check, both bounds in `Outcome::_bounds`, the role of `Timeout` in the status table, the gate order, and the floor check in `Merge::merge`.
+The checker rejects counterexamples that reorder the early outcomes, measure an interrupted or unfinished run, or count a timeout on one side only.
+It also rejects a failure read from the score, a passed undecided gate, and a merge that drops or ignores a disagreeing threshold.
+
+The model compares exact fractions.
+The Perl code compares the same quotients as floating-point numbers, so a bound within one unit in the last place of the threshold can compare as equal.
 
 ## Bounded capture signals
 
@@ -144,6 +162,29 @@ Linux counterexamples accept an exit report for another child, signal a candidat
 Each change must fail its corresponding theorem.
 The project inspects theorem dependencies using Lean's validation procedure.
 [Lean reference](https://lean-lang.org/doc/reference/latest/ValidatingProofs/)
+
+### Nested POSIX deadlines
+
+Each wait of the driver and the pool lasts as long as the wait inside it and a relay margin of `RELAY_SECONDS`.
+The driver waits for the readiness frame for the startup deadline of the custodian and the margin.
+The timeout frame of the custodian then decides a startup whose session never becomes ready.
+The custodian waits `SESSION_STOP_SECONDS` for a stopped session, which covers the cleanup of its descendants and the margin.
+After the driver asks a custodian to stop, it waits for that session stop and the margin before it reports a timeout.
+The end of the pool and each turn wait up to `FORCE_SECONDS` after the force before they read the terminal frame.
+
+The margin covers what the source can't bound: the preparation of the custodian, the reap of a killed command, and the delivery of a reply over a local socket.
+Each theorem takes the margin as a hypothesis, so a machine that exceeds it can still end a startup at the deadline of the driver.
+
+The driver sends `S` as the last step of `start`, and the pool retries only a `process-unstartable` error that `start` raises.
+A startup that fails before `S` released no command, so the pool starts it again with new pipes, up to `STARTUP_ATTEMPTS` attempts.
+The Lean model proves that the attempts release the command at most once, and that a startup that times out once and then starts releases it exactly once.
+It also proves that the deadlines of the attempts of one startup sum to at most 18 seconds.
+The fork and a reap after an end of file have no deadline of their own.
+The source rules bind each deadline as whole milliseconds, the reply of the custodian at its deadline, the order of the startup, and the bound of the retry.
+A deadline that the rules can't read becomes zero, and each theorem requires its inner deadlines and the margin to be positive.
+Counterexamples shorten each outer wait, hide the cleanup deadline from the rules, or silence the custodian at its deadline.
+Others send `S` before the readiness frame, keep one attempt, or remove the bound of the retry.
+Each must fail its corresponding theorem.
 
 ## Pattern flags
 
