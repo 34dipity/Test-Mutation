@@ -27,7 +27,13 @@ my %WORK_KEY = (
     listings       => 'listings',
     baseline_tests => 'baselineTests',
     verifications  => 'verifications',
+    trials         => 'trials',
+    trial_kills    => 'trialKills',
+    tests_ahead    => 'testsAhead',
 );
+
+# Reports written before detector trials carry no trial counts, which read as zero.
+my %TRIAL_WORK = map { $_ => 1 } qw(trials trialKills testsAhead);
 
 # The document names the values that a result accepts, so that a refusal points at a place in the report.
 # The status of a mutant is the name of the schema, and the facts beside it keep the status of the run and its reason.
@@ -86,7 +92,8 @@ my $DOCUMENT = Dict [
         problems          => ArrayRef [ Dict [ path => Str, problem => Str ] ],
         baselineFailures  => ArrayRef [Str],
         tests             => ArrayRef [ Dict [ name => Str, duration => Num, neutral => Optional [$FLAG] ] ],
-        stats             => Dict [ map { $_ => PositiveOrZeroInt } values %WORK_KEY ],
+        stats             =>
+          Dict [ map { $_ => $TRIAL_WORK{$_} ? Optional [PositiveOrZeroInt] : PositiveOrZeroInt } values %WORK_KEY ],
 
         compilerInputProtocol => Optional [PositiveInt],
     ],
@@ -324,7 +331,7 @@ sub _result ($document) {
         inventory          => $facts->{inventory},
         started            => $facts->{started},
         finished           => $facts->{finished},
-        stats              => { map { $_ => $facts->{stats}{ $WORK_KEY{$_} } } keys %WORK_KEY },
+        stats              => { map { $_ => $facts->{stats}{ $WORK_KEY{$_} } || 0 } keys %WORK_KEY },
 
         compiler_input_protocol => $facts->{compilerInputProtocol},
     );

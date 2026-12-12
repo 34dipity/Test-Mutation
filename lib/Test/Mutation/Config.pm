@@ -48,6 +48,7 @@ has undetected       => ( is => 'ro', isa => $TYPE{undetected},       required =
 has shard            => ( is => 'ro', isa => $TYPE{shard},            required => 1 );
 has cache            => ( is => 'ro', isa => $TYPE{cache},            required => 1 );
 has cache_dir        => ( is => 'ro', isa => $TYPE{cache_dir},        required => 1 );
+has detector_trials  => ( is => 'ro', isa => $TYPE{detector_trials},  required => 1 );
 
 has suppress_require_names  => ( is => 'ro', isa => $TYPE{suppress_require_names},  required => 1 );
 has suppress_require_reason => ( is => 'ro', isa => $TYPE{suppress_require_reason}, required => 1 );
@@ -199,5 +200,10 @@ A run repeats a sample of the reused verdicts and discards the store when the fr
 =head2 cache_dir
 
 The directory that stores cached measurement results.
+
+=head2 detector_trials
+
+Whether a cached run first tries the test that detected a mutant in an earlier run, when the stored verdict no longer matches the inputs.
+A trial verdict keeps its own key in the store, and a run with trials off measures such a mutant again.
 
 =cut

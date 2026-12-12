@@ -2310,7 +2310,7 @@ subtest 'cache verification supplies source-bound proof rules' => sub {
     my $cache_rules = ProofRules::cache_verification_lean( $store, $source{Runner}, $key );
     like $cache_rules, qr/namespace CacheVerificationRules/, 'cache verification has a separate rule namespace';
     for my $rule (
-        qw(boundedRotation generationCoversReusableContent recordsAndGenerationShareSnapshot beginRequiresSnapshotGeneration verificationUsesSerializedTransaction pendingReplayRequiresGeneration tokenBindsInventoryGenerationSequence agreementRequiresCurrentPending mismatchRequiresCurrentGeneration rejectionIsAtomic rollbackRestoresState interruptionPrecedesCompletion observationSetValidated completeSampleRequired mismatchDominatesMalformed publicationRequiresAcceptedAgreement staleSnapshotRetriesWithoutCache staleCompletionRetriesWithoutCache noCoverageKeyNeedsNoTests reuseComparesKey unobservedCompileReadsNeedStaticCheck compileReadsCompared keyIncludesTestFacts factCoversRunInputs killedKeyEndsAtDetector cacheDisablesDetectorHints digestFramesParts reuseShapeMatchesModel)
+        qw(boundedRotation generationCoversReusableContent recordsAndGenerationShareSnapshot beginRequiresSnapshotGeneration verificationUsesSerializedTransaction pendingReplayRequiresGeneration tokenBindsInventoryGenerationSequence agreementRequiresCurrentPending mismatchRequiresCurrentGeneration rejectionIsAtomic rollbackRestoresState interruptionPrecedesCompletion observationSetValidated completeSampleRequired mismatchDominatesMalformed publicationRequiresAcceptedAgreement staleSnapshotRetriesWithoutCache staleCompletionRetriesWithoutCache noCoverageKeyNeedsNoTests reuseComparesKey unobservedCompileReadsNeedStaticCheck compileReadsCompared keyIncludesTestFacts factCoversRunInputs killedKeyEndsAtDetector cacheDisablesDetectorHints digestFramesParts reuseShapeMatchesModel trialVerdictsKeepTrialKey trialReuseNeedsTrials trialReuseNeedsEligibleDetector trialKeyIncludesDetectorFacts)
       )
     {
         like $cache_rules, qr/def \Q$rule\E : Bool := true/, "$rule is bound to the production source";
@@ -2420,6 +2420,19 @@ subtest 'cache verification supplies source-bound proof rules' => sub {
             reuseShapeMatchesModel => 'Runner',
             q{$mutation = Test::Mutation::Store::Key::digest( $mutation, 'through-detector' );}, q{}
         ],
+        [
+            trialVerdictsKeepTrialKey => 'Runner',
+            '_count_trial( $run, $job, $status ) if defined $job->{detector};', q{}
+        ],
+        [ trialReuseNeedsTrials => 'Runner', 'return unless $run->{config}->detector_trials;', q{} ],
+        [
+            trialReuseNeedsEligibleDetector => 'Runner',
+            'return unless defined _eligible_detector( $run->{rules}, $tests, $detector );', q{}
+        ],
+        [
+            trialKeyIncludesDetectorFacts => 'Runner',
+            q{'detector-trial', $detector, $cache->{facts}{$detector} );}, q{'detector-trial', $detector );}
+        ],
       )
     {
         my $changed = $altered_rules->(@$case);
@@ -2449,7 +2462,7 @@ subtest 'proofs have independent generated inputs' => sub {
           'the preceding unbounded wait counterexample stays in the production Pool model';
     }
     for my $name (
-        qw(CacheVerificationRules UnboundedRotationSequence GenerationWithoutOriginals SplitVerificationSnapshot CrossGenerationVerificationBegin DeferredVerificationTransaction ReplayAcrossGeneration TokenWithoutGeneration AgreementWithoutToken MismatchAcrossGeneration SplitMismatchInvalidation FailedRollbackRetainsWrites InterruptedCompletion DuplicateObservationAccepted PartialAgreement DelayedPartialMismatch IgnoredStaleSnapshotStart IgnoredAgreementCompletion StaleCompletionKeepsCache CoveredNoCoverageStored ReuseWithoutKeyComparison UnobservedCompileReadsReused UncheckedCompileReads KeyWithoutTestFacts TestFactWithoutRunInputs KilledKeyThroughEveryTest DetectorHintsUnderCache UnframedDigestParts UnmarkedDetectorKey)
+        qw(CacheVerificationRules UnboundedRotationSequence GenerationWithoutOriginals SplitVerificationSnapshot CrossGenerationVerificationBegin DeferredVerificationTransaction ReplayAcrossGeneration TokenWithoutGeneration AgreementWithoutToken MismatchAcrossGeneration SplitMismatchInvalidation FailedRollbackRetainsWrites InterruptedCompletion DuplicateObservationAccepted PartialAgreement DelayedPartialMismatch IgnoredStaleSnapshotStart IgnoredAgreementCompletion StaleCompletionKeepsCache CoveredNoCoverageStored ReuseWithoutKeyComparison UnobservedCompileReadsReused UncheckedCompileReads KeyWithoutTestFacts TestFactWithoutRunInputs KilledKeyThroughEveryTest DetectorHintsUnderCache UnframedDigestParts UnmarkedDetectorKey TrialEntryUnmarked TrialReusedWithoutTrials TrialReusedWithIneligibleDetector TrialKeyWithoutDetectorFacts)
       )
     {
         my $path = "$directory/$name.lean";

@@ -138,7 +138,10 @@ sub run ( $config, $notify, $options = {} ) {
         first                => {},
         warnings             => {},
         free                 => {},
-        stats => { map { $_ => 0 } qw(copies walks compiles spawns listings baseline_tests verifications) },
+        stats                => {
+            map { $_ => 0 }
+              qw(copies walks compiles spawns listings baseline_tests verifications trials trial_kills tests_ahead)
+        },
     };
     my $release = sub {
         Test::Mutation::Try::with_cleanup(
@@ -1552,13 +1555,24 @@ sub _measurement_jobs ( $run, $mutants, $baseline, $cache, $entries ) {
             my $mutant = $mutants->[ $position++ ];
             next if $entries->{ $mutant->id };
             my $tests = $tests_for->($mutant);
-            my $hint  = _eligible_detector( $run->{rules}, $tests, $run->{detector_hints}{ $mutant->id } );
-            my $job   = _fresh_job( $mutant, $tests );
+            my $hint =
+              _eligible_detector( $run->{rules}, $tests, scalar _suggested_detector( $run, $cache, $mutant ) );
+            my $job = _fresh_job( $mutant, $tests );
             $job->{detector} = $hint if defined $hint;
             return $job;
         }
         return;
     };
+}
+
+# A stored Killed verdict that no longer matches its key still names the test that detected the mutant.
+sub _suggested_detector ( $run, $cache, $mutant ) {
+    my $hint = $run->{detector_hints}{ $mutant->id };
+    return $hint if defined $hint;
+    return unless $cache && $run->{config}->detector_trials;
+    my $record = $cache->{records}{ $mutant->id } or return;
+    return unless $record->{status} eq 'Killed';
+    return $record->{by};
 }
 
 sub _retry_cache ($run) {
@@ -1713,6 +1727,9 @@ sub _execute_jobs ( $run, $baseline, $next_job, $entries, $cache ) {
                     return $prepared if $prepared;
                     return           if keys %unfinished >= $run->{jobs};
                     my $job = $next_job->() or return;
+
+                    # A job that an interruption leaves pending never runs its detector, so only a started job counts.
+                    $run->{stats}{trials}++ if defined $job->{detector};
                     $cache->{checkpoint} ||= Test::Mutation::Store::checkpoints( $cache->{path} ) if $cache;
                     $unfinished{ $job->{mutant}->id } = $job;
                     my $task = _start_job( $run, $job, $baseline );
@@ -2117,13 +2134,26 @@ sub _open_cache ( $run, $baseline, $mutants = undef ) {
     };
 }
 
-sub _verdict_key ( $cache, $mutant, $tests, $status, $killer ) {
-    my $mutation = Test::Mutation::Store::Key::digest(
+sub _mutation_key ( $cache, $mutant ) {
+    return Test::Mutation::Store::Key::digest(
         $mutant->id, $mutant->replacement, $cache->{targets}{ $mutant->path },
         $mutant->scope->@*,
         $mutant->comparable || 0,
         @{ $mutant->introduced_call || [] }
     );
+}
+
+# A trial verdict keeps its own key, which a run reads only while trials are on and the detector may still run first.
+sub _trial_key ( $run, $cache, $mutant, $tests, $status, $detector ) {
+    return unless $run->{config}->detector_trials;
+    return unless defined _eligible_detector( $run->{rules}, $tests, $detector );
+    return unless $status eq 'Killed' && exists $cache->{facts}{$detector};
+    return Test::Mutation::Store::Key::digest( _mutation_key( $cache, $mutant ),
+        'detector-trial', $detector, $cache->{facts}{$detector} );
+}
+
+sub _verdict_key ( $cache, $mutant, $tests, $status, $killer ) {
+    my $mutation = _mutation_key( $cache, $mutant );
 
     # Tests that never loaded the mutant give a reason and a count that a run without them would not repeat.
     # The mark differs from the one of earlier records, which a run with such tests could still have saved.
@@ -2155,7 +2185,10 @@ sub _may_read_at_compile_time ( $run, $path ) {
 sub _reused_entry ( $run, $cache, $mutant, $tests ) {
     return if _confirms_named_mutants( $run->{config} );
     my $record = $cache->{records}{ $mutant->id } or return;
-    my $key    = _verdict_key( $cache, $mutant, $tests, $record->{status}, $record->{by} );
+    my $key =
+      $record->{trial}
+      ? _trial_key( $run, $cache, $mutant, $tests, $record->{status}, $record->{by} )
+      : _verdict_key( $cache, $mutant, $tests, $record->{status}, $record->{by} );
     return unless defined $key && $key eq $record->{inputs};
     return if !defined $record->{compiler_inputs} && _may_read_at_compile_time( $run, $mutant->path );
     my $inputs = $record->{compiler_inputs} || {};
@@ -2174,10 +2207,15 @@ sub _reused_entry ( $run, $cache, $mutant, $tests ) {
 sub _save_observation ( $run, $cache, $entry, $may_wait = 1 ) {
     my $mutant = $entry->{mutant};
     return 1 if $mutant->suppressed || $run->{unbound_compiler}{ $mutant->id };
-    my $key = _verdict_key( $cache, $mutant, $entry->{covered_by}, $entry->{status}, $entry->{by} );
+    my $trial = $run->{trial_of_mutant}{ $mutant->id };
+    my $key =
+      $trial
+      ? _trial_key( $run, $cache, $mutant, $entry->{covered_by}, $entry->{status}, $entry->{by} )
+      : _verdict_key( $cache, $mutant, $entry->{covered_by}, $entry->{status}, $entry->{by} );
     return 1 unless defined $key;
     my $record = {
         inputs => $key,
+        $trial ? ( trial => 1 ) : (),
         path   => $mutant->path,
         source => $cache->{targets}{ $mutant->path },
         $entry->%{qw(status reason detail by tests_run duration)},
@@ -2631,7 +2669,18 @@ sub _finish ( $run, $job ) {
     my $entry =
       _entry( $mutant, $status, $reason, $detail, $verdict->{by}, $job->{tests}, $verdict->{tests}, $job->{duration} );
     $entry->{observations} = $job->{observations} || [];
+    _count_trial( $run, $job, $status ) if defined $job->{detector};
     return $entry;
+}
+
+# A job keeps its detector only when the trial gave its verdict, since a failed trial starts a fresh job.
+sub _count_trial ( $run, $job, $status ) {
+    $run->{trial_of_mutant}{ $job->{mutant}->id } = 1;
+    return unless $status eq 'Killed';
+    my $tests = $job->{tests};
+    $run->{stats}{trial_kills}++;
+    $run->{stats}{tests_ahead} += List::Util::first { $tests->[$_] eq $job->{detector} } 0 .. $#$tests;
+    return;
 }
 
 1;

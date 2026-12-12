@@ -65,8 +65,18 @@ my $result = Test::Mutation::Result->new(
     inventory         => { mutants => 12, digest => 'ab' x 32 },
     started           => 100,
     finished          => 103.5,
-    stats             =>
-      { copies => 1, walks => 2, compiles => 3, spawns => 4, listings => 5, baseline_tests => 6, verifications => 7 },
+    stats             => {
+        copies         => 1,
+        walks          => 2,
+        compiles       => 3,
+        spawns         => 4,
+        listings       => 5,
+        baseline_tests => 6,
+        verifications  => 7,
+        trials         => 8,
+        trial_kills    => 9,
+        tests_ahead    => 10
+    },
 );
 my $text = Test::Mutation::Report::Json::render( $result, high => 80, low => 60 );
 my $back = Test::Mutation::Report::Json::parse($text);
@@ -86,6 +96,17 @@ is $back->baseline_failures, [ { test => 't/broken.t', output => q{}, errors => 
   'a failing test of the unmodified run keeps its name';
 is $back->sources, { 'lib/Calc.pm' => $source }, 'the sources';
 is $back->stats, $result->stats, 'the work of the run';
+
+subtest 'a report written before detector trials counts no trials' => sub {
+    my $document = JSON::PP->new->decode($text);
+    delete $document->{testMutation}{stats}->@{qw(trials trialKills testsAhead)};
+    my $earlier = Test::Mutation::Report::Json::parse( JSON::PP->new->encode($document) );
+    is [ $earlier->stats->@{qw(verifications trials trial_kills tests_ahead)} ], [ 7, 0, 0, 0 ],
+      'the missing trial counts read as zero beside the other counts';
+    $document->{testMutation}{stats}{trials} = 0;
+    is Test::Mutation::Report::Json::parse( JSON::PP->new->encode($document) )->stats->{trials}, 0,
+      'a count of zero stays zero';
+};
 
 subtest 'an inconclusive verdict keeps the test that decided its reason' => sub {
     for my $status (qw(Timeout NoVerdict CompileError)) {

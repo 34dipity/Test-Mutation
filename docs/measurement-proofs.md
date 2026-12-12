@@ -59,6 +59,13 @@ A Killed key covers the tests through the first detector in run order, so a late
 Cached runs turn off detector hints, so the run order equals the keyed test order.
 Each digest part carries its length, so equal framed bytes give equal part lists.
 
+A detector trial runs the test that a stored `Killed` verdict names before the other covering tests.
+`_trial_key` keys a trial verdict by the mutation, a trial mark, the detector, and the facts of the detector.
+`reusedVerdictEqualsMeasurement` shows that a reused verdict equals the measurement that saved it on the current inputs.
+A normal verdict equals the normal order, and a trial verdict equals a trial of its detector.
+A run with trials on can therefore reuse a normal `Killed` verdict whose detector a fresh trial would run alone, with another test count.
+`trialsOffReuseEqualsMeasurement` shows that a run with trials off reuses only verdicts that equal its own fresh measurement, whatever detector the store records.
+
 The proof states these premises as hypotheses that Lean doesn't check.
 Test outcomes are deterministic for equal run inputs, mutation, test inputs, and compiler inputs.
 Cache verification reruns a rotating sample of reused verdicts and invalidates the cache on a mismatch.
@@ -73,6 +80,7 @@ The model's verdict stands for the deterministic record fields, so the reused du
 The checker rejects counterexamples that store NoCoverage with covering tests, skip the key comparison, or skip compiler inputs.
 It also rejects keys without test facts, test facts without run inputs, and Killed keys through every test.
 Counterexamples with detector hints under the cache, unframed digest parts, or an unmarked detector key fail as well.
+So do a trial verdict saved under a normal key, trial reuse with trials off or an ineligible detector, and a trial key without the facts of its detector.
 
 ## Score gate
 

@@ -172,9 +172,50 @@ example (header : Nat → List Char) (plain : ∀ n, ':' ∉ header n)
 example : CacheVerificationRules.reuseShapeMatchesModel = true :=
   reuseShapeIsSourceBound
 
+example {T P α V : Type} [DecidableEq T] [DecidableEq P] (R : VerdictRules T α V)
+    (K : KeyParts T P)
+    (injective : ∀ a b, K.digest a = K.digest b → a = b)
+    (nameInjective : ∀ a b, K.name a = K.name b → a = b)
+    (w₁ w₂ : ReuseWorld T P α)
+    (determined : ∀ test, w₁.shared = w₂.shared → w₁.mutation = w₂.mutation →
+      w₁.inputs test = w₂.inputs test →
+      (∀ path digest, (path, digest) ∈ w₁.compileReads → w₂.digestOf path = some digest) →
+      w₁.observe test = w₂.observe test)
+    (staticCheck : w₁.mayRead = false → w₁.compileReads = [])
+    (staticCheckFollowsMutation : w₁.mutation = w₂.mutation → w₁.mayRead = w₂.mayRead)
+    (recorded : Option T) (observed : Bool) (stored : StoredVerdict P V) (verdict : V)
+    (saved : saveMeasured R K w₁ recorded observed = some stored)
+    (reused : reuseVerdict R K w₂ stored = some verdict) :
+    (stored.trial = false ∧ verdict = rerun R w₂) ∨
+      (stored.trial = true ∧ ∃ detector, R.classify verdict = .killed detector ∧
+        measure R w₂ (some detector) = (verdict, true)) :=
+  reusedVerdictEqualsMeasurement R K injective nameInjective w₁ w₂ determined staticCheck
+    staticCheckFollowsMutation recorded observed stored verdict saved reused
+
+example {T P α V : Type} [DecidableEq T] [DecidableEq P] (R : VerdictRules T α V)
+    (K : KeyParts T P)
+    (injective : ∀ a b, K.digest a = K.digest b → a = b)
+    (nameInjective : ∀ a b, K.name a = K.name b → a = b)
+    (w₁ w₂ : ReuseWorld T P α)
+    (determined : ∀ test, w₁.shared = w₂.shared → w₁.mutation = w₂.mutation →
+      w₁.inputs test = w₂.inputs test →
+      (∀ path digest, (path, digest) ∈ w₁.compileReads → w₂.digestOf path = some digest) →
+      w₁.observe test = w₂.observe test)
+    (staticCheck : w₁.mayRead = false → w₁.compileReads = [])
+    (staticCheckFollowsMutation : w₁.mutation = w₂.mutation → w₁.mayRead = w₂.mayRead)
+    (off : w₂.trials = false) (recorded₁ recorded₂ : Option T) (observed : Bool)
+    (stored : StoredVerdict P V) (verdict : V)
+    (saved : saveMeasured R K w₁ recorded₁ observed = some stored)
+    (reused : reuseVerdict R K w₂ stored = some verdict) :
+    verdict = (measure R w₂ recorded₂).1 :=
+  trialsOffReuseEqualsMeasurement R K injective nameInjective w₁ w₂ determined staticCheck
+    staticCheckFollowsMutation off recorded₁ recorded₂ observed stored verdict saved reused
+
 #print axioms CacheVerification.reusedVerdictEqualsRerun
 #print axioms CacheVerification.killedReuseNeedsOnlyTestsThroughDetector
 #print axioms CacheVerification.noCoverageReuseRequiresNoTests
+#print axioms CacheVerification.reusedVerdictEqualsMeasurement
+#print axioms CacheVerification.trialsOffReuseEqualsMeasurement
 #print axioms CacheVerification.partDigestIsInjective
 #print axioms CacheVerification.reuseShapeIsSourceBound
 #print axioms CacheVerification.stableInventoryGenerationCoveredWithinRounds
