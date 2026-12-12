@@ -29,6 +29,83 @@ for my $rule (
 }
 pop $cycle->{seq}->@*;
 
+# The harness places each test at the first pattern that names it, and the tests that no pattern names run last in sequence.
+# Two tests overlap exactly when the innermost clause that holds both is parallel.
+subtest 'two tests overlap in either order exactly when their innermost common clause is parallel' => sub {
+    my @names = qw(t/a.t t/b.t t/c.t);
+    my %named = (
+        't/a.t'     => ['t/a.t'],
+        't/b.t'     => ['t/b.t'],
+        't/*.t'     => \@names,
+        't/{a,c}.t' => [qw(t/a.t t/c.t)],
+        'x/*.t'     => [],
+    );
+    my @patterns = sort keys %named;
+    my @inner;
+    for my $mode (qw(par seq)) {
+        push @inner, map { +{ $mode => $_ } } @patterns;
+        for my $first (@patterns) {
+            push @inner, map { +{ $mode => [ $first, $_ ] } } @patterns;
+        }
+    }
+    my @rules = @inner;
+    for my $mode (qw(par seq)) {
+        for my $first ( @patterns, @inner ) {
+            push @rules, map { +{ $mode => [ $first, $_ ] } } @patterns, @inner;
+        }
+    }
+    my $places = sub ( $rule, @chosen ) {
+        my @pool = keys @chosen;
+        my @place;
+        my $walk;
+        $walk = sub ( $clause, @path ) {
+            my ($mode) = keys %$clause;
+            my $child = 0;
+            for my $item ( ref $clause->{$mode} ? $clause->{$mode}->@* : $clause->{$mode} ) {
+                if ( ref $item ) {
+                    $walk->( $item, @path, $mode, $child++ );
+                    next;
+                }
+                my %match = map { $_ => 1 } $named{$item}->@*;
+                $place[$_] = [ @path, $mode, $child++ ] for grep { $match{ $chosen[$_] } } @pool;
+                @pool = grep { !$match{ $chosen[$_] } } @pool;
+            }
+        };
+        $walk->( $rule, 'seq', 0 );
+        my $last = 0;
+        $place[$_] = [ 'seq', ++$last ] for @pool;
+        return @place;
+    };
+    my $overlap = sub ( $one, $other ) {
+        my $step = 0;
+        $step += 2 while $one->[ $step + 1 ] == $other->[ $step + 1 ];
+        return $one->[$step] eq 'par' ? 1 : 0;
+    };
+    my $text;
+    $text = sub ($clause) {
+        return $clause if !ref $clause;
+        my ($mode) = keys %$clause;
+        return
+          "$mode("
+          . join( q{ }, map { $text->($_) } ref $clause->{$mode} ? $clause->{$mode}->@* : $clause->{$mode} ) . ')';
+    };
+    my ( @wrong, $pairs, $overlapping );
+    for my $rule (@rules) {
+        for my $running (@names) {
+            for my $candidate (@names) {
+                $pairs++;
+                my $expected = $overlap->( $places->( $rule, $running, $candidate ) );
+                my $actual   = Test::Mutation::Schedule::compatible( $rule, $running, $candidate ) ? 1 : 0;
+                $overlapping += $expected;
+                push @wrong, join q{ }, $text->($rule), $running, $candidate, "gives $actual" if $actual != $expected;
+            }
+        }
+    }
+    is scalar @wrong, 0, "the harness agrees with the rule on $pairs ordered pairs under " . @rules . ' rules'
+      or diag join "\n", @wrong[ 0 .. ( $#wrong < 4 ? $#wrong : 4 ) ];
+    ok $overlapping > 0 && $overlapping < $pairs, "$overlapping of the pairs may overlap and the others wait";
+};
+
 subtest 'the distribution checks its smallest observable contracts before nested measurements' => sub {
     delete local $ENV{HARNESS_RULESFILE};
     my $rules = Test::Mutation::Schedule::rules( Cwd::getcwd() );

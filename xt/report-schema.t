@@ -3,9 +3,11 @@ use Test2::V0;
 use Digest::SHA        ();
 use JSON::PP           ();
 use JSON::Schema::Tiny ();
-use lib 't/e2e/lib', 't/lib';
+use lib 't/contract/lib', 't/e2e/lib', 't/lib';
 use Fixture qw(copy_of run_fixture);
 use Gate;
+use Samples;
+use Space;
 use Test::Mutation::Report::Json;
 use Test::Mutation::Status;
 
@@ -42,6 +44,36 @@ is [ grep { !$enum{ $_->schema } } Test::Mutation::Status::rows()->@* ], [],
   'every status of the catalog has a name that the schema defines';
 is [ sort keys %enum ], [qw(CompileError Ignored Killed NoCoverage Pending RuntimeError Survived Timeout)],
   'the statuses of the pinned schema';
+
+subtest 'every report of the contract space follows the schema as the writer streams it' => sub {
+    my $failure = [ { test => 't/sample.t', output => "not ok 1\n", errors => q{} } ];
+    my ( @broken, $count );
+    for my $shape ( Space::shapes()->@* ) {
+        my @cases = map { ( [ $_->@*, undef ], [ $_->@*, 'INT' ] ) } Space::result_sets()->@*;
+        for my $case ( @cases, [ 'failing', [], undef ] ) {
+            my ( $label, $names, $signal ) = $case->@*;
+            my $result = Samples::result(
+                statuses    => $names,
+                interrupted => $signal,
+                letters     => $shape->{letters},
+                lines       => $shape->{lines},
+                ( $label eq 'failing' ? ( baseline_failures => $failure ) : () ),
+            );
+            my $text = q{};
+            Test::Mutation::Report::Json::stream(
+                $result,
+                high  => 80,
+                low   => 60,
+                write => sub ($piece) { $text .= $piece }
+            );
+            my ($error) = errors( JSON::PP->new->decode($text) )->@*;
+            push @broken, "$shape->{label} $label: $error" if defined $error;
+            $count++;
+        }
+    }
+    is \@broken, [], "$count streamed reports follow the schema";
+    Gate::checked( 'streamed reports of the contract space', $count, at_least => 200 );
+};
 
 subtest 'the gate rejects a report that breaks the schema' => sub {
     my ($result) = run_fixture( copy_of('calc') );
