@@ -511,7 +511,17 @@ else {
     local $ENV{PATH} = $silent;
     raised( sub { Test::Mutation::Git::changed( $tree, 'HEAD' ) } );
 }
-{
+if ( $^O eq 'MSWin32' ) {
+
+    # The capture of the pool stands in for a git that names a commit and prints no patch.
+    no warnings 'redefine';
+    local *Test::Mutation::Pool::capture = sub ( $command, @ ) {
+        my $output = ( grep { $_ eq 'rev-parse' } @$command ) ? "0\n" : "not a patch\n";
+        return { exit => 0, signal => 0, output => $output, errors => q{} };
+    };
+    raised( sub { Test::Mutation::Git::changed( $tree, 'HEAD' ) } );
+}
+else {
     my $garbled =
       directory( 'git' => qq{#!/bin/sh\ncase "\$*" in *rev-parse*) echo 0 ;; *) echo 'not a patch' ;; esac\n} );
     CORE::chmod( oct '755', "$garbled/git" ) or die "chmod: $!";
