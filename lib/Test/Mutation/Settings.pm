@@ -521,10 +521,12 @@ sub resolve ($arg) {
 
     # The configuration takes its types from this table, so it loads after the table.
     require Test::Mutation::Config;
-    my ( %entry, $file );
-    for my $layer ( $arg->layers->@* ) {
-        %entry = ( %entry, $layer->{entries}->%* );
-        $file  = $layer->{name} if $layer->{origin} eq 'file';
+    my ( %entry, %layer_of, $file );
+    for my $position ( keys $arg->layers->@* ) {
+        my $layer = $arg->layers->[$position];
+        %entry        = ( %entry, $layer->{entries}->%* );
+        $layer_of{$_} = $position for keys $layer->{entries}->%*;
+        $file         = $layer->{name} if $layer->{origin} eq 'file';
     }
     my $facts = { $arg->facts->%*, launch => Test::Mutation::Launch::defaults( $arg->root ) };
     my %value;
@@ -539,7 +541,13 @@ sub resolve ($arg) {
         $CHECK{ $interaction->{rule} }->( \%entry, \%value, map { $BY_NAME{$_} } $interaction->{settings}->@* );
     }
     my %specified = map { $_ => $entry{$_}{spelled} } keys %entry;
-    return Test::Mutation::Config->new( %value, root => $arg->root, config => $file, specified => \%specified );
+    return Test::Mutation::Config->new(
+        %value,
+        root      => $arg->root,
+        config    => $file,
+        specified => \%specified,
+        layer_of  => \%layer_of
+    );
 }
 
 signature_for configure => ( named => [ root => Str, given => $LAYER, facts => $FACTS ], returns => $CONFIG );
