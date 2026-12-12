@@ -14,11 +14,10 @@ subtest 'a run whose mutants share an identifier stops before any test runs' => 
     my $root = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
     write_file( "$root/lib/Pair.pm", "package Pair;\nsub one { return 1 + 2 }\n\nsub two { return 3 + 4 }\n1;\n" );
     write_file( "$root/t/pair.t",    "use Test::More;\nok 1;\ndone_testing;\n" );
-    my $config = Test::Mutation::Settings::of_call( { root => $root, cache => 0 } );
-    my ( $first, $later ) = map {
-        my $line = $_;
-        ( grep { $_->from->[0] == $line } Test::Mutation::Select::resolve( config => $config )->mutants->@* )[0]
-    } 2, 4;
+    my $config  = Test::Mutation::Settings::of_call( { root => $root, cache => 0 } );
+    my @mutants = Test::Mutation::Select::resolve( config => $config )->mutants->@*;
+    my ($first) = grep { $_->from->[0] == 2 } @mutants;
+    my ($later) = grep { $_->from->[0] == 4 } @mutants;
     ok $first && $later, 'both subroutines hold mutants with distinct identifiers';
 
     # The later subroutine gets the identifier of the first mutant, and every other mutant keeps its own.
