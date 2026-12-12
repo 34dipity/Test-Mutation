@@ -12,7 +12,7 @@ local $ENV{LEAN_PATH} = $work;
 File::Copy::copy( "$inputs/$_", $_ )
   or die "copy $_: $!"
   for
-  qw(Measurement.lean Contracts.lean CacheVerification.lean CacheVerificationContracts.lean ReportCompilerBoundaries.lean ReportCompilerBoundariesContracts.lean SelfMeasurementMemory.lean SelfMeasurementMemoryContracts.lean BoundedProcessCapture.lean BoundedProcessCaptureContracts.lean BoundedWindowsProcessCapture.lean BoundedWindowsProcessCaptureContracts.lean PublicationRules.lean Publication.lean PublicationContracts.lean VerdictCore.lean Verdict.lean VerdictContracts.lean);
+  qw(Measurement.lean Contracts.lean CacheVerification.lean CacheVerificationContracts.lean ReportCompilerBoundaries.lean ReportCompilerBoundariesContracts.lean SelfMeasurementMemory.lean SelfMeasurementMemoryContracts.lean BoundedProcessCapture.lean BoundedProcessCaptureContracts.lean BoundedWindowsProcessCapture.lean BoundedWindowsProcessCaptureContracts.lean PublicationRules.lean Publication.lean PublicationContracts.lean VerdictCore.lean Verdict.lean VerdictContracts.lean PatternFlagCore.lean PatternFlags.lean PatternFlagsContracts.lean);
 
 sub run_lean ($module) {
     open my $process, q{-|}, 'lean', '-DwarningAsError=true', '-o', "$module.olean", "$module.lean"
@@ -82,6 +82,12 @@ sub verdict_rules ($variant) {
     return;
 }
 
+sub pattern_flag_rules ($variant) {
+    File::Copy::copy( "$inputs/$variant.lean", 'PatternFlagRules.lean' ) or die "copy $variant: $!";
+    checked('PatternFlagRules');
+    return;
+}
+
 my %allowed_axiom = map { $_ => 1 } qw(propext Classical.choice Quot.sound);
 
 sub verify_axioms ( $module, $namespace, @obligations ) {
@@ -126,7 +132,7 @@ verify_axioms( 'PublicationContracts', 'Publication',
 report_compiler_rules('ReportCompilerBoundaryRules');
 checked('ReportCompilerBoundaries');
 verify_axioms( 'ReportCompilerBoundariesContracts', 'ReportCompilerBoundaries',
-    qw(lockOutcomeExhaustive successfulPublicationIff unavailableLockPreservesGeneration unauthorizedLockCannotPublish logicalBindingMismatchCannotPublish completedPublicationIsOneGeneration postCommitCleanupPreservesCommittedGeneration recoveredPrimaryFailureIsUnchanged unrecoveredRollbackIsIndeterminate failureRolesRemainDistinct lockedReaderObservesOneGeneration intermediateRenameCannotBeObserved identityMismatchCannotObserve forkedCapabilityCannotObserve compilerInputPermutation compilerBindingSurvivesRetarget compilerProbePermutation privateDependencyDoesNotStopCollection terminalAdviceExhaustive opaquePublicationCapabilityIsSourceBound issuedPublicationCapabilityIsSourceBound livePublicationCapabilityIsSourceBound exclusivePublicationCapabilityIsSourceBound ownedPublicationDirectoryIsSourceBound logicalPublicationBindingIsSourceBound publicationReleaseInvalidationIsSourceBound capabilityIssuerIsSourceBound readerDirectoryIdentityIsSourceBound everyFormatInstallationIsSourceBound lockedCriticalSectionsAreSourceBound primaryFailureClassificationIsSourceBound rollbackFailureClassificationIsSourceBound cleanupFailureClassificationIsSourceBound publicationFailureContextIsSourceBound primaryFailurePrecedenceIsSourceBound mergeSharedLockIsSourceBound mergeFailureReleaseIsSourceBound lockedReaderFailureContextIsSourceBound compilerTargetCanonicalizationIsSourceBound compilerBindingIdentityIsSourceBound pathDependencyCacheOrderIsSourceBound privatePathDependencySkipIsSourceBound productionBoundariesAreSourceBound)
+    qw(lockOutcomeExhaustive successfulPublicationIff unavailableLockPreservesGeneration unauthorizedLockCannotPublish logicalBindingMismatchCannotPublish completedPublicationIsOneGeneration postCommitCleanupPreservesCommittedGeneration recoveredPrimaryFailureIsUnchanged unrecoveredRollbackIsIndeterminate failureRolesRemainDistinct lockedReaderObservesOneGeneration intermediateRenameCannotBeObserved identityMismatchCannotObserve forkedCapabilityCannotObserve committedPublicationNeverShowsMixedReports recoveredPublicationNeverShowsMixedReports finishedPublicationShowsStagedReports recoveredPublicationShowsPreviousReports earlierMarkSurvivesRecovery earlierMarkSurvivesPartialCommit reportOnTheMarkStopsPublication compilerInputPermutation compilerBindingSurvivesRetarget compilerProbePermutation privateDependencyDoesNotStopCollection terminalAdviceExhaustive opaquePublicationCapabilityIsSourceBound issuedPublicationCapabilityIsSourceBound livePublicationCapabilityIsSourceBound exclusivePublicationCapabilityIsSourceBound ownedPublicationDirectoryIsSourceBound logicalPublicationBindingIsSourceBound publicationReleaseInvalidationIsSourceBound capabilityIssuerIsSourceBound readerDirectoryIdentityIsSourceBound everyFormatInstallationIsSourceBound lockedCriticalSectionsAreSourceBound primaryFailureClassificationIsSourceBound rollbackFailureClassificationIsSourceBound cleanupFailureClassificationIsSourceBound publicationFailureContextIsSourceBound primaryFailurePrecedenceIsSourceBound mergeSharedLockIsSourceBound mergeFailureReleaseIsSourceBound lockedReaderFailureContextIsSourceBound compilerTargetCanonicalizationIsSourceBound compilerBindingIdentityIsSourceBound pathDependencyCacheOrderIsSourceBound privatePathDependencySkipIsSourceBound productionBoundariesAreSourceBound)
 );
 memory_rules('SelfMeasurementMemoryRules');
 checked('SelfMeasurementMemory');
@@ -138,6 +144,12 @@ verdict_rules('VerdictRules');
 checked('Verdict');
 verify_axioms( 'VerdictContracts', 'Verdict',
     qw(stopAtFirstDecision laterObservationsChangeNothing neutralObservationsDecideNothing neutralInsertion skippingATestThatNeverLoads skippingATestThatNeverReaches timeoutBudget stepNeverDecidesUndetected killedFromStart failedStaysFailed stopOnFailureKeepsTheVerdict stopWinsTheTurn stopOnFailureResult sameObservationsSameVerdict scoreIgnoresTheRepresentative detectorKeepsKilled detectorOutcome detectorKeepsUndetected detectorWithDeterminism detectorTurnsSurvivedIntoKilledOnlyIf neutralChangesTheCoverageReason lineModeSkipChangesTheStatus planThenPassingTestPasses planAfterFailureFails representativeDecidesTheShownStatus timeoutTrialKeepsKilled detectorTurnsTimeoutIntoKilled detectorTurnsNoVerdictIntoKilled timeoutsTriedIsTwo oneTimeoutThenFailKills twoTimeoutsEndTheWork anomalyBeforeBypass bypassBeforeInvalidCall invalidCallBeforeReadCheck readCheckBeforeLimit limitBeforeServed unservedFailDecidesNothing loadFailureBeforeFail conflictWaits servedTimeoutOutranksUnserved conflictAndTimeoutOrder survivedNeedsALoad guardKeepsTheFirstDecision servedAfterLoadKeepsSkipsNeutral survivedNeedsLoadKeepsSkipsNeutral countedTimeoutsEndTheWork waitingBelowTheBudgetKeepsIt positiveBudgetKeepsIt failedRowsKeepTheFailure stopFirstKeepsTheFailure undetectedGroupsKeepTheScore trialNeedsKilledKeepsKilled stepOrderIsSourceBound concludeIsSourceBound timeoutResultIsSourceBound tapFailureIsSourceBound poolEndingIsSourceBound detectorIsSourceBound inventoryIsSourceBound productionVerdictRulesAreSourceBound)
+);
+checked('PatternFlagCore');
+pattern_flag_rules('PatternFlagRules');
+checked('PatternFlags');
+verify_axioms( 'PatternFlagsContracts', 'PatternFlags',
+    qw(knownSpellingsHaveLeaves arrangementsAreModeled unreadLeafKeepsStep unreadFlagKeepsEnds unreadFlagKeepsMatch readersByFlagIsSourceBound spellingsComeFromTheTablesIsSourceBound unreadChecksEveryTokenIsSourceBound escapedDelimiterReadsEveryFlagIsSourceBound lineFlagModifierReadsEveryFlagIsSourceBound regexpObjectsKeepFlagsIsSourceBound flagFactFollowsTheRuleIsSourceBound unreadFlagYieldsNoMutantIsSourceBound productionPatternFlagRulesAreSourceBound)
 );
 system( 'leanchecker',
     qw(Rules Measurement Contracts BoundedProcessCaptureRules BoundedProcessCapture BoundedProcessCaptureContracts) )
@@ -156,6 +168,8 @@ system( 'leanchecker', qw(SelfMeasurementMemoryRules SelfMeasurementMemory SelfM
   or die "self-measurement memory kernel replay failed: $?";
 system( 'leanchecker', qw(VerdictCore VerdictRules Verdict VerdictContracts) ) == 0
   or die "verdict kernel replay failed: $?";
+system( 'leanchecker', qw(PatternFlagCore PatternFlagRules PatternFlags PatternFlagsContracts) ) == 0
+  or die "pattern flag kernel replay failed: $?";
 
 sub declarations ($path) {
     open my $model, '<', $path or die "read $path: $!";
@@ -788,7 +802,11 @@ for my $case (
         'livePublicationCapabilityIsSourceBound', 'exclusivePublicationCapabilityIsSourceBound',
         'ownedPublicationDirectoryIsSourceBound', 'publicationReleaseInvalidationIsSourceBound'
     ],
-    [ UncheckedReaderDirectoryIdentity   => 'readerDirectoryIdentityIsSourceBound' ],
+    [
+        UncheckedReaderDirectoryIdentity => 'readerDirectoryIdentityIsSourceBound',
+        'committedPublicationNeverShowsMixedReports', 'recoveredPublicationNeverShowsMixedReports',
+        'earlierMarkSurvivesRecovery',                'earlierMarkSurvivesPartialCommit'
+    ],
     [ MergeReadAfterIdentityChecks       => 'readerDirectoryIdentityIsSourceBound' ],
     [ UncheckedLogicalPublicationBinding => 'logicalPublicationBindingIsSourceBound' ],
     [ PartialReportInstallation          => 'everyFormatInstallationIsSourceBound' ],
@@ -798,16 +816,46 @@ for my $case (
         LostPrimaryPublicationFailure => 'primaryFailureClassificationIsSourceBound',
         'rollbackFailureClassificationIsSourceBound'
     ],
-    [ LostRollbackPublicationFailure       => 'rollbackFailureClassificationIsSourceBound' ],
-    [ MisclassifiedCleanupFailure          => 'cleanupFailureClassificationIsSourceBound' ],
-    [ LostPublicationFailureContext        => 'publicationFailureContextIsSourceBound' ],
-    [ LostLockedReaderFailureContext       => 'lockedReaderFailureContextIsSourceBound' ],
-    [ UnlockedMergeReportRead              => 'mergeSharedLockIsSourceBound' ],
-    [ MergeReadBeforeDirectoryLock         => 'mergeSharedLockIsSourceBound' ],
-    [ UnreleasedFailedMergeRead            => 'mergeFailureReleaseIsSourceBound' ],
-    [ UncanonicalCompilerTarget            => 'compilerTargetCanonicalizationIsSourceBound' ],
-    [ PhysicalCompilerBinding              => 'compilerBindingIdentityIsSourceBound' ],
-    [ PrematurePathDependencyCache         => 'pathDependencyCacheOrderIsSourceBound' ],
+    [ LostRollbackPublicationFailure => 'rollbackFailureClassificationIsSourceBound' ],
+    [ MisclassifiedCleanupFailure    => 'cleanupFailureClassificationIsSourceBound' ],
+    [ LostPublicationFailureContext  => 'publicationFailureContextIsSourceBound' ],
+    [ LostLockedReaderFailureContext => 'lockedReaderFailureContextIsSourceBound' ],
+    [ UnlockedMergeReportRead        => 'mergeSharedLockIsSourceBound' ],
+    [ MergeReadBeforeDirectoryLock   => 'mergeSharedLockIsSourceBound' ],
+    [ UnreleasedFailedMergeRead      => 'mergeFailureReleaseIsSourceBound' ],
+    [
+        UnmarkedPublication => 'committedPublicationNeverShowsMixedReports',
+        'recoveredPublicationNeverShowsMixedReports', 'finishedPublicationShowsStagedReports',
+        'recoveredPublicationShowsPreviousReports',   'earlierMarkSurvivesRecovery',
+        'earlierMarkSurvivesPartialCommit'
+    ],
+    [
+        RollbackUnmarksBeforeRestore => 'recoveredPublicationNeverShowsMixedReports',
+        'recoveredPublicationShowsPreviousReports'
+    ],
+    [
+        CommitUnmarksBeforeInstall => 'committedPublicationNeverShowsMixedReports',
+        'finishedPublicationShowsStagedReports', 'earlierMarkSurvivesPartialCommit'
+    ],
+    [
+        IgnoredIncompletePublication => 'committedPublicationNeverShowsMixedReports',
+        'recoveredPublicationNeverShowsMixedReports', 'earlierMarkSurvivesRecovery',
+        'earlierMarkSurvivesPartialCommit'
+    ],
+    [
+        ListedIncompletePublication => 'committedPublicationNeverShowsMixedReports',
+        'recoveredPublicationNeverShowsMixedReports', 'earlierMarkSurvivesRecovery',
+        'earlierMarkSurvivesPartialCommit'
+    ],
+    [ UnconditionalCommitUnmark => 'committedPublicationNeverShowsMixedReports', 'earlierMarkSurvivesPartialCommit' ],
+    [
+        EarlierMarkClearedBesideLeftReport => 'committedPublicationNeverShowsMixedReports',
+        'earlierMarkSurvivesPartialCommit'
+    ],
+    [ ReportReplacesTheMark        => 'committedPublicationNeverShowsMixedReports', 'reportOnTheMarkStopsPublication' ],
+    [ UncanonicalCompilerTarget    => 'compilerTargetCanonicalizationIsSourceBound' ],
+    [ PhysicalCompilerBinding      => 'compilerBindingIdentityIsSourceBound' ],
+    [ PrematurePathDependencyCache => 'pathDependencyCacheOrderIsSourceBound' ],
     [ PrivatePathDependencyStopsCollection => 'privatePathDependencySkipIsSourceBound' ],
   )
 {
@@ -832,6 +880,8 @@ for my $case (
     [ UnboundedUnfinishedLine           => 'tapReaderIsSourceBound' ],
     [ ReadAfterOverlongStream           => 'tapReaderIsSourceBound' ],
     [ UnboundedYamlBlock                => 'tapBlockIsSourceBound' ],
+    [ UncountedBlockLine                => 'tapBlockIsSourceBound' ],
+    [ UncountedBlockOpening             => 'tapBlockIsSourceBound' ],
     [ LargeHeldLine                     => 'keptTestBytesFitTheAddressSpace' ],
     [ GrowingStreamTail                 => 'poolBuffersAreSourceBound' ],
     [ UnboundedDigestTail               => 'poolBuffersAreSourceBound' ],
@@ -915,6 +965,32 @@ for my $case (
 {
     my ( $variant, @obligations ) = ( $case->@*, 'productionVerdictRulesAreSourceBound' );
     rejects_at( $variant, 'Verdict', \&verdict_rules, $verdict_declaration, \@obligations );
+}
+my $pattern_flag_declaration = declarations('PatternFlags.lean');
+for my $case (
+    [ DollarReadsNoFlag       => 'unreadLeafKeepsStep' ],
+    [ DotReadsNoFlag          => 'unreadLeafKeepsStep' ],
+    [ UnmodeledClass          => 'knownSpellingsHaveLeaves' ],
+    [ UnmodeledAssertion      => 'knownSpellingsHaveLeaves' ],
+    [ UnmodeledArrangement    => 'arrangementsAreModeled' ],
+    [ UnmodeledGroup          => 'arrangementsAreModeled' ],
+    [ UnmodeledOperator       => 'arrangementsAreModeled' ],
+    [ UnmodeledControl        => 'arrangementsAreModeled' ],
+    [ SwappedReaders          => 'readersByFlagIsSourceBound' ],
+    [ UnknownTokenSkipped     => 'unreadChecksEveryTokenIsSourceBound' ],
+    [ EscapedDelimiterUnread  => 'unreadChecksEveryTokenIsSourceBound' ],
+    [ WholeTokenRead          => 'unreadChecksEveryTokenIsSourceBound' ],
+    [ EscapedDelimiterIgnored => 'escapedDelimiterReadsEveryFlagIsSourceBound' ],
+    [ AnyAssertionKnown       => 'spellingsComeFromTheTablesIsSourceBound' ],
+    [ LineFlagModifierKept    => 'lineFlagModifierReadsEveryFlagIsSourceBound' ],
+    [ RegexpObjectFlagsRead   => 'regexpObjectsKeepFlagsIsSourceBound' ],
+    [ EveryFlagUnread         => 'flagFactFollowsTheRuleIsSourceBound' ],
+    [ EveryFlagSkipped        => 'unreadFlagYieldsNoMutantIsSourceBound' ],
+  )
+{
+    my ( $variant, @obligations ) = @$case;
+    rejects_at( $variant, 'PatternFlags', \&pattern_flag_rules,
+        $pattern_flag_declaration, \@obligations, [ @obligations, 'productionPatternFlagRulesAreSourceBound' ] );
 }
 chdir $inputs or die "leave $work: $!";
 die join( "\n\n", @counterexample_failures ) . "\n" if @counterexample_failures;
