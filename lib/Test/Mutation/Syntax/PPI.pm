@@ -1198,7 +1198,7 @@ sub _integer_scope ($element) {
         }
         $node = $node->parent;
     }
-    return ();
+    return;
 }
 
 # The two branches of a conditional, with the places of its question mark and its colon.
