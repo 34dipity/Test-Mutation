@@ -1,5 +1,6 @@
 use v5.36;
 use Test2::V0;
+use Encode ();
 use Test::Mutation::Mutant::Validity;
 use Test::Mutation::Site;
 
@@ -77,6 +78,36 @@ subtest 'two changes share a name exactly when they leave one text' => sub {
       'a text written before a copy of its start alone';
     is change( "x!!\ny",   1, q{!}, q{} ), change( "x!!\ny",   2, q{!}, q{} ), 'a removal before a line feed';
     is change( "a\n\n\nb", 1, "\n", q{} ), change( "a\n\n\nb", 3, "\n", q{} ), 'and the removal of a line feed itself';
+};
+
+subtest 'every change of a small text has the name of the text it leaves' => sub {
+    my ( $e, $astral ) = ( "\x{e9}", "\x{1d538}" );
+    my @replacements = ( q{}, 'a', 'b', 'ab', 'ba', "\n", $e, $astral, "$e$astral", "${astral}a" );
+    for my $file ( "aab aab\nabab\n\nxx",
+        join q{}, 'a', $e, $e, 'b', $astral, $astral, ' a', $e, "\n", $astral, 'a', $astral )
+    {
+        my ( %by_name, %by_text, $count );
+        for my $start ( 0 .. length $file ) {
+            for my $end ( $start .. length $file ) {
+                my $original = substr $file, $start, $end - $start;
+                for my $replacement (@replacements) {
+                    my $name = change( $file, $start, $original, $replacement );
+                    $name = 'none' if !defined $name;
+                    my $result = $file;
+                    substr( $result, $start, $end - $start ) = $replacement;
+                    my $edit = join ' ', $start, $end, unpack 'H*', Encode::encode( 'UTF-8', $replacement );
+                    push $by_name{$name}->@*,   $edit;
+                    push $by_text{$result}->@*, $edit;
+                    $count++;
+                }
+            }
+        }
+        my $groups = sub ($by) {
+            return [ sort map { join q{|}, $_->@* } values $by->%* ];
+        };
+        is $groups->( \%by_name ), $groups->( \%by_text ), "$count changes share a name exactly when they share a text";
+        is $by_name{none},         $by_text{$file},        'and the changes that leave the text as it was have none';
+    }
 };
 
 subtest 'a change keeps the number of lines' => sub {
