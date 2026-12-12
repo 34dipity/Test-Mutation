@@ -350,6 +350,12 @@ subtest 'word families' => sub {
 subtest 'structural mutators' => sub {
     is changes( "sub f {\n    return 1 if \$x;\n    return 0;\n    return \$y + 1;\n    return;\n}\n", 'return-value' ),
       [ [ '1', '0' ], [ '0', '1' ], [ '$y + 1', q{} ] ], 'return values';
+    is changes(
+        "sub f {\n    return () if \$x;\n    return (());\n    return ((), ());\n    return (1);\n    return ((), 2);\n}\n",
+        'return-value'
+      ),
+      [ [ '(1)', q{} ], [ '((), 2)', q{} ] ],
+      'a return of empty lists already returns what a bare return returns, and a value after them still counts';
     is changes( "sub f {\n    log_it(\n        1,\n    );\n    return 1;\n}\n", 'statement-removal' ),
       [ [ "log_it(\n        1,\n    );", "\n\n" ] ], 'a removed statement leaves its line breaks';
     my $closing = "sub f {\n    log_it(1);\n    close \$out or die 'x';\n    closedir \$dir;\n    return 1;\n}\n";
@@ -673,6 +679,24 @@ subtest 'an arithmetic change without effect yields no mutant' => sub {
     is changes( '$a + 1; $b * 0; 0 + $c; 1 * $d; $e % 1; $f + 0 * $g; $h - 0 if $i;', 'arithmetic' ),
       [ [ '+', '-' ], [ '*', '/' ], [ '+', '-' ], [ '*', '/' ], [ '%', '*' ], [ '+', '-' ], [ '*', '/' ] ],
       'another number, another side, another operator, and a number that belongs to a tighter operator';
+};
+
+subtest 'a compound assignment without effect yields no mutant' => sub {
+    is changes( '$a += 0; $b -= 0; $c *= 1; $d /= 1; $e **= 1; $f += 0.0;', 'assignment' ), [],
+      'zero added or subtracted, and one as a factor, a divisor, or an exponent';
+    is changes( '$a += 1; $b *= 0; $c %= 1; $d -= 0 * $e; $f .= 0; $g ||= 0; $h /= 1 if $i;', 'assignment' ),
+      [ [ '+=', '-=' ], [ '*=', '/=' ], [ '%=', '*=' ], [ '-=', '+=' ], [ '.=', '=' ], [ '||=', '&&=' ] ],
+      'another number, another operator, and a compound right operand keep their mutants';
+};
+
+subtest 'one as an exponent keeps its mutant where use integer truncates the factor' => sub {
+    my $code =
+      "use integer;\n\$a ** 1; \$b **= 1; \$c * 1; \$d += 0;\n{ no integer; \$e ** 1; }\nsub f { \$_[0] ** 1 }\n";
+    is changes( $code, 'arithmetic' ), [ [ '**', '*' ], [ '**', '*' ] ],
+      'the power keeps its mutant in the scope of the pragma, the factor and an inner no integer stay idle';
+    is changes( $code, 'assignment' ), [ [ '**=', '*=' ] ], 'the power assignment keeps its mutant as well';
+    is changes( "{ use integer; }\n\$a ** 1; \$b **= 1;\n", 'arithmetic' ), [],
+      'the scope of the pragma ends with its block';
 };
 
 subtest 'a comparison with the version of Perl keeps its boundary on another version' => sub {

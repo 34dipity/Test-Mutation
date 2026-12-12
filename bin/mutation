@@ -1279,6 +1279,11 @@ A source file fails a syntax check of its own, so a mutant that fails to load co
 C<invalid mutant {id} in {path}>
 Perl rejected a replacement or a function that the replacement introduced.
 
+=item C<mutant-repeated-id>
+
+C<{first} and {second} share the mutant identifier {id}>
+Two mutants of one run have one identifier, so the verdict of one would replace the verdict of the other.
+
 =item C<internal-error>
 
 C<internal error: {text}>
