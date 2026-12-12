@@ -1,6 +1,7 @@
 use v5.36;
 use Test2::V0;
 use Config     qw(%Config);
+use File::Spec ();
 use File::Temp ();
 use lib 't/lib', 't/e2e/lib';
 use Capability;
@@ -125,6 +126,41 @@ subtest 'a project with only an installed native extension selects its build rec
     is Test::Mutation::Build::prepare(%options), [ $^X, 'Build' ],
       'the incremental command uses the selected interpreter';
     is \@calls, [ [ $root, $^X, 'Build.PL' ], [ $root, $^X, 'Build' ] ], 'the build runs in the private directory';
+};
+
+# The runner passes absolute libraries in the spelling of the platform, which separates them with backslashes on Windows.
+subtest 'a build library in the spelling of the platform selects the build' => sub {
+    my $root     = directory();
+    my $absolute = File::Spec->catdir( $root, 'blib', 'lib' );
+    my %library  = (
+        'blib/lib'              => 1,
+        'blib/arch'             => 1,
+        "$root/blib/lib/"       => 1,
+        $absolute               => 1,
+        "$root/notblib/lib"     => 0,
+        "$root/blib/lib/nested" => 0,
+        'lib'                   => 0,
+        (
+            $^O eq 'MSWin32' ? ( 'C:\work\blib\arch' => 1, 'C:\work\blib\arch\\' => 1, 'C:\work\notblib\lib' => 0 ) : ()
+        ),
+    );
+    for my $path ( sort keys %library ) {
+        is Test::Mutation::Build::is_product_library($path), $library{$path},
+          "$path is a build library: $library{$path}";
+    }
+
+    write_file( "$root/Makefile.PL", '1;' );
+    my @calls;
+    Test::Mutation::Build::prepare(
+        root      => $root,
+        native    => { sources => [], objects => [] },
+        perl      => $^X,
+        libraries => [$absolute],
+        targets   => [],
+        in_place  => 0,
+        run       => sub ( $where, $argv ) { push @calls, [@$argv] },
+    );
+    is \@calls, [ [ $^X, 'Makefile.PL' ], [ $Config{make} ] ], 'an absolute build library builds the distribution';
 };
 
 subtest 'make compares whole seconds and never changes a linked recipe' => sub {

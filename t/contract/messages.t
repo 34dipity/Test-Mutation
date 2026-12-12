@@ -110,8 +110,11 @@ my %said;
     };
 }
 
-my $tree    = Space::tree();
-my $scratch = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
+my $tree = Space::tree();
+
+# The workspace resolves its temporary directory, so a short Windows name in TEMP must not reach the expected paths.
+my $scratch = Test::Mutation::Tree::physical( File::Temp::tempdir( CLEANUP => 1 ) )
+  // die 'resolve the scratch directory';
 
 # What a piece of code says when it dies, and what a command line prints.
 sub raised ($code) {
@@ -167,7 +170,7 @@ sub directory (%files) {
     for my $path ( sort keys %files ) {
         my ($parent) = "$root/$path" =~ m{\A(.*)/};
         File::Path::make_path($parent);
-        open my $handle, '>', "$root/$path" or die "write $path: $!";
+        open my $handle, '>:raw', "$root/$path" or die "write $path: $!";
         print {$handle} $files{$path} or die "write $path: $!";
         CORE::close($handle)          or die "close $path: $!";
     }
@@ -454,7 +457,21 @@ copied( $from, directory( 'linked'     => 'a file' ), 'linked' );
     local *File::Copy::copy = sub { $! = 13; return 0 };    ## no critic (Variables::RequireLocalizedPunctuationVars)
     copied( $from, "$scratch/copy-without-content" );
 }
-{
+if ( $^O eq 'MSWin32' ) {
+
+    # Windows copies the file times through its own call, which the copy reaches after it reads them.
+    no warnings 'redefine';
+    require Test::Mutation::Windows::FileTime;
+    Test::Mutation::Windows::FileTime::snapshot("$from/dir/file.txt");
+    my $times = \&Test::Mutation::Windows::FileTime::_times;                      ## no critic (Variables::ProtectPrivateVars)
+    local *Test::Mutation::Windows::FileTime::_times = sub ( $path, $stamp ) {    ## no critic (Variables::ProtectPrivateVars)
+        return $times->( $path, $stamp ) if !defined $stamp;
+        $^E = 5;                                                                  ## no critic (Variables::RequireLocalizedPunctuationVars)
+        return 0;
+    };
+    copied( $from, "$scratch/copy-without-time" );
+}
+else {
     no warnings 'redefine';
     local *Time::HiRes::utime = sub { $! = 1; return 0 };    ## no critic (Variables::RequireLocalizedPunctuationVars)
     copied( $from, "$scratch/copy-without-time" );
@@ -484,13 +501,30 @@ copied( $from, directory( 'linked'     => 'a file' ), 'linked' );
     local $ENV{PATH} = directory();
     heard( 'git-unstartable', raised( sub { Test::Mutation::Git::changed( $tree, 'HEAD' ) } ) );
 }
-{
+if ( $^O eq 'MSWin32' ) {
+
+    # Windows starts no shell script as git, so the capture of the pool stands in for a git that exits silently.
+    no warnings 'redefine';
+    local *Test::Mutation::Pool::capture = sub (@) { return { exit => 3, signal => 0, output => q{}, errors => q{} } };
+    raised( sub { Test::Mutation::Git::changed( $tree, 'HEAD' ) } );
+}
+else {
     my $silent = directory( 'git' => "#!/bin/sh\nexit 3\n" );
     CORE::chmod( oct '755', "$silent/git" ) or die "chmod: $!";
     local $ENV{PATH} = $silent;
     raised( sub { Test::Mutation::Git::changed( $tree, 'HEAD' ) } );
 }
-{
+if ( $^O eq 'MSWin32' ) {
+
+    # The capture of the pool stands in for a git that names a commit and prints no patch.
+    no warnings 'redefine';
+    local *Test::Mutation::Pool::capture = sub ( $command, @ ) {
+        my $output = ( grep { $_ eq 'rev-parse' } @$command ) ? "0\n" : "not a patch\n";
+        return { exit => 0, signal => 0, output => $output, errors => q{} };
+    };
+    raised( sub { Test::Mutation::Git::changed( $tree, 'HEAD' ) } );
+}
+else {
     my $garbled =
       directory( 'git' => qq{#!/bin/sh\ncase "\$*" in *rev-parse*) echo 0 ;; *) echo 'not a patch' ;; esac\n} );
     CORE::chmod( oct '755', "$garbled/git" ) or die "chmod: $!";
@@ -799,9 +833,15 @@ subtest 'report lock failures preserve transaction state and secondary context' 
       'a report link to the marker names the report that reaches it';
 };
 
-my %inapplicable = $^O eq 'MSWin32' ? map { $_ => 1 } qw(test-directory-closed test-streams-unset) : ();
-my @applicable   = grep                   { !$inapplicable{$_} } @catalog;
-my @unsaid       = unsaid( \@applicable, \%said );
+# The Windows pool starts each task in a job object and reads it through a completion port.
+# It opens no pipe, forks no process, and waits for no child, so the POSIX failures of those steps have no producer there.
+my %inapplicable =
+  $^O eq 'MSWin32'
+  ? map { $_ => 1 }
+  qw(test-directory-closed test-streams-unset pipe-unclosable pipe-unopenable process-output-read-failed process-unstartable process-wait-failed)
+  : ();
+my @applicable = grep { !$inapplicable{$_} } @catalog;
+my @unsaid     = unsaid( \@applicable, \%said );
 Gate::findings( 'contract-message-messages', [ map { "no case produces the message $_" } @unsaid ] );
 Gate::checked( 'messages of the catalog',                  scalar @catalog,       at_least => 86 );
 Gate::checked( 'applicable messages that a case produces', @applicable - @unsaid, at_least => scalar @applicable );

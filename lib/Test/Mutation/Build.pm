@@ -6,6 +6,7 @@ use Types::Standard qw(ArrayRef Bool CodeRef Dict Str);
 use Type::Params    qw(signature_for);
 use Test::Mutation::Error;
 use Test::Mutation::Project;
+use Test::Mutation::Tree;
 use Test::Mutation::Windows::FileTime;
 
 our $VERSION = '0.001';
@@ -19,6 +20,14 @@ sub native ($root) {
         sources => Test::Mutation::Project::files( $root, [ '**/*.xs', "**/*.xs.$^O" ],      [] ),
         objects => Test::Mutation::Project::files( $root, ["blib/arch/**/*.$Config{dlext}"], [] ),
     };
+}
+
+signature_for is_product_library => ( positional => [Str], returns => Bool );
+
+# The path names lib or arch under blib, in the separators of the platform.
+sub is_product_library ($path) {
+    return Test::Mutation::Tree::name($path) =~ /\A(?:arch|lib)\z/
+      && Test::Mutation::Tree::name( Test::Mutation::Tree::parent($path) ) eq 'blib' ? 1 : 0;
 }
 
 signature_for prepare => (
@@ -40,7 +49,7 @@ sub prepare ($arg) {
     my $wants_build =
          $native->{sources}->@*
       || $native->{objects}->@*
-      || grep { m{(?:\A|/)blib/(?:lib|arch)/?\z} } $arg->libraries->@*;
+      || grep { is_product_library($_) } $arg->libraries->@*;
     return [] unless $wants_build;
     my $recipe = -f "$root/Makefile.PL" ? 'Makefile.PL' : -f "$root/Build.PL" ? 'Build.PL' : undef;
     Test::Mutation::Error::raise('build-recipe-missing') if !defined $recipe && $native->{sources}->@*;
@@ -113,6 +122,11 @@ __END__
 Test::Mutation::Build - prepare the Perl distribution that a test loads
 
 =head1 FUNCTIONS
+
+=head2 is_product_library
+
+True when a library path names the C<lib> or C<arch> directory under C<blib>.
+It reads the path with the separators of the platform, so a Windows path with backslashes counts.
 
 =head2 native
 
