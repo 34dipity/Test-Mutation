@@ -1,5 +1,6 @@
 package Test::Mutation::Windows::Path;
 use v5.36;
+use Carp            ();
 use Encode          ();
 use Types::Standard qw(Bool Maybe Str);
 use Type::Params    qw(signature_for);
@@ -11,7 +12,13 @@ signature_for characters => ( positional => [Str], returns => Str );
 sub characters ($value) {
     return $value if utf8::is_utf8($value) || $value !~ /[^\x00-\x7f]/;
     require Win32;
-    return Encode::decode( 'cp' . Win32::GetACP(), $value );
+    my $encoding = 'cp' . Win32::GetACP();
+    my $name     = Encode::decode( $encoding, $value, Encode::FB_CROAK() );
+
+    # The decoder leaves an unfinished character at the end in its source.
+    Carp::croak("the path does not map to Unicode under $encoding, which reads no character from the end of its bytes")
+      if length $value;
+    return $name;
 }
 
 signature_for forward_slashes => ( positional => [Str], returns => Str );
@@ -29,7 +36,13 @@ sub native ($value) {
         return $value;
     }
     require Win32;
-    return Encode::encode( 'cp' . Win32::GetACP(), $value, Encode::FB_CROAK() );
+    my $encoding = 'cp' . Win32::GetACP();
+    my $bytes    = Encode::encode( $encoding, $value );
+
+    # The encoder substitutes a character outside the code page, and a fallback entry writes another character.
+    Carp::croak("the name does not map to $encoding, which reads its bytes as another name")
+      if Encode::decode( $encoding, $bytes ) ne $value;
+    return $bytes;
 }
 
 signature_for wide => ( positional => [Str], returns => Str );

@@ -47,11 +47,14 @@ subtest 'the configuration preserves the input spellings and the typed settings'
     my %surface = map { $_            => Space::attribute_facts( $specs->{$_} ) } keys $specs->%*;
     my %table   = map { $_->attribute => Space::attribute_text($_) } @settings;
     $table{specified} = 'value HashRef[Str] required has a value';
+    $table{layer_of}  = 'value HashRef[Int] required has a value';
     is Space::differences( \%table, \%surface ), [], 'the origin map and every setting have their declared types';
     my $tree   = Space::tree( 'mutation.toml' => "jobs = 2\n" );
     my $config = Test::Mutation::Settings::of_call( { root => $tree, source_exclude => ['lib/Never.pm'] } );
     is $config->specified, { root => 'root', jobs => 'mutation.toml: jobs', 'source-exclude' => 'source_exclude' },
       'only supplied settings carry the spelling of the winning layer';
+    is $config->layer_of, { root => 1, jobs => 0, 'source-exclude' => 1 },
+      'only supplied settings carry the position of the winning layer';
     Gate::checked( 'attributes', scalar( keys %surface ), at_least => 32 );
 };
 

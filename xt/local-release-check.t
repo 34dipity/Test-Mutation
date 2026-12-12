@@ -242,7 +242,7 @@ subtest 'the local release tasks run a cold measurement in a bounded container' 
     is $tasks->{'check-discovery-oracles'}{run}, $tasks->{'discover-fast'}{run},
       'the hosted gate uses the same discovery oracle command without the local component dependency';
     is [ sort( $tasks->{'check-hosted-policy'}{depends}->@* ) ],
-      [qw(audit capture-isolation secrets test-release-tools)],
+      [qw(audit capture-isolation secrets test-release-tools test-viewer)],
       'the hosted policy gate omits matrices and discovery covered by dedicated checks';
     is $tasks->{check}{run}, [ 'mise run check-components', 'mise run e2e' ],
       'one local machine runs the separately hosted CI jobs without resource contention';
