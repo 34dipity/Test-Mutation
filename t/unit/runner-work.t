@@ -512,6 +512,7 @@ subtest 'a durable published result completes its checkpoint without another wai
       Test::Mutation::Runner::_entry( $mutant, 'Killed', undef, 'sum changed', 't/add.t', ['t/add.t'], 1, 0.1 );
     my @published;
     my $run = {
+        sources  => $selection->sources,
         listener => sub ( $event, $record ) {
             push @published, Test::Mutation::Store::load($path)->{ $record->{mutant}->id }{status};
             return;
