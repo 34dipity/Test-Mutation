@@ -885,7 +885,7 @@ for my $case (
     [ IgnoredStaleSnapshotStart        => 'snapshotRetryIsSourceBound' ],
     [ IgnoredAgreementCompletion       => 'publicationGateIsSourceBound', 'staleRetryIsSourceBound' ],
     [ StaleCompletionKeepsCache        => 'staleRetryIsSourceBound',      'snapshotRetryIsSourceBound' ],
-    [ CoveredNoCoverageReuse           => 'reusedVerdictEqualsRerun',     'noCoverageReuseRequiresNoTests' ],
+    [ CoveredNoCoverageStored          => 'reusedVerdictEqualsRerun',     'noCoverageReuseRequiresNoTests' ],
     [ ReuseWithoutKeyComparison        => 'reusedVerdictEqualsRerun' ],
     [ UnobservedCompileReadsReused     => 'reusedVerdictEqualsRerun' ],
     [ UncheckedCompileReads            => 'reusedVerdictEqualsRerun' ],

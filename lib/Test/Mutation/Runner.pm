@@ -2124,7 +2124,11 @@ sub _verdict_key ( $cache, $mutant, $tests, $status, $killer ) {
         $mutant->comparable || 0,
         @{ $mutant->introduced_call || [] }
     );
-    return Test::Mutation::Store::Key::digest( $cache->{shared}, $mutation, 'none' ) if $status eq 'NoCoverage';
+
+    # Tests that never loaded the mutant give a reason and a count that a run without them would not repeat.
+    # The mark differs from the one of earlier records, which a run with such tests could still have saved.
+    return if $status eq 'NoCoverage' && @$tests;
+    return Test::Mutation::Store::Key::digest( $cache->{shared}, $mutation, 'no-tests' ) if $status eq 'NoCoverage';
     my @needed = @$tests;
     if ( $status eq 'Killed' ) {
         return unless defined $killer && exists $cache->{facts}{$killer};
@@ -2151,8 +2155,7 @@ sub _may_read_at_compile_time ( $run, $path ) {
 sub _reused_entry ( $run, $cache, $mutant, $tests ) {
     return if _confirms_named_mutants( $run->{config} );
     my $record = $cache->{records}{ $mutant->id } or return;
-    return if $record->{status} eq 'NoCoverage' && $tests->@*;
-    my $key = _verdict_key( $cache, $mutant, $tests, $record->{status}, $record->{by} );
+    my $key    = _verdict_key( $cache, $mutant, $tests, $record->{status}, $record->{by} );
     return unless defined $key && $key eq $record->{inputs};
     return if !defined $record->{compiler_inputs} && _may_read_at_compile_time( $run, $mutant->path );
     my $inputs = $record->{compiler_inputs} || {};

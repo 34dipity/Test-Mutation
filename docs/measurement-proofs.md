@@ -52,9 +52,9 @@ SQLite transaction isolation, rollback, and durability remain implementation pro
 
 A cached verdict replaces a test run only when its recorded key equals the key of the current inputs.
 The Lean model follows `_verdict_key`, `_reused_entry`, `_save_observation`, `_original_key`, and `Key::digest`.
-For equal inputs, a reused Killed or settled verdict equals the verdict of a rerun.
-A reused NoCoverage verdict has the class of a rerun, and its reuse requires an empty test list.
-It equals the rerun verdict when the saving run also had no tests.
+For equal inputs, a reused verdict equals the verdict of a rerun.
+A NoCoverage verdict has a key only without covering tests, so its saving run and its reuse both have an empty test list.
+Tests that never loaded the mutant would otherwise leave the reason `not-loaded` and their count, which a rerun without them reports as `unreached` and zero.
 A Killed key covers the tests through the first detector in run order, so a later test can change without a rerun.
 Cached runs turn off detector hints, so the run order equals the keyed test order.
 Each digest part carries its length, so equal framed bytes give equal part lists.
@@ -67,15 +67,12 @@ The key covers every input that a test outcome reads.
 `_original_key` refuses a test that loads a path outside the run sources or lacks a digest.
 Reuse compares recorded compiler inputs and refuses a record without them when the mutated file may read at compile time.
 A file that `_may_read_at_compile_time` clears reads no compiler inputs, and the answer depends only on the mutation.
-The verdict function gives NoCoverage for an empty test list, and a Killed verdict depends only on the tests through its detector.
+A Killed verdict depends only on the tests through its detector.
 The model's verdict stands for the deterministic record fields, so the reused duration stays outside the claim.
 
-The checker rejects counterexamples that reuse NoCoverage with covering tests, skip the key comparison, or skip compiler inputs.
+The checker rejects counterexamples that store NoCoverage with covering tests, skip the key comparison, or skip compiler inputs.
 It also rejects keys without test facts, test facts without run inputs, and Killed keys through every test.
 Counterexamples with detector hints under the cache, unframed digest parts, or an unmarked detector key fail as well.
-
-A NoCoverage record saved from tests that never loaded the mutant keeps their reason and test count.
-The proof leaves that record's reuse without tests at class equality, because a rerun without tests reports `unreached`.
 
 ## Score gate
 

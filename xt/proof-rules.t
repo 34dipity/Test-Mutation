@@ -2310,7 +2310,7 @@ subtest 'cache verification supplies source-bound proof rules' => sub {
     my $cache_rules = ProofRules::cache_verification_lean( $store, $source{Runner}, $key );
     like $cache_rules, qr/namespace CacheVerificationRules/, 'cache verification has a separate rule namespace';
     for my $rule (
-        qw(boundedRotation generationCoversReusableContent recordsAndGenerationShareSnapshot beginRequiresSnapshotGeneration verificationUsesSerializedTransaction pendingReplayRequiresGeneration tokenBindsInventoryGenerationSequence agreementRequiresCurrentPending mismatchRequiresCurrentGeneration rejectionIsAtomic rollbackRestoresState interruptionPrecedesCompletion observationSetValidated completeSampleRequired mismatchDominatesMalformed publicationRequiresAcceptedAgreement staleSnapshotRetriesWithoutCache staleCompletionRetriesWithoutCache noCoverageReuseNeedsNoTests reuseComparesKey unobservedCompileReadsNeedStaticCheck compileReadsCompared keyIncludesTestFacts factCoversRunInputs killedKeyEndsAtDetector cacheDisablesDetectorHints digestFramesParts reuseShapeMatchesModel)
+        qw(boundedRotation generationCoversReusableContent recordsAndGenerationShareSnapshot beginRequiresSnapshotGeneration verificationUsesSerializedTransaction pendingReplayRequiresGeneration tokenBindsInventoryGenerationSequence agreementRequiresCurrentPending mismatchRequiresCurrentGeneration rejectionIsAtomic rollbackRestoresState interruptionPrecedesCompletion observationSetValidated completeSampleRequired mismatchDominatesMalformed publicationRequiresAcceptedAgreement staleSnapshotRetriesWithoutCache staleCompletionRetriesWithoutCache noCoverageKeyNeedsNoTests reuseComparesKey unobservedCompileReadsNeedStaticCheck compileReadsCompared keyIncludesTestFacts factCoversRunInputs killedKeyEndsAtDetector cacheDisablesDetectorHints digestFramesParts reuseShapeMatchesModel)
       )
     {
         like $cache_rules, qr/def \Q$rule\E : Bool := true/, "$rule is bound to the production source";
@@ -2392,10 +2392,7 @@ subtest 'cache verification supplies source-bound proof rules' => sub {
 
     # Each reuse counterexample changes exactly the statement its rule names.
     for my $case (
-        [
-            noCoverageReuseNeedsNoTests => 'Runner',
-            q{return if $record->{status} eq 'NoCoverage' && $tests->@*;}, q{}
-        ],
+        [ noCoverageKeyNeedsNoTests => 'Runner', q{return if $status eq 'NoCoverage' && @$tests;}, q{} ],
         [
             reuseComparesKey => 'Runner',
             'return unless defined $key && $key eq $record->{inputs};', 'return unless defined $key;'
@@ -2452,7 +2449,7 @@ subtest 'proofs have independent generated inputs' => sub {
           'the preceding unbounded wait counterexample stays in the production Pool model';
     }
     for my $name (
-        qw(CacheVerificationRules UnboundedRotationSequence GenerationWithoutOriginals SplitVerificationSnapshot CrossGenerationVerificationBegin DeferredVerificationTransaction ReplayAcrossGeneration TokenWithoutGeneration AgreementWithoutToken MismatchAcrossGeneration SplitMismatchInvalidation FailedRollbackRetainsWrites InterruptedCompletion DuplicateObservationAccepted PartialAgreement DelayedPartialMismatch IgnoredStaleSnapshotStart IgnoredAgreementCompletion StaleCompletionKeepsCache CoveredNoCoverageReuse ReuseWithoutKeyComparison UnobservedCompileReadsReused UncheckedCompileReads KeyWithoutTestFacts TestFactWithoutRunInputs KilledKeyThroughEveryTest DetectorHintsUnderCache UnframedDigestParts UnmarkedDetectorKey)
+        qw(CacheVerificationRules UnboundedRotationSequence GenerationWithoutOriginals SplitVerificationSnapshot CrossGenerationVerificationBegin DeferredVerificationTransaction ReplayAcrossGeneration TokenWithoutGeneration AgreementWithoutToken MismatchAcrossGeneration SplitMismatchInvalidation FailedRollbackRetainsWrites InterruptedCompletion DuplicateObservationAccepted PartialAgreement DelayedPartialMismatch IgnoredStaleSnapshotStart IgnoredAgreementCompletion StaleCompletionKeepsCache CoveredNoCoverageStored ReuseWithoutKeyComparison UnobservedCompileReadsReused UncheckedCompileReads KeyWithoutTestFacts TestFactWithoutRunInputs KilledKeyThroughEveryTest DetectorHintsUnderCache UnframedDigestParts UnmarkedDetectorKey)
       )
     {
         my $path = "$directory/$name.lean";

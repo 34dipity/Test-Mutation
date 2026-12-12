@@ -3904,8 +3904,12 @@ sub _cache_reuse_rules ( $runner, $key ) {
     my $run         = body( $runner, 'run' );
     my $digest      = body( $key,    'digest' );
     return (
-        noCoverageReuseNeedsNoTests => index( $reused, q{returnif$record->{status}eq'NoCoverage'&&$tests->@*;} ) >= 0,
-        reuseComparesKey            => index( $reused, 'returnunlessdefined$key&&$keyeq$record->{inputs};' ) >= 0,
+        noCoverageKeyNeedsNoTests => in_order(
+            $verdict_key,
+            q{returnif$statuseq'NoCoverage'&&@$tests;},
+            q{returnTest::Mutation::Store::Key::digest($cache->{shared},$mutation,'no-tests')if$statuseq'NoCoverage';}
+        ),
+        reuseComparesKey => index( $reused, 'returnunlessdefined$key&&$keyeq$record->{inputs};' ) >= 0,
         unobservedCompileReadsNeedStaticCheck => index(
             $reused, 'returnif!defined$record->{compiler_inputs}&&_may_read_at_compile_time($run,$mutant->path);'
         ) >= 0,
@@ -3929,7 +3933,7 @@ sub _cache_reuse_rules ( $runner, $key ) {
         digestFramesParts          => index( $digest, '$sha->add(length($bytes).q{:}.$bytes);' ) >= 0,
         reuseShapeMatchesModel     => in_order(
             $verdict_key,
-            q{returnTest::Mutation::Store::Key::digest($cache->{shared},$mutation,'none')if$statuseq'NoCoverage';},
+            q{returnTest::Mutation::Store::Key::digest($cache->{shared},$mutation,'no-tests')if$statuseq'NoCoverage';},
             'my@needed=@$tests;',
             "if(\$statuseq'Killed'){",
             'returnunlessdefined$killer&&exists$cache->{facts}{$killer};',

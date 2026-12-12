@@ -332,7 +332,7 @@ for my $case (
         '$run->{cache_mismatch} || $run->{cache_retry} || $interrupted',
         '$run->{cache_mismatch} || $interrupted'
     ],
-    [ CoveredNoCoverageReuse => 'Runner', q{return if $record->{status} eq 'NoCoverage' && $tests->@*;}, q{} ],
+    [ CoveredNoCoverageStored => 'Runner', q{return if $status eq 'NoCoverage' && @$tests;}, q{} ],
     [
         ReuseWithoutKeyComparison => 'Runner',
         'return unless defined $key && $key eq $record->{inputs};', 'return unless defined $key;'
