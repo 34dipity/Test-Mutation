@@ -110,8 +110,11 @@ my %said;
     };
 }
 
-my $tree    = Space::tree();
-my $scratch = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
+my $tree = Space::tree();
+
+# The workspace resolves its temporary directory, so a short Windows name in TEMP must not reach the expected paths.
+my $scratch = Test::Mutation::Tree::physical( File::Temp::tempdir( CLEANUP => 1 ) )
+  // die 'resolve the scratch directory';
 
 # What a piece of code says when it dies, and what a command line prints.
 sub raised ($code) {
