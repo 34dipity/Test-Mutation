@@ -428,6 +428,21 @@ subtest 'each saved verdict requires the observations that justify its status' =
       'a run without covering tests stores its NoCoverage verdict';
     is $key->( 'NoCoverage', undef, 't/add.t' ), undef,
       'tests that never loaded the mutant leave a verdict that a run without them would not repeat';
+
+    my $trial = sub ( $status, $detector, @tests ) {
+        return Test::Mutation::Runner::_trial_key( $run, $cache, $hit, \@tests, $status, $detector );
+    };
+    my $tried = $trial->( 'Killed', 't/sign.t', @through_detector );
+    like $tried, qr/\A[0-9a-f]{64}\z/, 'a detector after the first covering test keys its trial verdict';
+    isnt $tried, $detected, 'a trial verdict and a verdict of the normal order have different keys';
+    is $trial->( 'Survived', 't/sign.t', @through_detector ), undef, 'only a detected mutant keeps a trial key';
+    is $trial->( 'Killed', 't/00-volatile.t', 't/add.t', 't/00-volatile.t' ), undef,
+      'a detector without known inputs keys no trial verdict';
+    is $trial->( 'Killed', 't/add.t', @through_detector ), undef, 'the first covering test is no trial';
+    {
+        local $run->{config} = Test::Mutation::Settings::of_call( { root => $project, detector_trials => 0 } );
+        is $trial->( 'Killed', 't/sign.t', @through_detector ), undef, 'a run without trials reads no trial key';
+    }
     my @entries;
 
     for my $case (

@@ -1579,10 +1579,9 @@ sub _suggested_detector ( $run, $cache, $mutant ) {
 }
 
 sub _retry_cache ($run) {
-    $run->{cache_retry}     = 1;
-    $run->{reused}          = 0;
-    $run->{code_of_mutant}  = {};
-    $run->{trial_of_mutant} = {};
+    $run->{cache_retry}    = 1;
+    $run->{reused}         = 0;
+    $run->{code_of_mutant} = {};
     return;
 }
 
@@ -1641,10 +1640,9 @@ sub _check_reused ( $run, $cache, $baseline, $entries ) {
     my $changed_id = $outcome->{changed_id};
     if ( defined $changed_id ) {
         Test::Mutation::Store::finish_verification( $cache->{path}, $verification, 0 );
-        $run->{cache_mismatch}  = 1;
-        $run->{reused}          = 0;
-        $run->{code_of_mutant}  = {};
-        $run->{trial_of_mutant} = {};
+        $run->{cache_mismatch} = 1;
+        $run->{reused}         = 0;
+        $run->{code_of_mutant} = {};
         _warn( $run, Test::Mutation::Message::warning( 'cache-verdict-changed', id => $changed_id ) );
         return;
     }
