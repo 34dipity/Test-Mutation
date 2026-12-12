@@ -46,11 +46,12 @@ subtest 'both converters keep every name that a code page holds and agree on it'
         for my $character ( ( map { chr } grep { $_ < 0xd800 || $_ > 0xdfff } 0x80 .. 0xffff ), @astral ) {
             my $rest    = $character;
             my $written = $codec->encode( $rest, Encode::FB_QUIET() );
-            next if length $rest;
-            my $name = "C:/$character";
+            my $name    = "C:/$character";
             utf8::upgrade($name);
             my $code = sprintf 'U+%04X', ord $character;
-            if ( $codec->decode($written) ne $character ) {
+
+            # A character outside the code page and a fallback entry both leave a name that reads back as another one.
+            if ( length $rest || $codec->decode($written) ne $character ) {
                 push @broken, "$code: a name that reads back as another one passes"
                   if !dies { Test::Mutation::Windows::Path::native($name) }
                   || defined Test::Mutation::Windows::LexicalPath::bytes( $name, $encoding );

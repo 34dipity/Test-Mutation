@@ -43,12 +43,10 @@ sub bytes {
     local $@ = q{};
     require Encode;
     my $codec = Encode::find_encoding($encoding) or return;
-    my $name  = $path;
-    my $bytes = $codec->encode( $path, Encode::FB_QUIET() );
-    return if length $path;
+    my $bytes = $codec->encode($path);
 
-    # A fallback entry of the code page writes the bytes of another name.
-    return if $codec->decode( my $written = $bytes ) ne $name;
+    # The encoder substitutes a character outside the code page, and a fallback entry writes another character.
+    return if $codec->decode($bytes) ne $path;
     return $bytes;
 }
 

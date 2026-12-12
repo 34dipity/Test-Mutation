@@ -37,9 +37,9 @@ sub native ($value) {
     }
     require Win32;
     my $encoding = 'cp' . Win32::GetACP();
-    my $bytes    = Encode::encode( $encoding, $value, Encode::FB_CROAK() | Encode::LEAVE_SRC() );
+    my $bytes    = Encode::encode( $encoding, $value );
 
-    # A fallback entry of the code page writes the bytes of another name.
+    # The encoder substitutes a character outside the code page, and a fallback entry writes another character.
     Carp::croak("the name does not map to $encoding, which reads its bytes as another name")
       if Encode::decode( $encoding, $bytes ) ne $value;
     return $bytes;
