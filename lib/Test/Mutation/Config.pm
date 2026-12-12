@@ -1,7 +1,7 @@
 package Test::Mutation::Config;
 use v5.36;
 use Moo;
-use Types::Standard qw(HashRef Str);
+use Types::Standard qw(HashRef Int Str);
 use Test::Mutation::Settings;
 
 our $VERSION = '0.001';
@@ -12,6 +12,7 @@ with 'Test::Mutation::Value';
 my %TYPE = map { $_->attribute => $_->value_type } Test::Mutation::Settings::rows()->@*;
 
 has specified => ( is => 'ro', isa => HashRef [Str], required => 1 );
+has layer_of  => ( is => 'ro', isa => HashRef [Int], required => 1 );
 
 has root             => ( is => 'ro', isa => $TYPE{root},             required => 1 );
 has config           => ( is => 'ro', isa => $TYPE{config},           required => 1 );
@@ -83,6 +84,10 @@ The name of the configuration file that the run read, or nothing.
 =head2 specified
 
 Maps each explicitly supplied setting to its spelling in the command, the configuration file, or the library call.
+
+=head2 layer_of
+
+Maps each explicitly supplied setting to the position of the layer that supplied it, counted from 0 in rising priority.
 
 =head2 jobs
 
