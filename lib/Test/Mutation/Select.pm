@@ -284,6 +284,12 @@ sub _matches_by_prefix ( $prefixes, $mutants ) {
     return \%found;
 }
 
+# An exclusion from an earlier layer than the include patterns may remove nothing that the later layer chose.
+sub _chosen_later ( $layer_of, $include, $setting ) {
+    return 0 if !exists $layer_of->{$include};
+    return $layer_of->{$include} > $layer_of->{$setting} ? 1 : 0;
+}
+
 sub _files ( $config, $root, $name, $matches ) {
     my $exclude = $name . '_exclude';
     my %found;
@@ -303,7 +309,7 @@ sub _files ( $config, $root, $name, $matches ) {
                     'glob-unmatched',
                     setting => $config->specified->{$setting},
                     pattern => $pattern
-                ) if !$paths->@*;
+                ) if !$paths->@* && !_chosen_later( $config->layer_of, $name, $setting );
                 $matches->{$setting}{$pattern} = $paths;
             }
             if ( $setting eq $name ) {
