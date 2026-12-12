@@ -70,7 +70,7 @@ sub configured ( $file, %given ) {
 
 subtest 'one row for each setting, with one name on every surface' => sub {
     my @names = map { $_->name } Test::Mutation::Settings::rows()->@*;
-    is scalar(@names),                                           36, 'the settings';
+    is scalar(@names),                                           37, 'the settings';
     is [ grep { $names[$_] eq $names[ $_ - 1 ] } 1 .. $#names ], [], 'no name twice in a row';
     my $score = $row{'min-score'};
     is [ $score->flag, $score->key, $score->attribute ], [ '--min-score', 'min-score', 'min_score' ], 'the three names';
@@ -144,6 +144,7 @@ subtest 'the default of every setting and its text' => sub {
         shard              => undef,
         cache              => 1,
         'cache-dir'        => '.mutation',
+        'detector-trials'  => 1,
 
         'suppress-require-names'  => 0,
         'suppress-require-reason' => 0,
@@ -171,7 +172,7 @@ subtest 'the default of every setting and its text' => sub {
         is $setting->default_text, $text, 'the text of the default of ' . $setting->name;
         $count++;
     }
-    is $count, 28, 'the defaults that stay the same on the two projects';
+    is $count, 29, 'the defaults that stay the same on the two projects';
 };
 
 subtest 'the interactions that the table declares' => sub {

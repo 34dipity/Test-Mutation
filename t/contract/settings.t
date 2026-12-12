@@ -163,6 +163,7 @@ my %CONTRACT = (
     equivalence               => 'on',
     'in-place'                => 'off',
     cache                     => 'on',
+    'detector-trials'         => 'on',
     'keep-work'               => 'off',
     link                      => 'local',
     'cache-dir'               => '.mutation',
