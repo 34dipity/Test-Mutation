@@ -191,7 +191,9 @@ sub resolve ($arg) {
     );
     my @mutants = $analysis->{mutants}->@*;
 
+    # A requested identifier that two mutants share is ambiguous before the run checks its own mutants.
     @mutants = _named( $arg, $prefixes, \@mutants, \%matches ) if @$prefixes;
+    _distinct( \@mutants );
     my $inventory =
       { mutants => scalar @mutants, digest => Digest::SHA::sha256_hex( join "\n", map { $_->id } @mutants ) };
     if ( defined $config->shard ) {
@@ -223,6 +225,25 @@ sub resolve ($arg) {
         ) ? 1 : 0,
         analysis_rules_digest => $rules,
     );
+}
+
+# A runner entry, a verdict, and a saved result each belong to one identifier.
+sub _distinct ($mutants) {
+    my %first;
+    for my $mutant (@$mutants) {
+        my $seen = $first{ $mutant->id };
+        if ( !defined $seen ) {
+            $first{ $mutant->id } = $mutant;
+            next;
+        }
+        die Test::Mutation::Message::text_of(
+            'mutant-repeated-id',
+            id     => $mutant->id,
+            first  => $seen->path . ':' . $seen->from->[0],
+            second => $mutant->path . ':' . $mutant->from->[0]
+        ) . "\n";
+    }
+    return;
 }
 
 sub _named ( $arg, $prefixes, $mutants, $matches ) {
@@ -263,6 +284,12 @@ sub _matches_by_prefix ( $prefixes, $mutants ) {
     return \%found;
 }
 
+# An exclusion from an earlier layer than the include patterns may remove nothing that the later layer chose.
+sub _chosen_later ( $layer_of, $include, $setting ) {
+    return 0 if !exists $layer_of->{$include};
+    return $layer_of->{$include} > $layer_of->{$setting} ? 1 : 0;
+}
+
 sub _files ( $config, $root, $name, $matches ) {
     my $exclude = $name . '_exclude';
     my %found;
@@ -282,7 +309,7 @@ sub _files ( $config, $root, $name, $matches ) {
                     'glob-unmatched',
                     setting => $config->specified->{$setting},
                     pattern => $pattern
-                ) if !$paths->@*;
+                ) if !$paths->@* && !_chosen_later( $config->layer_of, $name, $setting );
                 $matches->{$setting}{$pattern} = $paths;
             }
             if ( $setting eq $name ) {

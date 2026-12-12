@@ -333,6 +333,55 @@ subtest 'an early failure never becomes a pass' => sub {
     is $streams, 2744, 'the streams of three lines';
 };
 
+subtest 'an early failure stays one at every byte and under every exit status' => sub {
+    my @lines = (
+        "1..3\n",
+        "ok 1\n",
+        "not ok 2\n",
+        "not ok 4 # TODO x\n",
+        "Bail out!\n",
+        "1..1\n",
+        "TAP version 13\n",
+        "TAP version 14\n",
+        "pragma +strict\n",
+        "pragma +ignore_exit\n",
+        "  ---\n",
+        "  ...\n",
+        "    not ok 1\n",
+        "# not ok 1\n",
+        "not ok 3\r\n",
+        "\xff\n",
+        "\n",
+        'ok',
+    );
+    my ( @broken, $streams, $failing, $passing );
+    for my $first ( 0 .. $#lines ) {
+        for my $middle ( 0 .. $#lines ) {
+            for my $third ( 0 .. $#lines ) {
+                my $stream = join q{}, @lines[ $first, $middle, $third ];
+                my $state  = Test::Mutation::Tap::start();
+                my $early  = 0;
+                for my $byte ( split //, $stream ) {
+                    $state = Test::Mutation::Tap::feed( $state, $byte );
+                    my $now = Test::Mutation::Tap::failed_already($state);
+                    push @broken, "$stream: failed and then no more" if $early && !$now;
+                    $early = $now;
+                }
+                for my $status ( 0, $EXIT_ONE ) {
+                    my $passed = Test::Mutation::Tap::passed( Test::Mutation::Tap::finish($state), $status );
+                    push @broken, "$stream: failed and then passed with $status" if $early && $passed;
+                    $passing++ if $passed;
+                }
+                $failing++ if $early;
+                $streams++;
+            }
+        }
+    }
+    is \@broken, [],    'every stream that fails early stays failed, byte by byte, and fails at the end';
+    is $streams, 18**3, 'the streams of three lines';
+    ok $failing > 0 && $passing > 0, "$failing streams fail early, and $passing pairs of a stream and a status pass";
+};
+
 subtest 'feed and finish return a new state' => sub {
     my @pairs = (
         [ "1..2\nok 1\n",                      "not ok 2\n" ],
