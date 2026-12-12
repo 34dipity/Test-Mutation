@@ -2,6 +2,7 @@ use v5.36;
 use Test2::V0;
 use File::Spec::Win32 ();
 use Test::Mutation::NativePath;
+use Test::Mutation::Windows::Path;
 use Test::Mutation::Select;
 
 subtest 'native path operations require one string argument' => sub {
@@ -56,6 +57,21 @@ subtest 'Windows native bytes use the active ANSI code page' => sub {
     utf8::upgrade($unrepresentable);
     like dies { Test::Mutation::NativePath::bytes($unrepresentable) }, qr/does not map|represent/,
       'an unrepresentable Windows path fails instead of selecting another file';
+
+    # The cp932 table writes these characters as the bytes of other characters.
+    local *Win32::GetACP = sub { return 932 };
+    for my $case (
+        [ 0xe9, 'an accented letter that would lose its accent' ],
+        [ 0xa5, 'a yen sign that would become a separator' ]
+      )
+    {
+        my ( $codepoint, $name ) = @$case;
+        my $path = 'C:/a' . chr $codepoint;
+        utf8::upgrade($path);
+        like dies { Test::Mutation::NativePath::bytes($path) }, qr/does not map/, "$name fails";
+    }
+    like dies { Test::Mutation::Windows::Path::characters("C:/\x81") }, qr/does not map/,
+      'bytes that the code page cannot read fail instead of naming another file';
 };
 
 subtest 'Windows interpreter lookup decodes the command and its search path before splitting components' => sub {
