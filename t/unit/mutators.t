@@ -351,10 +351,11 @@ subtest 'structural mutators' => sub {
     is changes( "sub f {\n    return 1 if \$x;\n    return 0;\n    return \$y + 1;\n    return;\n}\n", 'return-value' ),
       [ [ '1', '0' ], [ '0', '1' ], [ '$y + 1', q{} ] ], 'return values';
     is changes(
-        "sub f {\n    return () if \$x;\n    return (());\n    return ((), ());\n    return (1);\n}\n",
+        "sub f {\n    return () if \$x;\n    return (());\n    return ((), ());\n    return (1);\n    return ((), 2);\n}\n",
         'return-value'
       ),
-      [ [ '(1)', q{} ] ], 'a return of empty lists already returns what a bare return returns';
+      [ [ '(1)', q{} ], [ '((), 2)', q{} ] ],
+      'a return of empty lists already returns what a bare return returns, and a value after them still counts';
     is changes( "sub f {\n    log_it(\n        1,\n    );\n    return 1;\n}\n", 'statement-removal' ),
       [ [ "log_it(\n        1,\n    );", "\n\n" ] ], 'a removed statement leaves its line breaks';
     my $closing = "sub f {\n    log_it(1);\n    close \$out or die 'x';\n    closedir \$dir;\n    return 1;\n}\n";
