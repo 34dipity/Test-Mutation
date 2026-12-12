@@ -97,7 +97,7 @@ The supervisor calls `setsid` before starting the command.
 Before releasing the command, the supervisor verifies that the command leads its own process group inside the new session.
 On the portable POSIX path, the supervisor sends `SIGTERM` to the group while the command still belongs to it.
 Forced cleanup sends `SIGKILL` to the original group before reaping the command, even when macOS can no longer look up the exited leader.
-If group delivery cannot confirm a signal to the command, forced cleanup also signals the unreaped command directly.
+If group delivery can't confirm a signal to the command, forced cleanup also signals the unreaped command directly.
 The proofs distinguish a running supervisor from a controller, a collected supervisor, and a process observed through a workspace lease.
 A reported PID gives the last three states no signal target.
 
@@ -163,6 +163,29 @@ Each change must fail its corresponding theorem.
 The project inspects theorem dependencies using Lean's validation procedure.
 [Lean reference](https://lean-lang.org/doc/reference/latest/ValidatingProofs/)
 
+### Nested POSIX deadlines
+
+Each wait of the driver and the pool lasts as long as the wait inside it and a relay margin of `RELAY_SECONDS`.
+The driver waits for the readiness frame for the startup deadline of the custodian and the margin.
+The timeout frame of the custodian then decides a startup whose session never becomes ready.
+The custodian waits `SESSION_STOP_SECONDS` for a stopped session, which covers the cleanup of its descendants and the margin.
+After the driver asks a custodian to stop, it waits for that session stop and the margin before it reports a timeout.
+The end of the pool and each turn wait up to `FORCE_SECONDS` after the force before they read the terminal frame.
+
+The margin covers what the source can't bound: the preparation of the custodian, the reap of a killed command, and the delivery of a reply over a local socket.
+Each theorem takes the margin as a hypothesis, so a machine that exceeds it can still end a startup at the deadline of the driver.
+
+The driver sends `S` as the last step of `start`, and the pool retries only a `process-unstartable` error that `start` raises.
+A startup that fails before `S` released no command, so the pool starts it again with new pipes, up to `STARTUP_ATTEMPTS` attempts.
+The Lean model proves that the attempts release the command at most once, and that a startup that times out once and then starts releases it exactly once.
+It also proves that the deadlines of the attempts of one startup sum to at most 18 seconds.
+The fork and a reap after an end of file have no deadline of their own.
+The source rules bind each deadline as whole milliseconds, the reply of the custodian at its deadline, the order of the startup, and the bound of the retry.
+A deadline that the rules can't read becomes zero, and each theorem requires its inner deadlines and the margin to be positive.
+Counterexamples shorten each outer wait, hide the cleanup deadline from the rules, or silence the custodian at its deadline.
+Others send `S` before the readiness frame, keep one attempt, or remove the bound of the retry.
+Each must fail its corresponding theorem.
+
 ## Verdicts of skipped tests
 
 The verdict model shows which tests a run can skip without changing a verdict.
@@ -225,6 +248,17 @@ It also supplies the guards for an unknown token, a modifier of `m` or `s`, an e
 The analysis marks a flag unread only when the rule finds it unread, and the mutator skips only a marked flag.
 A counterexample for each table and each guard breaks the theorem that depends on it.
 `t/assumptions/pattern-flags.t` checks the compiler and the matches of perl for the steps of the model.
+
+## Time budget
+
+`mise run proofs` runs the checker under a limit of 600 seconds in a container with two processors.
+The checker compiles the models and replays their kernels first, then two workers share the counterexamples in private copies of the models and their compiled modules.
+At the end it prints the Lean time of each module, summed over the workers, and the wall time of the whole check.
+
+Before the workers, the hosted release gate of 2026-12-11 spent 390 seconds on the step, image build included, with every counterexample on one processor.
+With the workers, a local run on two arm64 processors took 153 seconds of wall time for 286 seconds of Lean time.
+The counterexamples of the report and compiler model and of the two capture models take most of that time.
+The limit stops a check that exceeds the budget, and the printed times name the module to shrink.
 
 ## Test the assertions
 
