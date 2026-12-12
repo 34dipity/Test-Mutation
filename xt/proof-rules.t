@@ -3144,6 +3144,8 @@ subtest 'the coverage record of a task is the union of its streams as source-bou
         [ ResetSeenPathHits    => 'servedKeepsHits' ],
         [ DropHit              => 'hitAddsItsLine' ],
         [ ResetHitsOnLoad      => 'onlyHitWritesHits' ],
+        [ SwapParseArguments   => 'oneRecordForAllStreams' ],
+        [ SwapServedArguments  => 'servedKeepsHits' ],
       )
     {
         my ( $variant, $rule ) = @$case;

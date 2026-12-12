@@ -298,9 +298,11 @@ The model reads a stream as the records that reach a handler: a hit names a line
 The Perl source supplies four rules.
 `oneRecordForAllStreams` requires `parse` to declare one record with an empty served map, apply every record of every stream to it, and return it.
 `servedKeepsHits` requires `_served` to create the entry of a path only when the record has none.
+Both rules also fix the order of the arguments that `parse` and `_served` declare.
 `hitAddsItsLine` requires the only `hit` handler to serve its path and set its line.
 `onlyHitWritesHits` requires the `seen` and `blind` handlers to only clear the trace of the entry that `_served` returns, and the rest of the module to name neither the served map nor the hits.
 Counterexamples start the served map again for each stream, start the entry of a seen path again, drop the line of a hit, and clear the hits on a load.
+Two more swap the arguments of `parse` or of `_served`.
 Each one fails `recordIsUnion` and the theorem of its rule.
 
 The model takes the streams that `_interpreter_streams` returns as given, and `Coverage::tests_for` stays outside the source rules.

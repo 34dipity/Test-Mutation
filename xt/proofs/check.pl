@@ -1180,6 +1180,8 @@ for my $case (
     [ ResetSeenPathHits    => 'recordIsUnion', 'servedKeepsHitsIsSourceBound' ],
     [ DropHit              => 'recordIsUnion', 'hitAddsItsLineIsSourceBound' ],
     [ ResetHitsOnLoad      => 'recordIsUnion', 'onlyHitWritesHitsIsSourceBound' ],
+    [ SwapParseArguments   => 'recordIsUnion', 'oneRecordForAllStreamsIsSourceBound' ],
+    [ SwapServedArguments  => 'recordIsUnion', 'servedKeepsHitsIsSourceBound' ],
   )
 {
     my ( $variant, @obligations ) = @$case;

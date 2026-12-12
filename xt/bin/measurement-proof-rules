@@ -2043,6 +2043,8 @@ for my $case (
         'my $file = _served( $record, $path );',
         'my $file = _served( $record, $path ); $file->{hits} = {};'
     ],
+    [ SwapParseArguments  => undef, 'sub parse ( $texts, $targets )', 'sub parse ( $targets, $texts )' ],
+    [ SwapServedArguments => undef, 'sub _served ( $record, $path )', 'sub _served ( $path, $record )' ],
   )
 {
     my ( $name, $scope, $before, $after ) = @$case;

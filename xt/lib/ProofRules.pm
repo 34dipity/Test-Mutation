@@ -4663,8 +4663,12 @@ sub coverage_record_lean ($record_source) {
     my %bound   = map { Scalar::Util::refaddr($_) => 1 } @bound;
     my $rest    = join q{},
       map { $_->content } grep { $_->significant && !$bound{ Scalar::Util::refaddr($_) } } $record->tokens;
+
+    # PPI reads a signature as one token with its spaces, so the head of a declaration drops every space.
+    my $head = sub ($declaration) { ( compact($declaration) =~ s/\s+//gr ) =~ s/\{.*\z//sr };
     my %rule = (
-        oneRecordForAllStreams => !@more
+        oneRecordForAllStreams => $head->($parse) eq 'subparse($texts,$targets)'
+          && !@more
           && defined $table
           && index( ",$table,", ',served=>{},' ) >= 0
           && count_fragment( $table, 'served' ) == 1
@@ -4681,7 +4685,8 @@ sub coverage_record_lean ($record_source) {
           . q[nextif$kindeq'blind'&&$stageeq'loaded-at-exit'&&$compiled{$path};]
           . q[$compiled{$path}=1if$kindeq'seen'&&!length$stage;$apply->(\%record,\$traced,$path,$stage);}}]
           && ( $return // q{} ) eq 'return\%record;',
-        servedKeepsHits => compact( $served->block ) eq q[{my$served=$record->{served};]
+        servedKeepsHits => $head->($served) eq 'sub_served($record,$path)'
+          && compact( $served->block ) eq q[{my$served=$record->{served};]
           . q[$served->{$path}={traced=>1,hits=>{}}if!exists$served->{$path};return$served->{$path};}],
         hitAddsItsLine => $handler->('hit') eq q[sub($record,$traced,$path,$value){]
           . q[if($value!~/\A[1-9][0-9]*\z/){push$record->{errors}->@*,"$path: invalid hit line";return;}]
