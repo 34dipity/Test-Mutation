@@ -60,7 +60,7 @@ has inventory =>
 has started  => ( is => 'ro', isa => Num, required => 1 );
 has finished => ( is => 'ro', isa => Num, required => 1 );
 
-my @WORK = qw(copies walks compiles spawns listings baseline_tests verifications);
+my @WORK = qw(copies walks compiles spawns listings baseline_tests verifications trials trial_kills tests_ahead);
 has stats => (
     is      => 'ro',
     isa     => Dict [ map { $_ => PositiveOrZeroInt } @WORK ],
@@ -218,6 +218,8 @@ C<spawns> counts each command that the pool started.
 C<listings> is zero for current measurements and preserves the count from earlier reports.
 C<baseline_tests> counts the runs of tests in the unmodified run, and C<verifications> the runs that check the unmodified run once more.
 Such a run follows a failure of tests side by side and a change of the project by the mutants.
+C<trials> counts the mutants that ran a suggested detector before their other covering tests, and C<trial_kills> the trials that killed their mutant.
+C<tests_ahead> adds up the covering tests ahead of each detector that killed its mutant in a trial.
 
 =head1 METHODS
 

@@ -446,6 +446,7 @@ structure KeyParts (T P : Type) where
   name : T → P
   noneMark : P
   throughMark : P
+  trialMark : P
 
 structure ReuseWorld (T P α : Type) where
   shared : P
@@ -458,11 +459,14 @@ structure ReuseWorld (T P α : Type) where
   digestOf : P → Option P
   mayRead : Bool
   hint : Option T
+  trials : Bool
+  eligible : T → Bool
 
 structure StoredVerdict (P V : Type) where
   verdict : V
   inputs : P
   compileInputs : Option (List (P × P))
+  trial : Bool
 
 section Reuse
 
@@ -511,18 +515,54 @@ def runOrder (w : ReuseWorld T P α) : List T :=
 def rerun (R : VerdictRules T α V) (w : ReuseWorld T P α) : V :=
   R.judge (observations w.observe (runOrder w))
 
+def trialRun (R : VerdictRules T α V) (w : ReuseWorld T P α) (detector : T) : V :=
+  R.judge (observations w.observe [detector])
+
+/-- A measurement tries the recorded detector alone while trials are on and the detector is
+eligible, and keeps the verdict of the trial when that detector kills the mutant.
+The flag tells whether the trial gave the verdict. -/
+def measure (R : VerdictRules T α V) (w : ReuseWorld T P α) : Option T → V × Bool
+  | some detector =>
+      if w.trials = true ∧ w.eligible detector = true ∧
+          R.classify (trialRun R w detector) = .killed detector then
+        (trialRun R w detector, true)
+      else (rerun R w, false)
+  | none => (rerun R w, false)
+
+def trialKey (K : KeyParts T P) (w : ReuseWorld T P α) (detector : T) : Option P :=
+  if trialReuseNeedsTrials = true ∧ w.trials = false then none
+  else if trialReuseNeedsEligibleDetector = true ∧ w.eligible detector = false then none
+  else (testFact K w detector).map fun fact =>
+    K.digest (if trialKeyIncludesDetectorFacts then [w.mutation, K.trialMark, K.name detector, fact]
+      else [w.mutation, K.trialMark, K.name detector])
+
+def storedKey (R : VerdictRules T α V) (K : KeyParts T P) (w : ReuseWorld T P α) (trial : Bool)
+    (verdict : V) : Option P :=
+  if trial then
+    match R.classify verdict with
+    | .killed detector => trialKey K w detector
+    | _ => none
+  else verdictKey K w (R.classify verdict)
+
 def saveVerdict (R : VerdictRules T α V) (K : KeyParts T P) (w : ReuseWorld T P α)
     (observed : Bool) : Option (StoredVerdict P V) :=
   (verdictKey K w (R.classify (rerun R w))).map fun key =>
     { verdict := rerun R w, inputs := key,
-      compileInputs := if observed then some w.compileReads else none }
+      compileInputs := if observed then some w.compileReads else none, trial := false }
+
+def saveMeasured (R : VerdictRules T α V) (K : KeyParts T P) (w : ReuseWorld T P α)
+    (recorded : Option T) (observed : Bool) : Option (StoredVerdict P V) :=
+  let trial := (measure R w recorded).2 && trialVerdictsKeepTrialKey
+  (storedKey R K w trial (measure R w recorded).1).map fun key =>
+    { verdict := (measure R w recorded).1, inputs := key,
+      compileInputs := if observed then some w.compileReads else none, trial := trial }
 
 def compileReadsAgree (w : ReuseWorld T P α) (reads : List (P × P)) : Bool :=
   reads.all fun read => decide (w.digestOf read.1 = some read.2)
 
 def reuseVerdict (R : VerdictRules T α V) (K : KeyParts T P) (w : ReuseWorld T P α)
     (stored : StoredVerdict P V) : Option V :=
-  match verdictKey K w (R.classify stored.verdict) with
+  match storedKey R K w stored.trial stored.verdict with
   | none => none
   | some key =>
       if reuseComparesKey = true ∧ key ≠ stored.inputs then none
@@ -645,7 +685,7 @@ private theorem reuseConditions (R : VerdictRules T α V) (K : KeyParts T P)
     (w : ReuseWorld T P α) (stored : StoredVerdict P V) (verdict : V)
     (reused : reuseVerdict R K w stored = some verdict) :
     verdict = stored.verdict ∧
-      ∃ key, verdictKey K w (R.classify stored.verdict) = some key ∧
+      ∃ key, storedKey R K w stored.trial stored.verdict = some key ∧
         ¬(reuseComparesKey = true ∧ key ≠ stored.inputs) ∧
         ¬(unobservedCompileReadsNeedStaticCheck = true ∧ stored.compileInputs = none ∧
           w.mayRead = true) ∧
@@ -668,7 +708,7 @@ private theorem reuseConditions (R : VerdictRules T α V) (K : KeyParts T P)
 
 private theorem reuseSucceeds (R : VerdictRules T α V) (K : KeyParts T P)
     (w : ReuseWorld T P α) (stored : StoredVerdict P V)
-    (found : verdictKey K w (R.classify stored.verdict) = some stored.inputs)
+    (found : storedKey R K w stored.trial stored.verdict = some stored.inputs)
     (checked : stored.compileInputs = none → w.mayRead = false)
     (agree : compileReadsAgree w (stored.compileInputs.getD []) = true) :
     reuseVerdict R K w stored = some stored.verdict := by
@@ -809,7 +849,7 @@ theorem reusedVerdictEqualsRerun (R : VerdictRules T α V) (K : KeyParts T P)
   obtain ⟨same, key₂, key₂Found, compared, unobserved, unchecked⟩ :=
     reuseConditions R K w₂ _ verdict reused
   subst same
-  simp only at key₂Found compared unobserved unchecked ⊢
+  simp only [storedKey, Bool.false_eq_true, ↓reduceIte] at key₂Found compared unobserved unchecked ⊢
   have sameKey : key₂ = key₁ := by
     by_cases differ : key₂ = key₁
     · exact differ
@@ -947,7 +987,8 @@ theorem killedReuseNeedsOnlyTestsThroughDetector (R : VerdictRules T α V) (K : 
   subst saved
   have inside := killedKeyHasDetector K w₁ detector key key₁Found
   apply reuseSucceeds
-  · show verdictKey K w₂ (R.classify (rerun R w₁)) = some key
+  · show storedKey R K w₂ false (rerun R w₁) = some key
+    simp only [storedKey, Bool.false_eq_true, ↓reduceIte]
     rw [killed, killedKeyFollowsPrefix K w₁ w₂ detector ends sameShared sameMutation sameThrough
       sameFacts inside]
     exact key₁Found
@@ -968,8 +1009,190 @@ theorem noCoverageReuseRequiresNoTests (R : VerdictRules T α V) (K : KeyParts T
   subst same
   by_cases empty : w.tests = []
   · exact empty
-  · rw [noCoverage] at found
-    simp [verdictKey, noCoverageKeyNeedsNoTests, empty] at found
+  · cases trial : stored.trial <;>
+      simp [storedKey, trial, noCoverage, verdictKey, noCoverageKeyNeedsNoTests, empty] at found
+
+omit [DecidableEq P] in
+private theorem measureCases (R : VerdictRules T α V) (w : ReuseWorld T P α)
+    (recorded : Option T) :
+    measure R w recorded = (rerun R w, false) ∨
+      ∃ detector, w.trials = true ∧ w.eligible detector = true ∧
+        R.classify (trialRun R w detector) = .killed detector ∧
+        measure R w recorded = (trialRun R w detector, true) := by
+  cases recorded with
+  | none => exact Or.inl rfl
+  | some detector =>
+      by_cases tried : w.trials = true ∧ w.eligible detector = true ∧
+          R.classify (trialRun R w detector) = .killed detector
+      · refine Or.inr ⟨detector, tried.1, tried.2.1, tried.2.2, ?_⟩
+        simp only [measure]
+        split
+        · rfl
+        · contradiction
+      · refine Or.inl ?_
+        simp only [measure]
+        split
+        · contradiction
+        · rfl
+
+omit [DecidableEq P] in
+private theorem normalSaveIsUnmarked (R : VerdictRules T α V) (K : KeyParts T P)
+    (w : ReuseWorld T P α) (observed : Bool) (stored : StoredVerdict P V)
+    (saved : saveVerdict R K w observed = some stored) : stored.trial = false := by
+  unfold saveVerdict at saved
+  cases found : verdictKey K w (R.classify (rerun R w)) with
+  | none => simp [found] at saved
+  | some key =>
+      simp only [found, Option.map_some, Option.some.injEq] at saved
+      rw [← saved]
+
+omit [DecidableEq T] [DecidableEq P] in
+private theorem trialKeyNeedsTrial (K : KeyParts T P) (w : ReuseWorld T P α) (detector : T)
+    (needsTrials : trialReuseNeedsTrials = true)
+    (needsEligible : trialReuseNeedsEligibleDetector = true)
+    (withFacts : trialKeyIncludesDetectorFacts = true)
+    (key : P) (found : trialKey K w detector = some key) :
+    w.trials = true ∧ w.eligible detector = true ∧ ∃ fact, testFact K w detector = some fact ∧
+      K.digest [w.mutation, K.trialMark, K.name detector, fact] = key := by
+  unfold trialKey at found
+  by_cases off : w.trials = false
+  · simp [needsTrials, off] at found
+  by_cases ineligible : w.eligible detector = false
+  · simp [needsTrials, needsEligible, off, ineligible] at found
+  cases factFound : testFact K w detector with
+  | none => simp [factFound, off, ineligible] at found
+  | some fact =>
+      simp [withFacts, factFound, off, ineligible] at found
+      exact ⟨by simpa using off, by simpa using ineligible, fact, rfl, found⟩
+
+omit [DecidableEq T] in
+private theorem reusedReadsAgree (w₁ w₂ : ReuseWorld T P α) (observed : Bool)
+    (needsStaticCheck : unobservedCompileReadsNeedStaticCheck = true)
+    (readsCompared : compileReadsCompared = true)
+    (compileInputs : Option (List (P × P)))
+    (recorded : compileInputs = if observed then some w₁.compileReads else none)
+    (staticCheck : w₁.mayRead = false → w₁.compileReads = [])
+    (staticCheckFollowsMutation : w₁.mutation = w₂.mutation → w₁.mayRead = w₂.mayRead)
+    (unobserved : ¬(unobservedCompileReadsNeedStaticCheck = true ∧ compileInputs = none ∧
+      w₂.mayRead = true))
+    (unchecked : ¬(compileReadsCompared = true ∧
+      compileReadsAgree w₂ (compileInputs.getD []) = false))
+    (sameMutation : w₁.mutation = w₂.mutation) :
+    ∀ path digest, (path, digest) ∈ w₁.compileReads → w₂.digestOf path = some digest := by
+  subst recorded
+  intro path digest inside
+  cases observed with
+  | true =>
+      have agree : compileReadsAgree w₂ w₁.compileReads = true := by
+        by_cases agreeing : compileReadsAgree w₂ w₁.compileReads = true
+        · exact agreeing
+        · exact (unchecked ⟨readsCompared, by simpa using agreeing⟩).elim
+      simp only [compileReadsAgree, List.all_eq_true, decide_eq_true_eq] at agree
+      exact agree (path, digest) inside
+  | false =>
+      have quiet : w₂.mayRead = false := by
+        by_cases loud : w₂.mayRead = true
+        · exact (unobserved ⟨needsStaticCheck, by simp, loud⟩).elim
+        · simpa using loud
+      rw [staticCheck (by rw [staticCheckFollowsMutation sameMutation]; exact quiet)] at inside
+      simp at inside
+
+/-- A reused verdict equals the measurement that saved it, run on the current inputs.
+A normal verdict equals the normal order, and a trial verdict equals a trial of its detector. -/
+theorem reusedVerdictEqualsMeasurement (R : VerdictRules T α V) (K : KeyParts T P)
+    (injective : ∀ a b, K.digest a = K.digest b → a = b)
+    (nameInjective : ∀ a b, K.name a = K.name b → a = b)
+    (w₁ w₂ : ReuseWorld T P α)
+    (determined : ∀ test, w₁.shared = w₂.shared → w₁.mutation = w₂.mutation →
+      w₁.inputs test = w₂.inputs test →
+      (∀ path digest, (path, digest) ∈ w₁.compileReads → w₂.digestOf path = some digest) →
+      w₁.observe test = w₂.observe test)
+    (staticCheck : w₁.mayRead = false → w₁.compileReads = [])
+    (staticCheckFollowsMutation : w₁.mutation = w₂.mutation → w₁.mayRead = w₂.mayRead)
+    (recorded : Option T) (observed : Bool) (stored : StoredVerdict P V) (verdict : V)
+    (saved : saveMeasured R K w₁ recorded observed = some stored)
+    (reused : reuseVerdict R K w₂ stored = some verdict) :
+    (stored.trial = false ∧ verdict = rerun R w₂) ∨
+      (stored.trial = true ∧ ∃ detector, R.classify verdict = .killed detector ∧
+        measure R w₂ (some detector) = (verdict, true)) := by
+  rcases measureCases R w₁ recorded with normal | ⟨detector, -, -, killed, tried⟩
+  · have plain : saveMeasured R K w₁ recorded observed = saveVerdict R K w₁ observed := by
+      simp only [saveMeasured, saveVerdict, normal, Bool.false_and, storedKey,
+        Bool.false_eq_true, ↓reduceIte]
+    rw [plain] at saved
+    exact Or.inl ⟨normalSaveIsUnmarked R K w₁ observed stored saved,
+      reusedVerdictEqualsRerun R K injective nameInjective w₁ w₂ determined staticCheck
+        staticCheckFollowsMutation observed stored verdict saved reused⟩
+  · simp only [saveMeasured, tried, Bool.true_and, trialVerdictsKeepTrialKey, storedKey,
+      ↓reduceIte, killed] at saved
+    cases key₁Found : trialKey K w₁ detector with
+    | none => simp [key₁Found] at saved
+    | some key₁ =>
+    simp only [key₁Found, Option.map_some, Option.some.injEq] at saved
+    obtain ⟨same, key₂, key₂Found, compared, unobserved, unchecked⟩ :=
+      reuseConditions R K w₂ stored verdict reused
+    rw [← saved] at same key₂Found compared unobserved unchecked
+    simp only [storedKey, ↓reduceIte, killed] at key₂Found compared
+    have sameKey : key₂ = key₁ := by
+      by_cases differ : key₂ = key₁
+      · exact differ
+      · exact (compared ⟨by simp [reuseComparesKey], differ⟩).elim
+    subst sameKey
+    have needsTrials : trialReuseNeedsTrials = true := by simp [trialReuseNeedsTrials]
+    have needsEligible : trialReuseNeedsEligibleDetector = true := by
+      simp [trialReuseNeedsEligibleDetector]
+    have withFacts : trialKeyIncludesDetectorFacts = true := by simp [trialKeyIncludesDetectorFacts]
+    obtain ⟨-, -, fact₁, fact₁Found, digest₁⟩ :=
+      trialKeyNeedsTrial K w₁ detector needsTrials needsEligible withFacts key₂ key₁Found
+    obtain ⟨trials₂, eligible₂, fact₂, fact₂Found, digest₂⟩ :=
+      trialKeyNeedsTrial K w₂ detector needsTrials needsEligible withFacts key₂ key₂Found
+    have sameParts := injective _ _ (digest₁.trans digest₂.symm)
+    simp only [List.cons.injEq, and_true] at sameParts
+    obtain ⟨sameMutation, -, -, sameFact⟩ := sameParts
+    subst sameFact
+    obtain ⟨sameShared, sameInputs⟩ := testFactAgree K injective (by simp [factCoversRunInputs])
+      w₁ w₂ detector fact₁ fact₁Found fact₂Found
+    have sameObservation := determined detector sameShared sameMutation sameInputs
+      (reusedReadsAgree w₁ w₂ observed (by simp [unobservedCompileReadsNeedStaticCheck])
+        (by simp [compileReadsCompared]) _ rfl staticCheck staticCheckFollowsMutation unobserved
+        unchecked sameMutation)
+    have sameTrial : trialRun R w₂ detector = trialRun R w₁ detector := by
+      simp only [trialRun, observations, List.map_cons, List.map_nil, sameObservation]
+    rw [← saved] at reused ⊢
+    subst same
+    refine Or.inr ⟨rfl, detector, killed, ?_⟩
+    have tried₂ : w₂.trials = true ∧ w₂.eligible detector = true ∧
+        R.classify (trialRun R w₂ detector) = .killed detector := ⟨trials₂, eligible₂, by rw [sameTrial]; exact killed⟩
+    simp only [measure]
+    split
+    · simp only [sameTrial]
+    · contradiction
+
+/-- With trials off, a reused verdict equals a fresh measurement whatever detector the store records. -/
+theorem trialsOffReuseEqualsMeasurement (R : VerdictRules T α V) (K : KeyParts T P)
+    (injective : ∀ a b, K.digest a = K.digest b → a = b)
+    (nameInjective : ∀ a b, K.name a = K.name b → a = b)
+    (w₁ w₂ : ReuseWorld T P α)
+    (determined : ∀ test, w₁.shared = w₂.shared → w₁.mutation = w₂.mutation →
+      w₁.inputs test = w₂.inputs test →
+      (∀ path digest, (path, digest) ∈ w₁.compileReads → w₂.digestOf path = some digest) →
+      w₁.observe test = w₂.observe test)
+    (staticCheck : w₁.mayRead = false → w₁.compileReads = [])
+    (staticCheckFollowsMutation : w₁.mutation = w₂.mutation → w₁.mayRead = w₂.mayRead)
+    (off : w₂.trials = false) (recorded₁ recorded₂ : Option T) (observed : Bool)
+    (stored : StoredVerdict P V) (verdict : V)
+    (saved : saveMeasured R K w₁ recorded₁ observed = some stored)
+    (reused : reuseVerdict R K w₂ stored = some verdict) :
+    verdict = (measure R w₂ recorded₂).1 := by
+  have untried : ∀ recorded, measure R w₂ recorded = (rerun R w₂, false) := by
+    intro recorded
+    cases recorded <;> simp [measure, off]
+  rcases reusedVerdictEqualsMeasurement R K injective nameInjective w₁ w₂ determined staticCheck
+      staticCheckFollowsMutation recorded₁ observed stored verdict saved reused with
+    ⟨-, normal⟩ | ⟨-, detector, -, tried⟩
+  · rw [untried, normal]
+  · rw [untried] at tried
+    simp at tried
 
 end Reuse
 

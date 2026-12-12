@@ -277,6 +277,12 @@ my @ROWS = (
         'on', 'cache', 'Reuse the results of an earlier run where the inputs are unchanged'
     ],
     [
+        'detector-trials', undef, 'flag', $BOOLEAN, undef,
+        'true or false',
+        sub { 1 },
+        'on', 'cache', 'Try the recorded detector of a changed mutant before its other tests'
+    ],
+    [
         'cache-dir', undef,   'value', $DIRECTORY, 'DIR', 'a directory', sub { '.mutation' },
         '.mutation', 'cache', 'Directory for cached measurement results'
     ],

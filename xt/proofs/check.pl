@@ -157,7 +157,7 @@ verify_axioms( 'BoundedWindowsProcessCaptureContracts', 'BoundedWindowsProcessCa
 cache_rules('CacheVerificationRules');
 checked('CacheVerification');
 verify_axioms( 'CacheVerificationContracts', 'CacheVerification',
-    qw(stableInventoryGenerationCoveredWithinRounds interruptionReplaysPending interruptedStateIsUnchanged acceptedSnapshotUsesSameGeneration staleSnapshotCannotBegin staleSnapshotCannotPublish completeAgreementClearsPending nextAcceptedSampleUsesSuccessorSequence partialAgreementRetries malformedAgreementRetries partialMismatchInvalidates malformedPartialMismatchInvalidates lateSameGenerationMismatchInvalidates staleGenerationCompletionIsNoOp rollbackIdentity publicationRequiresAcceptedAgreement staleCompletionRetriesWithoutCache generationCoverageIsSourceBound snapshotReadIsSourceBound snapshotBeginIsSourceBound snapshotRetryIsSourceBound serializedTransactionIsSourceBound replayGenerationIsSourceBound tokenIdentityIsSourceBound agreementGuardIsSourceBound mismatchGuardIsSourceBound atomicRejectionIsSourceBound rollbackIsSourceBound interruptionIsSourceBound observationSetIsSourceBound completeSampleIsSourceBound mismatchDominanceIsSourceBound publicationGateIsSourceBound staleRetryIsSourceBound reusedVerdictEqualsRerun killedReuseNeedsOnlyTestsThroughDetector noCoverageReuseRequiresNoTests partDigestIsInjective reuseShapeIsSourceBound)
+    qw(stableInventoryGenerationCoveredWithinRounds interruptionReplaysPending interruptedStateIsUnchanged acceptedSnapshotUsesSameGeneration staleSnapshotCannotBegin staleSnapshotCannotPublish completeAgreementClearsPending nextAcceptedSampleUsesSuccessorSequence partialAgreementRetries malformedAgreementRetries partialMismatchInvalidates malformedPartialMismatchInvalidates lateSameGenerationMismatchInvalidates staleGenerationCompletionIsNoOp rollbackIdentity publicationRequiresAcceptedAgreement staleCompletionRetriesWithoutCache generationCoverageIsSourceBound snapshotReadIsSourceBound snapshotBeginIsSourceBound snapshotRetryIsSourceBound serializedTransactionIsSourceBound replayGenerationIsSourceBound tokenIdentityIsSourceBound agreementGuardIsSourceBound mismatchGuardIsSourceBound atomicRejectionIsSourceBound rollbackIsSourceBound interruptionIsSourceBound observationSetIsSourceBound completeSampleIsSourceBound mismatchDominanceIsSourceBound publicationGateIsSourceBound staleRetryIsSourceBound reusedVerdictEqualsRerun killedReuseNeedsOnlyTestsThroughDetector noCoverageReuseRequiresNoTests reusedVerdictEqualsMeasurement trialsOffReuseEqualsMeasurement partDigestIsInjective reuseShapeIsSourceBound)
 );
 publication_rules('PublicationRules');
 checked('Publication');
@@ -867,34 +867,38 @@ for my $case (
 
 my $cache_declaration = declarations('CacheVerification.lean');
 for my $case (
-    [ UnboundedRotationSequence        => 'stableInventoryGenerationCoveredWithinRounds' ],
-    [ GenerationWithoutOriginals       => 'generationCoverageIsSourceBound' ],
-    [ SplitVerificationSnapshot        => 'snapshotReadIsSourceBound' ],
-    [ CrossGenerationVerificationBegin => 'snapshotBeginIsSourceBound' ],
-    [ DeferredVerificationTransaction  => 'serializedTransactionIsSourceBound' ],
-    [ ReplayAcrossGeneration           => 'replayGenerationIsSourceBound' ],
-    [ TokenWithoutGeneration           => 'tokenIdentityIsSourceBound' ],
-    [ AgreementWithoutToken            => 'agreementGuardIsSourceBound' ],
-    [ MismatchAcrossGeneration         => 'mismatchGuardIsSourceBound' ],
-    [ SplitMismatchInvalidation        => 'atomicRejectionIsSourceBound' ],
-    [ FailedRollbackRetainsWrites      => 'rollbackIsSourceBound' ],
-    [ InterruptedCompletion            => 'interruptionIsSourceBound' ],
-    [ DuplicateObservationAccepted     => 'observationSetIsSourceBound' ],
-    [ PartialAgreement                 => 'completeSampleIsSourceBound', 'observationSetIsSourceBound' ],
-    [ DelayedPartialMismatch           => 'mismatchDominanceIsSourceBound' ],
-    [ IgnoredStaleSnapshotStart        => 'snapshotRetryIsSourceBound' ],
-    [ IgnoredAgreementCompletion       => 'publicationGateIsSourceBound', 'staleRetryIsSourceBound' ],
-    [ StaleCompletionKeepsCache        => 'staleRetryIsSourceBound',      'snapshotRetryIsSourceBound' ],
-    [ CoveredNoCoverageStored          => 'reusedVerdictEqualsRerun',     'noCoverageReuseRequiresNoTests' ],
-    [ ReuseWithoutKeyComparison        => 'reusedVerdictEqualsRerun' ],
-    [ UnobservedCompileReadsReused     => 'reusedVerdictEqualsRerun' ],
-    [ UncheckedCompileReads            => 'reusedVerdictEqualsRerun' ],
-    [ KeyWithoutTestFacts              => 'reusedVerdictEqualsRerun' ],
-    [ TestFactWithoutRunInputs         => 'reusedVerdictEqualsRerun' ],
-    [ KilledKeyThroughEveryTest        => 'killedReuseNeedsOnlyTestsThroughDetector' ],
-    [ DetectorHintsUnderCache          => 'reusedVerdictEqualsRerun' ],
-    [ UnframedDigestParts              => 'partDigestIsInjective' ],
-    [ UnmarkedDetectorKey              => 'reuseShapeIsSourceBound' ],
+    [ UnboundedRotationSequence         => 'stableInventoryGenerationCoveredWithinRounds' ],
+    [ GenerationWithoutOriginals        => 'generationCoverageIsSourceBound' ],
+    [ SplitVerificationSnapshot         => 'snapshotReadIsSourceBound' ],
+    [ CrossGenerationVerificationBegin  => 'snapshotBeginIsSourceBound' ],
+    [ DeferredVerificationTransaction   => 'serializedTransactionIsSourceBound' ],
+    [ ReplayAcrossGeneration            => 'replayGenerationIsSourceBound' ],
+    [ TokenWithoutGeneration            => 'tokenIdentityIsSourceBound' ],
+    [ AgreementWithoutToken             => 'agreementGuardIsSourceBound' ],
+    [ MismatchAcrossGeneration          => 'mismatchGuardIsSourceBound' ],
+    [ SplitMismatchInvalidation         => 'atomicRejectionIsSourceBound' ],
+    [ FailedRollbackRetainsWrites       => 'rollbackIsSourceBound' ],
+    [ InterruptedCompletion             => 'interruptionIsSourceBound' ],
+    [ DuplicateObservationAccepted      => 'observationSetIsSourceBound' ],
+    [ PartialAgreement                  => 'completeSampleIsSourceBound', 'observationSetIsSourceBound' ],
+    [ DelayedPartialMismatch            => 'mismatchDominanceIsSourceBound' ],
+    [ IgnoredStaleSnapshotStart         => 'snapshotRetryIsSourceBound' ],
+    [ IgnoredAgreementCompletion        => 'publicationGateIsSourceBound', 'staleRetryIsSourceBound' ],
+    [ StaleCompletionKeepsCache         => 'staleRetryIsSourceBound',      'snapshotRetryIsSourceBound' ],
+    [ CoveredNoCoverageStored           => 'reusedVerdictEqualsRerun',     'noCoverageReuseRequiresNoTests' ],
+    [ ReuseWithoutKeyComparison         => 'reusedVerdictEqualsRerun',     'reusedVerdictEqualsMeasurement' ],
+    [ UnobservedCompileReadsReused      => 'reusedVerdictEqualsRerun',     'reusedVerdictEqualsMeasurement' ],
+    [ UncheckedCompileReads             => 'reusedVerdictEqualsRerun',     'reusedVerdictEqualsMeasurement' ],
+    [ KeyWithoutTestFacts               => 'reusedVerdictEqualsRerun' ],
+    [ TestFactWithoutRunInputs          => 'reusedVerdictEqualsRerun', 'reusedVerdictEqualsMeasurement' ],
+    [ KilledKeyThroughEveryTest         => 'killedReuseNeedsOnlyTestsThroughDetector' ],
+    [ DetectorHintsUnderCache           => 'reusedVerdictEqualsRerun' ],
+    [ UnframedDigestParts               => 'partDigestIsInjective' ],
+    [ UnmarkedDetectorKey               => 'reuseShapeIsSourceBound' ],
+    [ TrialEntryUnmarked                => 'reusedVerdictEqualsMeasurement' ],
+    [ TrialReusedWithoutTrials          => 'reusedVerdictEqualsMeasurement' ],
+    [ TrialReusedWithIneligibleDetector => 'reusedVerdictEqualsMeasurement' ],
+    [ TrialKeyWithoutDetectorFacts      => 'reusedVerdictEqualsMeasurement' ],
   )
 {
     my ( $variant, @obligations ) = @$case;

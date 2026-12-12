@@ -33,6 +33,9 @@ sub work (%counts) {
         listings       => 0,
         baseline_tests => 0,
         verifications  => 0,
+        trials         => 0,
+        trial_kills    => 0,
+        tests_ahead    => 0,
         %counts
     };
 }

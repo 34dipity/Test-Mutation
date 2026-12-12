@@ -3903,7 +3903,27 @@ sub _cache_reuse_rules ( $runner, $key ) {
     my $jobs        = body( $runner, '_measurement_jobs' );
     my $run         = body( $runner, 'run' );
     my $digest      = body( $key,    'digest' );
+    my $trial_key   = body( $runner, '_trial_key' );
     return (
+        trialVerdictsKeepTrialKey => in_order(
+            $save,
+            'my$trial=$run->{trial_of_mutant}{$mutant->id};',
+            'my$key=$trial?_trial_key($run,$cache,$mutant,$entry->{covered_by},$entry->{status},$entry->{by})',
+            'my$record={inputs=>$key,$trial?(trial=>1):(),'
+          )
+          && index( $reused,
+            'my$key=$record->{trial}?_trial_key($run,$cache,$mutant,$tests,$record->{status},$record->{by})' ) >= 0
+          && index( body( $runner, '_finish' ),      '_count_trial($run,$job,$status)ifdefined$job->{detector};' ) >= 0
+          && index( body( $runner, '_count_trial' ), '{$run->{trial_of_mutant}{$job->{mutant}->id}=1;' ) == 0,
+        trialReuseNeedsTrials           => index( $trial_key, '{returnunless$run->{config}->detector_trials;' ) == 0,
+        trialReuseNeedsEligibleDetector =>
+          index( $trial_key, 'returnunlessdefined_eligible_detector($run->{rules},$tests,$detector);' ) >= 0,
+        trialKeyIncludesDetectorFacts => in_order(
+            $trial_key,
+            q{returnunless$statuseq'Killed'&&exists$cache->{facts}{$detector};},
+            q{returnTest::Mutation::Store::Key::digest(_mutation_key($cache,$mutant),'detector-trial',$detector,}
+              . '$cache->{facts}{$detector});}'
+        ),
         noCoverageKeyNeedsNoTests => in_order(
             $verdict_key,
             q{returnif$statuseq'NoCoverage'&&@$tests;},
@@ -3945,13 +3965,13 @@ sub _cache_reuse_rules ( $runner, $key ) {
           )
           && in_order(
             $reused,
-            'my$key=_verdict_key($cache,$mutant,$tests,$record->{status},$record->{by});',
+            ':_verdict_key($cache,$mutant,$tests,$record->{status},$record->{by});',
             'my$entry=_entry($mutant,$record->@{qw(status reason detail by)},$tests,'
               . '$record->@{qw(tests_run duration)});'
           )
           && in_order(
             $save,
-            'my$key=_verdict_key($cache,$mutant,$entry->{covered_by},$entry->{status},$entry->{by});',
+            ':_verdict_key($cache,$mutant,$entry->{covered_by},$entry->{status},$entry->{by});',
             'return1unlessdefined$key;',
             'my$record={inputs=>$key,',
             '$entry->%{qw(status reason detail by tests_run duration)},',

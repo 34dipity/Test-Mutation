@@ -44,6 +44,7 @@ my $VERIFICATION_STATE =
 my $RECORD = (
     Dict [
         inputs          => Str,
+        trial           => Optional [Bool],
         path            => Optional [Str],
         source          => Optional [Str],
         status          => StatusName,

@@ -169,7 +169,8 @@ subtest 'construction checks the entries' => sub {
 };
 
 subtest 'the work of a run' => sub {
-    my %none = map { $_ => 0 } qw(copies walks compiles spawns listings baseline_tests verifications);
+    my %none = map { $_ => 0 }
+      qw(copies walks compiles spawns listings baseline_tests verifications trials trial_kills tests_ahead);
     is result( [] )->stats, \%none, 'a result that names no work counts none';
     my %some = ( %none, spawns => 4, walks => 6 );
     is result( [], stats => \%some )->stats, \%some, 'a result keeps the counts that it names';

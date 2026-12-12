@@ -11,8 +11,9 @@ my $strong = "use Test::More tests => 1;\nuse Adder;\nis Adder::sum(4, 1), 5;\n"
 my $weak   = "use Test::More tests => 1;\nuse Adder;\nis Adder::sum(4, 0), 4;\n";
 write_file( "$root/t/z.t", $strong );
 
-sub witness ($cache) {
-    my ($result)   = run_fixture( $root, cache => $cache, jobs => 1, equivalence => 0 );
+# A cached run without detector trials must report what a fresh run reports.
+sub witness ( $cache, %settings ) {
+    my ($result) = run_fixture( $root, cache => $cache, jobs => 1, equivalence => 0, detector_trials => 0, %settings );
     my ($addition) = grep { $_->{mutant}->mutator eq 'arithmetic' } $result->entries->@*;
     return [ $addition->@{qw(status reason by tests_run observations)} ];
 }
@@ -24,5 +25,11 @@ write_file( "$root/t/a.t", $strong );
 is witness(1), witness(0), 'an earlier test that now detects the change becomes the reported witness';
 unlink "$root/t/a.t" or die $!;
 is witness(1), witness(0), 'removing the first witness restores the next detecting test';
+
+write_file( "$root/t/a.t", $weak );
+witness(1);
+write_file( "$root/t/a.t", $strong );
+is [ witness( 1, detector_trials => 1 )->@[ 0, 2, 3 ] ], [ 'Killed', 't/z.t', 1 ],
+  'a trial keeps the recorded detector when an earlier test now detects the change';
 
 done_testing;

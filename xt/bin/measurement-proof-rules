@@ -357,6 +357,16 @@ for my $case (
         UnmarkedDetectorKey => 'Runner',
         q{$mutation = Test::Mutation::Store::Key::digest( $mutation, 'through-detector' );}, q{}
     ],
+    [ TrialEntryUnmarked       => 'Runner', '_count_trial( $run, $job, $status ) if defined $job->{detector};', q{} ],
+    [ TrialReusedWithoutTrials => 'Runner', 'return unless $run->{config}->detector_trials;',                   q{} ],
+    [
+        TrialReusedWithIneligibleDetector => 'Runner',
+        'return unless defined _eligible_detector( $run->{rules}, $tests, $detector );', q{}
+    ],
+    [
+        TrialKeyWithoutDetectorFacts => 'Runner',
+        q{'detector-trial', $detector, $cache->{facts}{$detector} );}, q{'detector-trial', $detector );}
+    ],
   )
 {
     my ( $name, $module, $before, $after ) = @$case;

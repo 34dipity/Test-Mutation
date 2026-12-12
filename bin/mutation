@@ -382,6 +382,13 @@ The configuration key is C<cache>.
 The Perl argument is C<cache>.
 The default is on.
 
+=item C<--detector-trials, --no-detector-trials>
+
+Try the recorded detector of a changed mutant before its other tests.
+The configuration key is C<detector-trials>.
+The Perl argument is C<detector_trials>.
+The default is on.
+
 =item C<--cache-dir>
 
 Directory for cached measurement results.
