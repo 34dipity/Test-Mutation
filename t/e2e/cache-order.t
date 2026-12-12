@@ -32,4 +32,13 @@ write_file( "$root/t/a.t", $strong );
 is [ witness( 1, detector_trials => 1 )->@[ 0, 2, 3 ] ], [ 'Killed', 't/z.t', 1 ],
   'a trial keeps the recorded detector when an earlier test now detects the change';
 
+# The verification of a reused trial verdict runs its detector alone, as the trial did.
+my ($verified) = run_fixture( $root, cache => 1, jobs => 1, equivalence => 0, detector_trials => 1 );
+ok !$verified->cache_mismatch, 'the verification of the trial verdict finds no change';
+cmp_ok $verified->reused, '>',  0, 'the run reuses the stored verdicts';
+cmp_ok $verified->reused, '<=', 3, 'every reused verdict enters the verification sample';
+my ($addition) = grep { $_->{mutant}->mutator eq 'arithmetic' } $verified->entries->@*;
+is [ $addition->@{qw(status by tests_run)} ], [ 'Killed', 't/z.t', 1 ], 'the trial verdict stays reused';
+is $verified->stats->{trials},                0, 'a reused verdict and its verification try no detector';
+
 done_testing;
