@@ -65,7 +65,11 @@ sub traced ($operation) {
 
 my $root = copy_of('calc');
 write_file( "$root/mutation.toml", q{} );
-write_file( "$root/lib/Other.pm",  'package Other; sub inc { return $_[0] + 1 } 1;' );
+
+# The suppressed change has no stored verdict, and a warm run still finds every verdict that it needs.
+my $other = "package Other; sub inc { return \$_[0] + 1 }\n"
+  . "sub dec { return \$_[0] - 1 }    ## no mutate (arithmetic): the decrement is fixed\n1;\n";
+write_file( "$root/lib/Other.pm", $other );
 my ( $cold, $work ) = traced( sub { Test::Mutation::run( root => $root, jobs => 1 ) } );
 ok $work->{writes} > 1, 'the measurement publishes multiple reusable verdicts';
 is $work->{writers}, 1, 'all checkpoints in one measurement use one writer';
@@ -125,10 +129,13 @@ subtest 'a damaged build setting allows the next measurement to finish' => sub {
 };
 
 subtest 'a moved file reads the stored sites of that file in one query' => sub {
-    write_file( "$root/lib/Other.pm", "# moved\npackage Other; sub inc { return \$_[0] + 1 } 1;" );
+    write_file( "$root/lib/Other.pm", "# moved\n$other" );
     my ( $moved, $reads ) = traced( sub { Test::Mutation::run( root => $root, jobs => 1 ) } );
     is $reads->{sites}, [ ['lib/Other.pm'] ], 'the measurement reads the sites of the moved file only';
     ok $moved->reused > 0, 'the unchanged file keeps its verdicts';
+    write_file( "$root/lib/Other.pm", "# moved\n# again\n$other" );
+    my ( undef, $off ) = traced( sub { Test::Mutation::run( root => $root, jobs => 1, detector_trials => 0 ) } );
+    is $off->{sites}, [], 'a measurement without trials reads no site';
 };
 
 done_testing;

@@ -1601,24 +1601,25 @@ sub _changed_test ( $cache, $seen, $tests ) {
     return;
 }
 
-# A site keeps its fingerprint while the edits stay on other lines, so a moved mutant finds its earlier verdicts.
+# A site keeps its fingerprint while the edits stay on other lines or only indent its lines.
+# A moved mutant therefore finds its earlier verdicts.
 sub _site_fingerprint ( $run, $mutant ) {
+    my ( $start, $end ) = ( $mutant->start, $mutant->end );
     my $text  = $run->{sources}{ $mutant->path }->text . "\n";
-    my $first = rindex( $text, "\n", $mutant->start - 1 ) + 1;
-    my $last  = index( $text, "\n", $mutant->end );
-    return Test::Mutation::Store::Key::digest(
-        $mutant->path, $mutant->mutator, $mutant->replacement,
-        substr( $text, $first, $last - $first ),
-        $mutant->start - $first,
-        $mutant->end - $first
+    my $first = rindex( $text, "\n", $start - 1 ) + 1;
+    my $last  = index( $text, "\n", $end );
+    my @lines = (
+        substr( $text, $first, $start - $first ),
+        substr( $text, $start, $end - $start ),
+        substr( $text, $end,   $last - $end )
     );
+    return Test::Mutation::Store::Key::digest( $mutant->path, $mutant->mutator, $mutant->replacement,
+        map { s/^[ \t]+//mgr } @lines );
 }
 
 sub _site_records ( $cache, $paths ) {
     my %site;
-    my $records = Test::Mutation::Store::of_paths( $cache->{path}, $paths );
-    for my $id ( sort keys %$records ) {
-        my $record = $records->{$id};
+    for my $record ( values Test::Mutation::Store::of_paths( $cache->{path}, $paths )->%* ) {
         push $site{ $record->{site} }->@*, $record if defined $record->{site};
     }
     return \%site;
@@ -2265,7 +2266,7 @@ sub _save_observation ( $run, $cache, $entry, $may_wait = 1 ) {
         path   => $mutant->path,
         source => $cache->{targets}{ $mutant->path },
         site   => _site_fingerprint( $run, $mutant ),
-        $entry->{status} eq 'Survived' ? ( test_facts => _test_facts( $cache, $entry->{covered_by} ) ) : (),
+        $entry->{status} eq 'Survived' ? ( test_facts => { $cache->{facts}->%{ $entry->{covered_by}->@* } } ) : (),
         $entry->%{qw(status reason detail by tests_run duration)},
         code => $run->{code_of_mutant}{ $mutant->id },
         defined $run->{compiler_of_mutant}{ $mutant->id }
@@ -2275,10 +2276,6 @@ sub _save_observation ( $run, $cache, $entry, $may_wait = 1 ) {
     };
     my $checkpoint = $cache->{checkpoint} ||= Test::Mutation::Store::checkpoints( $cache->{path} );
     return $checkpoint->( $mutant->id, $record, $may_wait );
-}
-
-sub _test_facts ( $cache, $tests ) {
-    return { map { ( $_, $cache->{facts}{$_} ) } grep { defined $cache->{facts}{$_} } @$tests };
 }
 
 sub _next_code ( $run, $job ) {

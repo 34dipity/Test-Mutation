@@ -11,7 +11,7 @@ An edit on an earlier line hides every stored detector of the module, and a surv
 
 ## Decision
 
-A stored verdict keeps a site fingerprint: the path, mutator, replacement, lines that hold the site, and columns of the change.
+A stored verdict keeps a site fingerprint: the path, mutator, replacement, and text of the lines around the change without indentation.
 A mutant without its own verdict tries the detector that every stored `Killed` verdict with its fingerprint names.
 A stored `Survived` verdict keeps the facts of its covering tests, and the earliest new or changed covering test runs first.
 The fingerprint and facts only choose a trial, so the store format keeps its version.

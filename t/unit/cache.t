@@ -405,6 +405,10 @@ subtest 'a site keeps its fingerprint while the edits stay on other lines' => su
     is $fingerprints->("package Last;\n# moved\n$line"), $before,
       'a line before the sites keeps every fingerprint, even on a last line without a newline';
     is $fingerprints->("package Last;\n$line\n# after\n"), $before, 'a line after the sites keeps every fingerprint';
+    is $fingerprints->("package Last;\n\t  $line"), $before, 'an indented line keeps the fingerprints of its sites';
+    my $body = "package Last;\nsub inc {\n    my \$n = shift;\n    return \$n + 1;\n}\n1;\n";
+    is $fingerprints->( $body =~ s/^/    /mgr ), $fingerprints->($body),
+      'an indented body keeps the fingerprint of every site that spans its lines';
     isnt $fingerprints->("package Last;\n$line # changed"), $before,
       'a change on the line of a site changes its fingerprint';
 };

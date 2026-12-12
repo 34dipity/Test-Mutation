@@ -5,6 +5,7 @@ use lib 't/e2e/lib', 't/lib';
 use Fixture qw(write_file);
 use Test::Mutation::Runner;
 use Test::Mutation::Settings;
+use Test::Mutation::Store;
 
 my $use_number = "use Test::More tests => 1;\nuse Number;\nmy \$number = Number::next_number(2);\n";
 my $weak       = $use_number . "pass 'the call completed';\n";
@@ -148,6 +149,19 @@ subtest 'a cached run finds the detector of a mutant that an earlier line moved'
     is trial_counts($moved), [ $killed, $killed, $killed ], 'each moved mutant with a stored detector had one trial';
     is verdicts($moved), verdicts( measure( config( $root, cache => 0 ) ) ),
       'the trials of the moved mutants agree with a fresh measurement';
+};
+
+subtest 'a stored verdict without a site gives no trial' => sub {
+    my $root   = project( 't/a.t' => $weak, 't/z.t' => $strong );
+    my $config = config($root);
+    measure($config);
+    my $db = Test::Mutation::Store::database( Test::Mutation::Store::path($config) );
+    $db->do(q{UPDATE verdict SET data = json_remove(data, '$.site')});
+    $db->disconnect;
+    move_module($root);
+    my $moved;
+    is warnings { $moved = measure($config) }, [], 'the verdicts without a site raise no warning';
+    is trial_counts($moved), [ 0, 0, 0 ],          'a moved mutant finds no detector without the site of its verdict';
 };
 
 subtest 'a site that names two detectors gives no trial' => sub {
