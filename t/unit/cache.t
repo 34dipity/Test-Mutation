@@ -391,6 +391,24 @@ subtest 'the cache format and the ordering of a verification sample are reproduc
 
 # These checks use the cache between the runner's original-test and measurement stages.
 ## no critic (Subroutines::ProtectPrivateSubs)
+subtest 'a site keeps its fingerprint while the edits stay on other lines' => sub {
+    my $project      = File::Temp::tempdir( CLEANUP => 1 );
+    my $line         = 'sub inc { return $_[0] + 1 } 1;';
+    my $fingerprints = sub ($source) {
+        write_file( "$project/lib/Last.pm", $source );
+        my $analysis = Test::Mutation::Runner::analyze( Test::Mutation::Settings::of_call( { root => $project } ) );
+        my $run      = { sources => $analysis->{sources} };
+        return [ map { Test::Mutation::Runner::_site_fingerprint( $run, $_ ) } $analysis->{mutants}->@* ];
+    };
+    my $before = $fingerprints->("package Last;\n$line");
+    ok $before->@* >= 2, 'the last line holds several sites';
+    is $fingerprints->("package Last;\n# moved\n$line"), $before,
+      'a line before the sites keeps every fingerprint, even on a last line without a newline';
+    is $fingerprints->("package Last;\n$line\n# after\n"), $before, 'a line after the sites keeps every fingerprint';
+    isnt $fingerprints->("package Last;\n$line # changed"), $before,
+      'a change on the line of a site changes its fingerprint';
+};
+
 subtest 'each saved verdict requires the observations that justify its status' => sub {
     my $project = copy_of('calc');
     write_file( "$project/lib/Fixed.pm",
@@ -443,6 +461,33 @@ subtest 'each saved verdict requires the observations that justify its status' =
         local $run->{config} = Test::Mutation::Settings::of_call( { root => $project, detector_trials => 0 } );
         is $trial->( 'Killed', 't/sign.t', @through_detector ), undef, 'a run without trials reads no trial key';
     }
+
+    my %facts   = $cache->{facts}->%*;
+    my $changed = sub ( $seen, @tests ) { Test::Mutation::Runner::_changed_test( $cache, $seen, \@tests ) };
+    is $changed->( \%facts, 't/00-volatile.t', @through_detector ), undef,
+      'a survivor whose tests kept their inputs tries no test';
+    is $changed->( { 't/add.t' => $facts{'t/add.t'} }, 't/00-volatile.t', @through_detector ), 't/sign.t',
+      'a test that the survivor never ran comes first, and a test without known inputs never does';
+    is $changed->( { %facts, 't/add.t' => 'other inputs' }, @through_detector ), 't/add.t',
+      'a test whose inputs changed comes first';
+
+    my $site    = Test::Mutation::Runner::_site_fingerprint( $run, $hit );
+    my $suggest = sub ( $sites, @own ) {
+        local $cache->{records} = { map { ( $hit->id => $_ ) } @own };
+        return Test::Mutation::Runner::_suggested_detector( $run, $cache, $hit, \@through_detector, $sites );
+    };
+    my $killed   = sub ($test) { return { status => 'Killed', by => $test } };
+    my $survivor = { status => 'Survived', test_facts => {} };
+    is $suggest->( { $site => [ $killed->('t/add.t') ] }, $killed->('t/sign.t') ), 't/sign.t',
+      'the stored verdict of the mutant outranks the verdicts of its site';
+    is $suggest->( { $site => [ $killed->('t/sign.t'), $killed->('t/sign.t') ] } ), 't/sign.t',
+      'two moved sites with one detector name it';
+    is $suggest->( { $site => [ $killed->('t/sign.t'), $killed->('t/add.t') ] } ), undef,
+      'two moved sites with two detectors name none';
+    is $suggest->( { $site => [$survivor] } ),               't/add.t', 'a moved survivor names its first new test';
+    is $suggest->( { $site => [ $survivor, $survivor ] } ),  undef,     'two moved survivors name no test';
+    is $suggest->( {}, { status => 'Timeout' } ),            undef,     'a verdict without test facts names no test';
+    is $suggest->( { other => [ $killed->('t/sign.t') ] } ), undef,     'the verdicts of another site name no test';
     my @entries;
 
     for my $case (
@@ -563,18 +608,20 @@ sub fixed { return $_[0] + 1 }    ## no mutate (arithmetic): the increment is fi
 1;
 PERL
     my $settings = Test::Mutation::Settings::of_call( { root => $project } );
-    my @selected = Test::Mutation::Runner::analyze($settings)->{mutants}->@*;
+    my $analysis = Test::Mutation::Runner::analyze($settings);
+    my @selected = $analysis->{mutants}->@*;
     my ( $detected, $other ) = grep { !$_->suppressed } @selected;
     my ($excluded) = grep { $_->suppressed } @selected;
     my ( $detected_id, $other_id ) = map { $_->id } $detected, $other;
     my $cache_path = "$project/verdicts.json";
     my $covered    = { duration  => 1, files => { $detected->path => { traced => 0, hits => {} } } };
     my $baseline   = { breakable => {}, tests => { 't/also.t' => $covered, 't/detect.t' => $covered } };
-    my $sample_run = { config    => $settings, sample_killers => { $detected_id => 't/detect.t' } };
+    my $sample_run =
+      { config => $settings, sources => $analysis->{sources}, sample_killers => { $detected_id => 't/detect.t' } };
     my %entries;
     ## no critic (Subroutines::ProtectPrivateSubs)
     my $next_job = Test::Mutation::Runner::_measurement_jobs( $sample_run, [ $detected, $other, $excluded ],
-        $baseline, { records => {} }, \%entries );
+        $baseline, { records => {}, path => $cache_path }, \%entries );
     ## use critic
     is [ keys %entries ], [ $excluded->id ], 'cache misses occupy no result slots before the first job is requested';
     my @jobs;

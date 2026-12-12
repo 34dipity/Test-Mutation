@@ -204,6 +204,8 @@ The directory that stores cached measurement results.
 =head2 detector_trials
 
 Whether a cached run first tries the test that detected a mutant in an earlier run, when the stored verdict no longer matches the inputs.
+A surviving mutant first tries the earliest covering test that is new or has changed since its stored verdict.
+A mutant that an edit on an earlier line moved finds its stored verdict by the text of its lines and its change.
 A trial verdict keeps its own key in the store, and a run with trials off measures such a mutant again.
 
 =cut

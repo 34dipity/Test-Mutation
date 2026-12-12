@@ -1550,13 +1550,18 @@ sub _measurement_jobs ( $run, $mutants, $baseline, $cache, $entries ) {
         }
     }
     my $position = 0;
+    my @moved =
+      $cache && $config->detector_trials && !_confirms_named_mutants($config)
+      ? grep { !$entries->{ $_->id } && !$cache->{records}{ $_->id } } @$mutants
+      : ();
+    my $sites = @moved ? _site_records( $cache, [ List::Util::uniq( map { $_->path } @moved ) ] ) : {};
     return sub {
         while ( $position < @$mutants ) {
             my $mutant = $mutants->[ $position++ ];
             next if $entries->{ $mutant->id };
             my $tests = $tests_for->($mutant);
-            my $hint =
-              _eligible_detector( $run->{rules}, $tests, scalar _suggested_detector( $run, $cache, $mutant ) );
+            my $hint  = _eligible_detector( $run->{rules}, $tests,
+                scalar _suggested_detector( $run, $cache, $mutant, $tests, $sites ) );
             my $job = _fresh_job( $mutant, $tests );
             if ( defined $hint ) {
                 $job->{detector} = $hint;
@@ -1568,14 +1573,55 @@ sub _measurement_jobs ( $run, $mutants, $baseline, $cache, $entries ) {
     };
 }
 
-# A stored Killed verdict that no longer matches its key still names the test that detected the mutant.
-sub _suggested_detector ( $run, $cache, $mutant ) {
+# A stored verdict that no longer matches its key still suggests the test to run first.
+# A Killed verdict names its detector, and a survivor points at the first covering test that changed since.
+# A mutant without a verdict of its own reads the verdicts of the site it moved from.
+sub _suggested_detector ( $run, $cache, $mutant, $tests, $sites ) {
     my $hint = $run->{detector_hints}{ $mutant->id };
     return $hint if defined $hint;
     return unless $cache && $run->{config}->detector_trials;
-    my $record = $cache->{records}{ $mutant->id } or return;
-    return unless $record->{status} eq 'Killed';
-    return $record->{by};
+    my $own       = $cache->{records}{ $mutant->id };
+    my @records   = $own ? ($own) : ( $sites->{ _site_fingerprint( $run, $mutant ) } || [] )->@*;
+    my @detectors = List::Util::uniq( map { $_->{by} } grep { $_->{status} eq 'Killed' } @records );
+    return @detectors == 1 ? $detectors[0] : () if @detectors;
+
+    # Only a survivor keeps the facts of its tests.
+    return unless @records == 1 && $records[0]{test_facts};
+    return _changed_test( $cache, $records[0]{test_facts}, $tests );
+}
+
+# The first test whose known inputs differ from those the survivor saw, or that it never ran.
+sub _changed_test ( $cache, $seen, $tests ) {
+    my %unchanged;
+    $unchanged{$_}{ $seen->{$_} } = 1 for keys %$seen;
+    for my $test (@$tests) {
+        my $now = $cache->{facts}{$test};
+        return $test if defined $now && !$unchanged{$test}{$now};
+    }
+    return;
+}
+
+# A site keeps its fingerprint while the edits stay on other lines, so a moved mutant finds its earlier verdicts.
+sub _site_fingerprint ( $run, $mutant ) {
+    my $text  = $run->{sources}{ $mutant->path }->text . "\n";
+    my $first = rindex( $text, "\n", $mutant->start - 1 ) + 1;
+    my $last  = index( $text, "\n", $mutant->end );
+    return Test::Mutation::Store::Key::digest(
+        $mutant->path, $mutant->mutator, $mutant->replacement,
+        substr( $text, $first, $last - $first ),
+        $mutant->start - $first,
+        $mutant->end - $first
+    );
+}
+
+sub _site_records ( $cache, $paths ) {
+    my %site;
+    my $records = Test::Mutation::Store::of_paths( $cache->{path}, $paths );
+    for my $id ( sort keys %$records ) {
+        my $record = $records->{$id};
+        push $site{ $record->{site} }->@*, $record if defined $record->{site};
+    }
+    return \%site;
 }
 
 sub _retry_cache ($run) {
@@ -2218,6 +2264,8 @@ sub _save_observation ( $run, $cache, $entry, $may_wait = 1 ) {
         $trial ? ( trial => 1 ) : (),
         path   => $mutant->path,
         source => $cache->{targets}{ $mutant->path },
+        site   => _site_fingerprint( $run, $mutant ),
+        $entry->{status} eq 'Survived' ? ( test_facts => _test_facts( $cache, $entry->{covered_by} ) ) : (),
         $entry->%{qw(status reason detail by tests_run duration)},
         code => $run->{code_of_mutant}{ $mutant->id },
         defined $run->{compiler_of_mutant}{ $mutant->id }
@@ -2227,6 +2275,10 @@ sub _save_observation ( $run, $cache, $entry, $may_wait = 1 ) {
     };
     my $checkpoint = $cache->{checkpoint} ||= Test::Mutation::Store::checkpoints( $cache->{path} );
     return $checkpoint->( $mutant->id, $record, $may_wait );
+}
+
+sub _test_facts ( $cache, $tests ) {
+    return { map { ( $_, $cache->{facts}{$_} ) } grep { defined $cache->{facts}{$_} } @$tests };
 }
 
 sub _next_code ( $run, $job ) {

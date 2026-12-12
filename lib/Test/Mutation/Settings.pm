@@ -280,7 +280,7 @@ my @ROWS = (
         'detector-trials', undef, 'flag', $BOOLEAN, undef,
         'true or false',
         sub { 1 },
-        'on', 'cache', 'Try the recorded detector of a changed mutant before its other tests'
+        'on', 'cache', 'Try the recorded detector of a changed mutant, or a changed test of a survivor, first'
     ],
     [
         'cache-dir', undef,   'value', $DIRECTORY, 'DIR', 'a directory', sub { '.mutation' },

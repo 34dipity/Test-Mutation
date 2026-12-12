@@ -45,6 +45,8 @@ my $RECORD = (
     Dict [
         inputs          => Str,
         trial           => Optional [Bool],
+        site            => Optional [Str],
+        test_facts      => Optional [ HashRef [Str] ],
         path            => Optional [Str],
         source          => Optional [Str],
         status          => StatusName,
@@ -196,6 +198,13 @@ sub load ( $path, $ids ) {
     return { map { $_ => $records->{$_} } grep { exists $records->{$_} } @$ids };
 }
 
+signature_for of_paths => ( positional => [ Str, ArrayRef [Str] ], returns => HashRef [$RECORD] );
+
+sub of_paths ( $path, $paths ) {
+    my $db = read_database($path) or return {};
+    return _stored( $db, 'verdict', $paths, 'path' );
+}
+
 signature_for originals => ( positional => [Str], returns => $ORIGINALS );
 
 sub originals ($path) {
@@ -216,9 +225,9 @@ sub _decoded ( $text, $type ) {
     return $type->check($record) ? $record : undef;
 }
 
-sub _stored ( $db, $table, $ids = undef ) {
+sub _stored ( $db, $table, $ids = undef, $column = 'id' ) {
     my $query = "SELECT id, data FROM $table";
-    $query .= ' WHERE id IN (SELECT value FROM json_each(?))' if defined $ids;
+    $query .= " WHERE $column IN (SELECT value FROM json_each(?))" if defined $ids;
     my $read = $db->prepare($query);
     $read->execute( defined $ids ? $JSON->encode($ids) : () );
     my %records;
@@ -635,6 +644,11 @@ Returns the records of a cache file by mutant identifier.
 An optional list of identifiers restricts the lookup to the requested mutants.
 A missing file, a file of another format, and a malformed record count as absent.
 A record holds a status of L<Test::Mutation::Status>, the reason that its status calls for, and a sentence about the case in C<detail>.
+
+=head2 of_paths
+
+Returns the records of the given source files by mutant identifier, whatever identifiers the current run gives their mutants.
+A missing file gives no records.
 
 =head2 originals
 

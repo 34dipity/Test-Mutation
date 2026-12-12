@@ -28,9 +28,19 @@ sub change_module ($root) {
     return;
 }
 
+# A comment line before the first mutated site gives every mutant another identifier and keeps the text of its line.
+sub move_module ( $root, $source = $module ) {
+    write_file( "$root/lib/Number.pm", $source =~ s/\n/\n# moved\n/r );
+    return;
+}
+
+sub arithmetic_ids ($config) {
+    return map { $_->id } grep { $_->original eq '+' } Test::Mutation::Runner::analyze($config)->{mutants}->@*;
+}
+
 sub arithmetic_id ($config) {
-    my ($addition) = grep { $_->original eq '+' } Test::Mutation::Runner::analyze($config)->{mutants}->@*;
-    return $addition->id;
+    my ($id) = arithmetic_ids($config);
+    return $id;
 }
 
 sub entry ( $result, $id ) {
@@ -120,6 +130,72 @@ subtest 'trials stay off where the run reads no recorded detector' => sub {
 
     my $uncached = measure( config( $root, cache => 0 ) );
     is trial_counts($uncached), [ 0, 0, 0 ], 'a run without the cache tries no detector';
+};
+
+subtest 'a cached run finds the detector of a mutant that an earlier line moved' => sub {
+    my $root   = project( 't/a.t' => $weak, 't/z.t' => $strong );
+    my $config = config($root);
+    my $before = arithmetic_id($config);
+    my $first  = measure($config);
+    my $killed = grep { $_->{status} eq 'Killed' && $_->{by} eq 't/z.t' } $first->entries->@*;
+
+    move_module($root);
+    my $id = arithmetic_id($config);
+    isnt $id, $before, 'the edit gives the mutant another identifier';
+    my $moved = measure($config);
+    is [ entry( $moved, $id )->@{qw(status by tests_run)} ], [ 'Killed', 't/z.t', 1 ],
+      'only the detector of the moved site ran on the mutant';
+    is trial_counts($moved), [ $killed, $killed, $killed ], 'each moved mutant with a stored detector had one trial';
+    is verdicts($moved), verdicts( measure( config( $root, cache => 0 ) ) ),
+      'the trials of the moved mutants agree with a fresh measurement';
+};
+
+subtest 'a site that names two detectors gives no trial' => sub {
+    my $twins = "package Number;\nsub next_number {\n    return \$_[0] + 1;\n}\n"
+      . "sub other_number {\n    return \$_[0] + 1;\n}\n1;\n";
+    my $calls = "use Test::More tests => 1;\nuse Number;\n";
+    my $root  = project(
+        't/a.t' => $calls . "Number::next_number(2); Number::other_number(2);\npass 'the calls completed';\n",
+        't/b.t' => $calls . "Number::other_number(2);\nis Number::next_number(2), 3, 'the next number';\n",
+        't/c.t' => $calls . "Number::next_number(2);\nis Number::other_number(2), 3, 'the other number';\n",
+    );
+    write_file( "$root/lib/Number.pm", $twins );
+    my $config = config($root);
+    is [ map { $_->{by} } map { entry( measure($config), $_ ) } arithmetic_ids($config) ], [qw(t/b.t t/c.t)],
+      'each copy of the line has its own detector';
+
+    move_module( $root, $twins );
+    my $moved = measure($config);
+    is [ map { [ $_->@{qw(by tests_run)} ] } map { entry( $moved, $_ ) } arithmetic_ids($config) ],
+      [ [ 't/b.t', 2 ], [ 't/c.t', 3 ] ], 'both copies run their covering tests in order';
+    is [ map { $_->{tests_run} } grep { $_->{mutant}->mutator eq 'sub-body' } $moved->entries->@* ], [ 1, 1 ],
+      'each subroutine body, whose lines name its subroutine, ran its own detector alone';
+    is [ trial_counts($moved)->@[ 0, 1 ] ], [ 2, 2 ], 'only the two subroutine bodies had trials';
+};
+
+subtest 'a survivor tries a new or changed covering test first' => sub {
+    my $changed = project( 't/a.t' => $weak, 't/m.t' => $weak, 't/z.t' => $weak );
+    my $config  = config($changed);
+    my $id      = arithmetic_id($config);
+    is entry( measure($config), $id )->{status}, 'Survived', 'the weak tests leave the mutant alive';
+    write_file( "$changed/t/m.t", $strong );
+    my $tried = measure($config);
+    is [ entry( $tried, $id )->@{qw(status by tests_run)} ], [ 'Killed', 't/m.t', 1 ],
+      'the changed test ran first and detected the mutant';
+    ok $tried->stats->{trial_kills} >= 1, 'the report counts the trial that detected the survivor';
+    is verdicts($tried), verdicts( measure( config( $changed, cache => 0 ) ) ),
+      'the trial agrees with a fresh measurement';
+
+    my $added  = project( 't/a.t' => $weak, 't/b.t' => $weak );
+    my $first  = config($added);
+    my $before = arithmetic_id($first);
+    is entry( measure($first), $before )->{status}, 'Survived', 'the first tests leave the mutant alive';
+    write_file( "$added/t/c.t", $strong );
+    my $new = measure($first);
+    is [ entry( $new, $before )->@{qw(status by tests_run)} ], [ 'Killed', 't/c.t', 1 ],
+      'the new test ran first and detected the mutant';
+    is verdicts($new), verdicts( measure( config( $added, cache => 0 ) ) ),
+      'the trial of the new test agrees with a fresh measurement';
 };
 
 subtest 'runs with and without trials agree on every status' => sub {
