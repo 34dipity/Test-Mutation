@@ -48,6 +48,32 @@ The model treats generation digests and verification tokens as opaque identities
 Digest equality assumes collision resistance.
 SQLite transaction isolation, rollback, and durability remain implementation properties checked by integration tests rather than proved by Lean.
 
+## Cache reuse
+
+A cached verdict replaces a test run only when its recorded key equals the key of the current inputs.
+The Lean model follows `_verdict_key`, `_reused_entry`, `_save_observation`, `_original_key`, and `Key::digest`.
+For equal inputs, a reused verdict equals the verdict of a rerun.
+A NoCoverage verdict has a key only without covering tests, so its saving run and its reuse both have an empty test list.
+Tests that never loaded the mutant would otherwise leave the reason `not-loaded` and their count, which a rerun without them reports as `unreached` and zero.
+A Killed key covers the tests through the first detector in run order, so a later test can change without a rerun.
+Cached runs turn off detector hints, so the run order equals the keyed test order.
+Each digest part carries its length, so equal framed bytes give equal part lists.
+
+The proof states these premises as hypotheses that Lean doesn't check.
+Test outcomes are deterministic for equal run inputs, mutation, test inputs, and compiler inputs.
+Cache verification reruns a rotating sample of reused verdicts and invalidates the cache on a mismatch.
+SHA-256 is collision resistant, and distinct tests give distinct name parts.
+The key covers every input that a test outcome reads.
+`_original_key` refuses a test that loads a path outside the run sources or lacks a digest.
+Reuse compares recorded compiler inputs and refuses a record without them when the mutated file may read at compile time.
+A file that `_may_read_at_compile_time` clears reads no compiler inputs, and the answer depends only on the mutation.
+A Killed verdict depends only on the tests through its detector.
+The model's verdict stands for the deterministic record fields, so the reused duration stays outside the claim.
+
+The checker rejects counterexamples that store NoCoverage with covering tests, skip the key comparison, or skip compiler inputs.
+It also rejects keys without test facts, test facts without run inputs, and Killed keys through every test.
+Counterexamples with detector hints under the cache, unframed digest parts, or an unmarked detector key fail as well.
+
 ## Score gate
 
 `Outcome::of` decides interruptions, failing original tests, invalid mutants, and problems before the verdicts.
@@ -185,6 +211,56 @@ A deadline that the rules can't read becomes zero, and each theorem requires its
 Counterexamples shorten each outer wait, hide the cleanup deadline from the rules, or silence the custodian at its deadline.
 Others send `S` before the readiness frame, keep one attempt, or remove the bound of the retry.
 Each must fail its corresponding theorem.
+
+## Verdicts of skipped tests
+
+The verdict model shows which tests a run can skip without changing a verdict.
+`xt/proofs/VerdictCore.lean` states the model and its theorems for any rules.
+`VerdictRules` reads the rules from `Verdict.pm`, `Tap.pm`, `Pool.pm`, `Runner.pm`, and `Score.pm`.
+`xt/proofs/Verdict.lean` applies each theorem to the generated rules and evaluates each rule that its proof uses.
+
+`stopAtFirstDecision` shows that stopping at the first decided status gives the state of running every test.
+`neutralObservationsDecideNothing` and `neutralInsertion` show that a passing test that never loaded the mutant changes at most the reason of `NoCoverage`.
+`skippingATestThatNeverLoads` shows that skipping such a test leaves the status unchanged.
+`skippingATestThatNeverReaches` shows that skipping a passing test that loaded the mutant changes at most `Survived` into `NoCoverage`.
+Both statuses have the undetected role, so the score stays the same.
+`timeoutBudget` shows that the count of timeouts never passes `$TIMEOUTS_TRIED`, and that reaching it ends the work.
+`stopOnFailureResult` shows that a test that stops at its first reported failure still gives `fail`.
+`scoreIgnoresTheRepresentative` shows that the score after `conclude_inventory` ignores the order of the inventory.
+`detectorOutcome` and `detectorKeepsUndetected` show that a detector trial either gives `Killed` or leaves the verdict of the normal order.
+
+The theorems about a skipped test hold under explicit hypotheses.
+`NeverLoads` asks for a complete trace and for locality.
+The test still loads nothing of the mutant, and it observes what it observed on the original.
+`CleanBaseline` asks for a passing baseline run without an anomaly.
+`LoadsButNeverReaches` asks for a complete line trace, a mutant that compiles, and a passing run.
+`sameObservationsSameVerdict` takes equal observations as its premise `sameCode`.
+`detectorWithDeterminism` takes a trial that repeats the observation of the normal order as its premise `determinism`.
+Lean checks each conclusion from its premises, and the premises remain properties of the tests of each project.
+
+Code inside the debugger callback leaves no line trace, as [the line-trace decision](adr/select-tests-with-a-built-in-line-trace.md) records.
+A mutant in that code breaks `LoadsButNeverReaches`, and the model makes no claim about it.
+Such a mutant can get `NoCoverage` while a test reaches it, so the run reports less detection than a complete trace gives.
+The `file` value of `coverage` needs no line trace and runs every test that loaded the file.
+That value depends on `NeverLoads` and `CleanBaseline` alone and avoids the gap of the line trace.
+
+`VerdictRules` reads the budget of timeouts, the guard and the order of the checks in `step`, and the rules of `conclude` and `_timed_out`.
+It also reads the rows of `@KINDS`, the order of the causes in `_supervise`, and the conditions of `conclude_inventory` and `_observation_record_transition`.
+Each rule becomes one line of the generated file.
+The model transcribes the rest of these subroutines, and source-bound theorems check by exact text that each transcribed statement stays in place.
+The status roles, the selection of covering tests, `confirm`, overlapping runs, and control tests remain outside the model.
+The model of a detector trial also leaves out a failed restore, which `_observation_record_transition` reads as `restore_error`.
+
+The checker generates twenty-four single edits of the source.
+`xt/proof-rules.t` checks that each edit changes exactly one line of `VerdictRules`.
+Three edits lower the budget to one or zero, or wait at the budget.
+Others remove the guard, mark a test as served before its load check, or move the limit or the failure check.
+Others swap the conflict wait, replace a waiting timeout, or stop counting timeouts.
+Four more let a plan line revive a failed stream, check the deadline before a reported failure, group detected duplicates, or record every detector trial.
+Three edits reorder the checks of a step: the invalid call before the bypass, the read check before the invalid call, or the limit before the read check.
+The last six swap the reasons of `NoCoverage` or of the two limits, forget a bail-out, end on an overflow before a timeout, invert the release of a detector, or keep a duplicate beside its ignored entry.
+Each of the last nine breaks exactly one source predicate of the model.
+Each edit must fail exactly the theorems that `xt/proofs/check.pl` lists for it.
 
 ## Pattern flags
 

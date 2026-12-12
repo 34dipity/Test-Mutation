@@ -129,6 +129,54 @@ example (state : State) (evidence : Evidence)
     result.completion = .retry ∧ usesCacheFreeQueue result = true :=
   staleCompletionRetriesWithoutCache state evidence stale
 
+example {T P α V : Type} [DecidableEq T] [DecidableEq P] (R : VerdictRules T α V)
+    (K : KeyParts T P) (injective : ∀ a b, K.digest a = K.digest b → a = b)
+    (nameInjective : ∀ a b, K.name a = K.name b → a = b) (w₁ w₂ : ReuseWorld T P α)
+    (determined : ∀ test, w₁.shared = w₂.shared → w₁.mutation = w₂.mutation →
+      w₁.inputs test = w₂.inputs test →
+      (∀ path digest, (path, digest) ∈ w₁.compileReads → w₂.digestOf path = some digest) →
+      w₁.observe test = w₂.observe test)
+    (staticCheck : w₁.mayRead = false → w₁.compileReads = [])
+    (staticCheckFollowsMutation : w₁.mutation = w₂.mutation → w₁.mayRead = w₂.mayRead)
+    (observed : Bool) (stored : StoredVerdict P V) (verdict : V)
+    (saved : saveVerdict R K w₁ observed = some stored)
+    (reused : reuseVerdict R K w₂ stored = some verdict) : verdict = rerun R w₂ :=
+  reusedVerdictEqualsRerun R K injective nameInjective w₁ w₂ determined staticCheck
+    staticCheckFollowsMutation observed stored verdict saved reused
+
+example {T P α V : Type} [DecidableEq T] [DecidableEq P] (R : VerdictRules T α V)
+    (K : KeyParts T P) (w₁ w₂ : ReuseWorld T P α) (detector : T)
+    (killed : R.classify (rerun R w₁) = .killed detector)
+    (sameShared : w₂.shared = w₁.shared) (sameMutation : w₂.mutation = w₁.mutation)
+    (sameThrough : throughTest detector w₂.tests = throughTest detector w₁.tests)
+    (sameFacts : ∀ test ∈ throughTest detector w₁.tests,
+      w₂.reusable test = w₁.reusable test ∧ w₂.inputs test = w₁.inputs test)
+    (observed : Bool) (readsChecked : observed = true ∨ w₂.mayRead = false)
+    (readsAgree : ∀ read ∈ w₁.compileReads, w₂.digestOf read.1 = some read.2)
+    (stored : StoredVerdict P V) (saved : saveVerdict R K w₁ observed = some stored) :
+    reuseVerdict R K w₂ stored = some stored.verdict :=
+  killedReuseNeedsOnlyTestsThroughDetector R K w₁ w₂ detector killed sameShared sameMutation
+    sameThrough sameFacts observed readsChecked readsAgree stored saved
+
+example {T P α V : Type} [DecidableEq T] [DecidableEq P] (R : VerdictRules T α V)
+    (K : KeyParts T P) (w : ReuseWorld T P α) (stored : StoredVerdict P V) (verdict : V)
+    (reused : reuseVerdict R K w stored = some verdict)
+    (noCoverage : R.classify verdict = .noCoverage) : w.tests = [] :=
+  noCoverageReuseRequiresNoTests R K w stored verdict reused noCoverage
+
+example (header : Nat → List Char) (plain : ∀ n, ':' ∉ header n)
+    (distinct : ∀ m n, header m = header n → m = n) (parts₁ parts₂ : List (List Char))
+    (same : frameParts header parts₁ = frameParts header parts₂) : parts₁ = parts₂ :=
+  partDigestIsInjective header plain distinct parts₁ parts₂ same
+
+example : CacheVerificationRules.reuseShapeMatchesModel = true :=
+  reuseShapeIsSourceBound
+
+#print axioms CacheVerification.reusedVerdictEqualsRerun
+#print axioms CacheVerification.killedReuseNeedsOnlyTestsThroughDetector
+#print axioms CacheVerification.noCoverageReuseRequiresNoTests
+#print axioms CacheVerification.partDigestIsInjective
+#print axioms CacheVerification.reuseShapeIsSourceBound
 #print axioms CacheVerification.stableInventoryGenerationCoveredWithinRounds
 #print axioms CacheVerification.interruptionReplaysPending
 #print axioms CacheVerification.interruptedStateIsUnchanged

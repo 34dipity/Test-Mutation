@@ -424,6 +424,10 @@ subtest 'each saved verdict requires the observations that justify its status' =
       'a test before the first failure must have known inputs';
     isnt $key->( 'Survived', undef, @through_detector ), $detected,
       'a passing suite and a failure on its last test have different verdict keys';
+    like $key->( 'NoCoverage', undef ), qr/\A[0-9a-f]{64}\z/,
+      'a run without covering tests stores its NoCoverage verdict';
+    is $key->( 'NoCoverage', undef, 't/add.t' ), undef,
+      'tests that never loaded the mutant leave a verdict that a run without them would not repeat';
     my @entries;
 
     for my $case (
@@ -505,6 +509,18 @@ subtest 'each saved verdict requires the observations that justify its status' =
     is $reuse->( $cache, $uncovered, ['t/add.t'] ),  undef, 'a newly covering test invalidates an uncovered result';
     is $reuse->( { %$cache, shared => 'another environment' }, $uncovered, [] ), undef,
       'an uncovered result still depends on the original project and interpreter';
+    {
+        my $mutation = Test::Mutation::Store::Key::digest(
+            $uncovered->id, $uncovered->replacement, $cache->{targets}{ $uncovered->path },
+            $uncovered->scope->@*,
+            $uncovered->comparable || 0,
+            @{ $uncovered->introduced_call || [] }
+        );
+        local $cache->{records}{ $uncovered->id }{inputs} =
+          Test::Mutation::Store::Key::digest( $cache->{shared}, $mutation, 'none' );
+        is $reuse->( $cache, $uncovered, [] ), undef,
+          'an uncovered result under the earlier key, which covering tests could have saved, is measured again';
+    }
     my $saved = $reuse->( $cache, $uncovered, [] );
     $saved->{mutant} = Test::Mutation::Mutant->new( $uncovered->%*, comparable => 0 );
     ok !exists $saved->{observations}, 'an older verdict can omit its observation history';

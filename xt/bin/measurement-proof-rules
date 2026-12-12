@@ -67,8 +67,8 @@ sub write_windows_capture_rules (
     return;
 }
 
-sub write_cache_rules ( $name, $store, $runner ) {
-    my $rules = ProofRules::cache_verification_lean( $store, $runner );
+sub write_cache_rules ( $name, $store, $runner, $key = $store_key_source ) {
+    my $rules = ProofRules::cache_verification_lean( $store, $runner, $key );
     open my $output, '>:encoding(UTF-8)', "$ARGV[0]/$name.lean" or die "create $name: $!";
     print {$output} $rules or die "write $name: $!";
     close $output          or die "close $name: $!";
@@ -332,14 +332,38 @@ for my $case (
         '$run->{cache_mismatch} || $run->{cache_retry} || $interrupted',
         '$run->{cache_mismatch} || $interrupted'
     ],
+    [ CoveredNoCoverageStored => 'Runner', q{return if $status eq 'NoCoverage' && @$tests;}, q{} ],
+    [
+        ReuseWithoutKeyComparison => 'Runner',
+        'return unless defined $key && $key eq $record->{inputs};', 'return unless defined $key;'
+    ],
+    [
+        UnobservedCompileReadsReused => 'Runner',
+        'return if !defined $record->{compiler_inputs} && _may_read_at_compile_time( $run, $mutant->path );', q{}
+    ],
+    [
+        UncheckedCompileReads => 'Runner',
+        'return unless defined $digest && $digest eq $inputs->{$path};', 'return unless defined $digest;'
+    ],
+    [ KeyWithoutTestFacts => 'Runner', 'map { ( $_, $cache->{facts}{$_} ) } @needed', '@needed' ],
+    [
+        TestFactWithoutRunInputs => 'Runner',
+        'digest( $shared, $test, $test_digest, @digests )', 'digest( $test, $test_digest, @digests )'
+    ],
+    [ KilledKeyThroughEveryTest => 'Runner', 'splice @needed, $index + 1;',               q{} ],
+    [ DetectorHintsUnderCache   => 'Runner', '$config->cache || $filtered ? {} : $hints', '$filtered ? {} : $hints' ],
+    [ UnframedDigestParts       => 'Key',    '$sha->add( length($bytes) . q{:} . $bytes );', '$sha->add($bytes);' ],
+    [
+        UnmarkedDetectorKey => 'Runner',
+        q{$mutation = Test::Mutation::Store::Key::digest( $mutation, 'through-detector' );}, q{}
+    ],
   )
 {
     my ( $name, $module, $before, $after ) = @$case;
-    my ( $store, $runner ) = @source{qw(Store Runner)};
-    my $altered = $module eq 'Store' ? \$store : \$runner;
-    my $count   = $$altered =~ s/\Q$before\E/$after/g;
+    my %altered = ( Store => $source{Store}, Runner => $source{Runner}, Key => $store_key_source );
+    my $count   = $altered{$module} =~ s/\Q$before\E/$after/g;
     die "expected one cache source change for $name in $module" unless $count == 1;
-    write_cache_rules( $name, $store, $runner );
+    write_cache_rules( $name, @altered{qw(Store Runner Key)} );
 }
 
 write_report_compiler_rules('ReportCompilerBoundaryRules');
@@ -1811,6 +1835,135 @@ for my $case (
     my ( $name, $before, $after ) = @$case;
     my $altered = altered_windows_source( $name, $windows_job_source, $before, $after );
     write_windows_capture_rules( $name, $windows_capture_source, $altered );
+}
+
+my %verdict_source = (
+    verdict => Test::Mutation::Source::read_bytes('lib/Test/Mutation/Verdict.pm'),
+    tap     => $tap_source,
+    pool    => $source{Pool},
+    runner  => $source{Runner},
+    score   => Test::Mutation::Source::read_bytes('lib/Test/Mutation/Score.pm'),
+);
+
+sub write_verdict_rules ( $name, %override ) {
+    my %input = ( %verdict_source, %override );
+    my $rules = ProofRules::verdict_lean( @input{qw(verdict tap pool runner score)} );
+    open my $output, '>:encoding(UTF-8)', "$ARGV[0]/$name.lean" or die "create $name: $!";
+    print {$output} $rules or die "write $name: $!";
+    close $output          or die "close $name: $!";
+    return;
+}
+
+write_verdict_rules('VerdictRules');
+my $unserved       = 'return \%next                                                  if !$outcome->{served};';
+my $timed_out_call = 'return _timed_out( \%next, $test, $outcome->{served}, $limit ) if defined $limit;';
+my $killed_line    = q[    return $decide->( 'Killed', undef, "$test failed" ) if $outcome->{result} eq 'fail';] . "\n";
+my ($load_check)   = $verdict_source{verdict} =~ /^(    if \( \$outcome->\{load_failed\} \) \{\n.*?^    \}\n)/ms
+  or die 'cannot find the load check of a step';
+my $bypass_return =
+    q[    return $decide->( 'NoVerdict', 'loaded-around-hook', "$test loaded the target without the hook" )]
+  . "\n      if \$outcome->{bypassed};\n";
+my $invalid_call_return =
+    q[    return $decide->( 'CompileError', 'parse', "the introduced function $outcome->{invalid_call} is undefined" )]
+  . "\n      if defined \$outcome->{invalid_call};\n";
+my ($read_check) = $verdict_source{verdict} =~ /^(    if \( defined \$outcome->\{read_check\} \) \{\n.*?^    \}\n)/ms
+  or die 'cannot find the read check of a step';
+my $limit_return = "    my \$limit = limit( \$outcome->{result} );\n    $timed_out_call\n";
+
+for my $case (
+    [ OneTimeoutTried => verdict => undef, 'my $TIMEOUTS_TRIED = 2;', 'my $TIMEOUTS_TRIED = 1;' ],
+    [ NoTimeoutTried  => verdict => undef, 'my $TIMEOUTS_TRIED = 2;', 'my $TIMEOUTS_TRIED = 0;' ],
+    [
+        ThirdTimeoutWaits => verdict => '_timed_out',
+        'return $state{timeouts} < $TIMEOUTS_TRIED', 'return $state{timeouts} <= $TIMEOUTS_TRIED'
+    ],
+    [ UnguardedDecidedState => verdict => 'step', "    return \$state if defined \$state->{status};\n", q{} ],
+    [
+        SurvivedWithoutLoad => verdict => 'conclude',
+        q[status => 'Survived' } if $state->{served};],
+        q[status => 'Survived' } if $state->{tests};]
+    ],
+    [
+        ServedBeforeLoadCheck => verdict => 'step',
+        "$unserved\n\n    \$next{served} = 1;\n", "\$next{served} = 1;\n    $unserved\n\n"
+    ],
+    [
+        UnservedTimeoutIgnored => verdict => 'step',
+        "$timed_out_call\n    $unserved\n", "$unserved\n    $timed_out_call\n"
+    ],
+    [ LoadFailureAfterFail => verdict => 'step', $load_check . $killed_line, $killed_line . $load_check ],
+    [
+        SwappedConflictWait => verdict => 'step',
+        q[if $anomaly->{reason} ne 'conflicting-test';], q[if $anomaly->{reason} eq 'conflicting-test';]
+    ],
+    [
+        LaterTimeoutReplacesWaiting => verdict => '_timed_out',
+        q[$waiting = $result if !$waiting || ( $served && $waiting->{status} ne 'Timeout' );], q[$waiting = $result;]
+    ],
+    [
+        UncountedTimeout => verdict => '_timed_out',
+        'timeouts => $next->{timeouts} + 1', 'timeouts => $next->{timeouts} + 0'
+    ],
+    [
+        PlanRevivesFailedStream => tap => undef,
+        '[qw(planned planned failed closed failed failed)]', '[qw(planned planned failed closed failed closed)]'
+    ],
+    [
+        DeadlineBeforeStop => pool => '_supervise',
+        "        \$task->{stop_on_failure} && Test::Mutation::Tap::failed_already( \$slot->{tap} ) ? 'stopped'\n"
+          . "      : defined \$slot->{deadline} && \$now >= \$slot->{deadline}                          ? 'timed_out'\n",
+        "        defined \$slot->{deadline} && \$now >= \$slot->{deadline}                          ? 'timed_out'\n"
+          . "      : \$task->{stop_on_failure} && Test::Mutation::Tap::failed_already( \$slot->{tap} ) ? 'stopped'\n"
+    ],
+    [
+        DetectedDuplicatesGrouped => verdict => 'conclude_inventory',
+        q[if ( defined $code && Test::Mutation::Status::of( $entry->{status} )->role eq 'undetected' ) {],
+        'if ( defined $code ) {'
+    ],
+    [
+        RecordedDetectorTrial => runner => '_observation_record_transition',
+        "\n      && Test::Mutation::Verdict::final( \$job->{verdict} ) eq 'Killed';", q{;}
+    ],
+    [
+        InvalidCallBeforeBypass => verdict => 'step',
+        $bypass_return . $invalid_call_return, $invalid_call_return . $bypass_return
+    ],
+    [
+        ReadCheckBeforeInvalidCall => verdict => 'step',
+        $invalid_call_return . $read_check, $read_check . $invalid_call_return
+    ],
+    [ LimitBeforeReadCheck => verdict => 'step', $read_check . $limit_return, $limit_return . $read_check ],
+    [
+        SwappedCoverageReasons => verdict => 'conclude',
+        q[$state->{tests} ? 'not-loaded' : 'unreached'], q[$state->{tests} ? 'unreached' : 'not-loaded']
+    ],
+    [
+        SwappedLimitReasons => verdict => undef,
+        q[( timeout => 'time-limit', overflow => 'output-limit' )],
+        q[( timeout => 'output-limit', overflow => 'time-limit' )]
+    ],
+    [
+        BailOutForgotten => tap => 'failed_already',
+        q[$state->{phase} eq 'failed' || $state->{bailed} ? 1 : 0], q[$state->{phase} eq 'failed' ? 1 : 0]
+    ],
+    [
+        OverflowBeforeTimeout => runner => '_ending',
+        "    return 'timeout'  if \$result->{timed_out};\n    return 'overflow' if \$result->{overflowed};\n",
+        "    return 'overflow' if \$result->{overflowed};\n    return 'timeout'  if \$result->{timed_out};\n"
+    ],
+    [
+        InvertedDetectorRelease => runner => '_observation_release_transition',
+        q[!defined $job->{detector} ? 'record' : 'release'], q[defined $job->{detector} ? 'record' : 'release']
+    ],
+    [ DuplicateKeptBesideIgnored => verdict => 'conclude_inventory', "                next;\n", q{} ],
+  )
+{
+    my ( $name, $input, $scope, $before, $after ) = @$case;
+    my $altered =
+      defined $scope
+      ? ProofRules::replace_in_perl_subroutine( $verdict_source{$input}, $scope, $before, $after )
+      : altered_boundary_source( $name, $verdict_source{$input}, $before, $after );
+    write_verdict_rules( $name, $input => $altered );
 }
 
 my %pattern_flag_source = (

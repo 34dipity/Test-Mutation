@@ -56,7 +56,7 @@ my %NEVER_A_CALL =
   __PACKAGE__ __FILE__ __LINE__ __SUB__ __CLASS__);
 
 # The operators whose whole right operand the analysis names when it is a number, for the operands that leave a value alone.
-my %ARITHMETIC = map { $_ => 1 } qw(+ - * / % **);
+my %ARITHMETIC = map { $_ => 1 } qw(+ - * / % ** += -= *= /= %= **=);
 my %SHIFT      = map { $_ => 1 } qw(<< >>);
 
 # An operator that has no other use than before its operand, so the parse of its siblings may leave it without a place.
@@ -1182,7 +1182,23 @@ sub _right_number ($place) {
     my $number = _alone( $place, 'after' );
     return {} if !_is_number($number);
     my $value = $number->literal;
-    return defined $value ? { right => 0 + $value } : {};
+    return defined $value ? { right => 0 + $value, _integer_scope( $place->{unit}{elements}[0] ) } : {};
+}
+
+# use integer truncates the operands of most arithmetic operators within its lexical scope, though not those of the power operator.
+# The nearest use or no of the pragma before the statement, in its own block or an enclosing one, decides.
+sub _integer_scope ($element) {
+    my $node = $element;
+    while ($node) {
+        my $prior = $node->isa('PPI::Statement') ? $node->sprevious_sibling : undef;
+        while ($prior) {
+            return $prior->type eq 'use' ? ( integer => 1 ) : ()
+              if $prior->isa('PPI::Statement::Include') && ( $prior->module || q{} ) eq 'integer';
+            $prior = $prior->sprevious_sibling;
+        }
+        $node = $node->parent;
+    }
+    return;
 }
 
 # The two branches of a conditional, with the places of its question mark and its colon.
@@ -1428,7 +1444,7 @@ sub _return_site ( $context, $scope, $keyword, @rest ) {
         last if _is_semicolon($child) || _is_word( $child, \%MODIFIER );
         push @expression, $child;
     }
-    return if !@expression;
+    return if !@expression || _empty_lists(@expression);
 
     my ( $start, $end ) = _span( $context, _edge_tokens( @expression[ 0, -1 ] ) ) or return;
     my $literal =
@@ -1442,6 +1458,16 @@ sub _return_site ( $context, $scope, $keyword, @rest ) {
         facts => { defined $literal ? ( literal => $literal ) : (), _anchors( $context, $keyword ) },
     );
     return;
+}
+
+# A return of nothing but empty lists, such as return () or return ((), ()), returns what a bare return returns.
+sub _empty_lists (@elements) {
+    for my $element (@elements) {
+        next     if _is_operator( $element, ',' );
+        return 0 if !$element->isa('PPI::Structure::List') && !$element->isa('PPI::Statement');
+        return 0 if !_empty_lists( $element->schildren );
+    }
+    return 1;
 }
 
 sub _statement_site ( $context, $segment ) {

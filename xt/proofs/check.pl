@@ -23,7 +23,7 @@ local $ENV{LEAN_PATH} = $work;
 File::Copy::copy( "$inputs/$_", $_ )
   or die "copy $_: $!"
   for
-  qw(Measurement.lean Contracts.lean CacheVerification.lean CacheVerificationContracts.lean ReportCompilerBoundaries.lean ReportCompilerBoundariesContracts.lean SelfMeasurementMemory.lean SelfMeasurementMemoryContracts.lean BoundedProcessCapture.lean BoundedProcessCaptureContracts.lean BoundedWindowsProcessCapture.lean BoundedWindowsProcessCaptureContracts.lean PublicationRules.lean Publication.lean PublicationContracts.lean PatternFlagCore.lean PatternFlags.lean PatternFlagsContracts.lean PosixDeadlines.lean PosixDeadlinesContracts.lean Outcome.lean OutcomeContracts.lean);
+  qw(Measurement.lean Contracts.lean CacheVerification.lean CacheVerificationContracts.lean ReportCompilerBoundaries.lean ReportCompilerBoundariesContracts.lean SelfMeasurementMemory.lean SelfMeasurementMemoryContracts.lean BoundedProcessCapture.lean BoundedProcessCaptureContracts.lean BoundedWindowsProcessCapture.lean BoundedWindowsProcessCaptureContracts.lean PublicationRules.lean Publication.lean PublicationContracts.lean VerdictCore.lean Verdict.lean VerdictContracts.lean PatternFlagCore.lean PatternFlags.lean PatternFlagsContracts.lean PosixDeadlines.lean PosixDeadlinesContracts.lean Outcome.lean OutcomeContracts.lean);
 
 sub run_lean ($module) {
     my $started = elapsed_ticks();
@@ -111,6 +111,12 @@ sub publication_rules ($variant) {
     return;
 }
 
+sub verdict_rules ($variant) {
+    File::Copy::copy( "$inputs/$variant.lean", 'VerdictRules.lean' ) or die "copy $variant: $!";
+    checked('VerdictRules');
+    return;
+}
+
 sub pattern_flag_rules ($variant) {
     File::Copy::copy( "$inputs/$variant.lean", 'PatternFlagRules.lean' ) or die "copy $variant: $!";
     checked('PatternFlagRules');
@@ -151,7 +157,7 @@ verify_axioms( 'BoundedWindowsProcessCaptureContracts', 'BoundedWindowsProcessCa
 cache_rules('CacheVerificationRules');
 checked('CacheVerification');
 verify_axioms( 'CacheVerificationContracts', 'CacheVerification',
-    qw(stableInventoryGenerationCoveredWithinRounds interruptionReplaysPending interruptedStateIsUnchanged acceptedSnapshotUsesSameGeneration staleSnapshotCannotBegin staleSnapshotCannotPublish completeAgreementClearsPending nextAcceptedSampleUsesSuccessorSequence partialAgreementRetries malformedAgreementRetries partialMismatchInvalidates malformedPartialMismatchInvalidates lateSameGenerationMismatchInvalidates staleGenerationCompletionIsNoOp rollbackIdentity publicationRequiresAcceptedAgreement staleCompletionRetriesWithoutCache generationCoverageIsSourceBound snapshotReadIsSourceBound snapshotBeginIsSourceBound snapshotRetryIsSourceBound serializedTransactionIsSourceBound replayGenerationIsSourceBound tokenIdentityIsSourceBound agreementGuardIsSourceBound mismatchGuardIsSourceBound atomicRejectionIsSourceBound rollbackIsSourceBound interruptionIsSourceBound observationSetIsSourceBound completeSampleIsSourceBound mismatchDominanceIsSourceBound publicationGateIsSourceBound staleRetryIsSourceBound)
+    qw(stableInventoryGenerationCoveredWithinRounds interruptionReplaysPending interruptedStateIsUnchanged acceptedSnapshotUsesSameGeneration staleSnapshotCannotBegin staleSnapshotCannotPublish completeAgreementClearsPending nextAcceptedSampleUsesSuccessorSequence partialAgreementRetries malformedAgreementRetries partialMismatchInvalidates malformedPartialMismatchInvalidates lateSameGenerationMismatchInvalidates staleGenerationCompletionIsNoOp rollbackIdentity publicationRequiresAcceptedAgreement staleCompletionRetriesWithoutCache generationCoverageIsSourceBound snapshotReadIsSourceBound snapshotBeginIsSourceBound snapshotRetryIsSourceBound serializedTransactionIsSourceBound replayGenerationIsSourceBound tokenIdentityIsSourceBound agreementGuardIsSourceBound mismatchGuardIsSourceBound atomicRejectionIsSourceBound rollbackIsSourceBound interruptionIsSourceBound observationSetIsSourceBound completeSampleIsSourceBound mismatchDominanceIsSourceBound publicationGateIsSourceBound staleRetryIsSourceBound reusedVerdictEqualsRerun killedReuseNeedsOnlyTestsThroughDetector noCoverageReuseRequiresNoTests partDigestIsInjective reuseShapeIsSourceBound)
 );
 publication_rules('PublicationRules');
 checked('Publication');
@@ -167,6 +173,12 @@ memory_rules('SelfMeasurementMemoryRules');
 checked('SelfMeasurementMemory');
 verify_axioms( 'SelfMeasurementMemoryContracts', 'SelfMeasurementMemory',
     qw(stableCountersContinue changedCountersFailClosed unreadableCountersFailClosed exitedCommandPreservesStatus stopSequenceAlwaysReaps stopSequenceIsBounded perProcessLimitIsSourceBound aggregateLimitIsSourceBound liveCounterPollingIsSourceBound readFailureStopIsSourceBound changedCounterStopIsSourceBound exactChildTargetIsSourceBound boundedEscalationIsSourceBound terminalReapIsSourceBound reportGateIsSourceBound productionMemoryBoundariesAreSourceBound tapReaderIsCutIndependent tapReaderHoldsTheBound tapReaderIsSourceBound tapBlockIsSourceBound poolBuffersAreSourceBound overlongTestOverflowIsSourceBound keptTestBytesFitTheAddressSpace)
+);
+checked('VerdictCore');
+verdict_rules('VerdictRules');
+checked('Verdict');
+verify_axioms( 'VerdictContracts', 'Verdict',
+    qw(stopAtFirstDecision laterObservationsChangeNothing neutralObservationsDecideNothing neutralInsertion skippingATestThatNeverLoads skippingATestThatNeverReaches timeoutBudget stepNeverDecidesUndetected killedFromStart failedStaysFailed stopOnFailureKeepsTheVerdict stopWinsTheTurn stopOnFailureResult sameObservationsSameVerdict scoreIgnoresTheRepresentative detectorKeepsKilled detectorOutcome detectorKeepsUndetected detectorWithDeterminism detectorTurnsSurvivedIntoKilledOnlyIf neutralChangesTheCoverageReason lineModeSkipChangesTheStatus planThenPassingTestPasses planAfterFailureFails representativeDecidesTheShownStatus timeoutTrialKeepsKilled detectorTurnsTimeoutIntoKilled detectorTurnsNoVerdictIntoKilled timeoutsTriedIsTwo oneTimeoutThenFailKills twoTimeoutsEndTheWork anomalyBeforeBypass bypassBeforeInvalidCall invalidCallBeforeReadCheck readCheckBeforeLimit limitBeforeServed unservedFailDecidesNothing loadFailureBeforeFail conflictWaits servedTimeoutOutranksUnserved conflictAndTimeoutOrder survivedNeedsALoad guardKeepsTheFirstDecision servedAfterLoadKeepsSkipsNeutral survivedNeedsLoadKeepsSkipsNeutral countedTimeoutsEndTheWork waitingBelowTheBudgetKeepsIt positiveBudgetKeepsIt failedRowsKeepTheFailure stopFirstKeepsTheFailure undetectedGroupsKeepTheScore trialNeedsKilledKeepsKilled stepOrderIsSourceBound concludeIsSourceBound timeoutResultIsSourceBound tapFailureIsSourceBound poolEndingIsSourceBound detectorIsSourceBound inventoryIsSourceBound productionVerdictRulesAreSourceBound)
 );
 checked('PatternFlagCore');
 pattern_flag_rules('PatternFlagRules');
@@ -198,6 +210,8 @@ replayed(qw(ReportCompilerBoundaryRules ReportCompilerBoundaries ReportCompilerB
   or die "report and compiler boundary kernel replay failed: $?";
 replayed(qw(SelfMeasurementMemoryRules SelfMeasurementMemory SelfMeasurementMemoryContracts)) == 0
   or die "self-measurement memory kernel replay failed: $?";
+replayed(qw(VerdictCore VerdictRules Verdict VerdictContracts)) == 0
+  or die "verdict kernel replay failed: $?";
 replayed(qw(PatternFlagCore PatternFlagRules PatternFlags PatternFlagsContracts)) == 0
   or die "pattern flag kernel replay failed: $?";
 replayed(qw(PosixDeadlineRules PosixDeadlines PosixDeadlinesContracts)) == 0
@@ -871,6 +885,16 @@ for my $case (
     [ IgnoredStaleSnapshotStart        => 'snapshotRetryIsSourceBound' ],
     [ IgnoredAgreementCompletion       => 'publicationGateIsSourceBound', 'staleRetryIsSourceBound' ],
     [ StaleCompletionKeepsCache        => 'staleRetryIsSourceBound',      'snapshotRetryIsSourceBound' ],
+    [ CoveredNoCoverageStored          => 'reusedVerdictEqualsRerun',     'noCoverageReuseRequiresNoTests' ],
+    [ ReuseWithoutKeyComparison        => 'reusedVerdictEqualsRerun' ],
+    [ UnobservedCompileReadsReused     => 'reusedVerdictEqualsRerun' ],
+    [ UncheckedCompileReads            => 'reusedVerdictEqualsRerun' ],
+    [ KeyWithoutTestFacts              => 'reusedVerdictEqualsRerun' ],
+    [ TestFactWithoutRunInputs         => 'reusedVerdictEqualsRerun' ],
+    [ KilledKeyThroughEveryTest        => 'killedReuseNeedsOnlyTestsThroughDetector' ],
+    [ DetectorHintsUnderCache          => 'reusedVerdictEqualsRerun' ],
+    [ UnframedDigestParts              => 'partDigestIsInjective' ],
+    [ UnmarkedDetectorKey              => 'reuseShapeIsSourceBound' ],
   )
 {
     my ( $variant, @obligations ) = @$case;
@@ -1051,6 +1075,65 @@ for my $case (
 {
     my ( $variant, @obligations ) = @$case;
     rejects_at( $variant, 'Publication', \&publication_rules, $publication_declaration, \@obligations );
+}
+my $verdict_declaration = declarations('Verdict.lean');
+for my $case (
+    [
+        OneTimeoutTried => qw(conflictAndTimeoutOrder oneTimeoutThenFailKills servedTimeoutOutranksUnserved
+          timeoutTrialKeepsKilled timeoutsTriedIsTwo)
+    ],
+    [
+        NoTimeoutTried => qw(conflictAndTimeoutOrder oneTimeoutThenFailKills servedTimeoutOutranksUnserved timeoutBudget
+          timeoutTrialKeepsKilled timeoutsTriedIsTwo)
+    ],
+    [ ThirdTimeoutWaits => qw(detectorTurnsTimeoutIntoKilled timeoutBudget twoTimeoutsEndTheWork) ],
+    [
+        UnguardedDecidedState => qw(detectorKeepsUndetected detectorTurnsNoVerdictIntoKilled
+          detectorTurnsSurvivedIntoKilledOnlyIf detectorTurnsTimeoutIntoKilled detectorWithDeterminism
+          laterObservationsChangeNothing neutralInsertion neutralObservationsDecideNothing skippingATestThatNeverLoads
+          skippingATestThatNeverReaches stepNeverDecidesUndetected stopAtFirstDecision timeoutBudget twoTimeoutsEndTheWork)
+    ],
+    [
+        SurvivedWithoutLoad => qw(neutralChangesTheCoverageReason neutralInsertion neutralObservationsDecideNothing
+          skippingATestThatNeverLoads skippingATestThatNeverReaches survivedNeedsALoad)
+    ],
+    [
+        ServedBeforeLoadCheck => qw(neutralChangesTheCoverageReason neutralInsertion neutralObservationsDecideNothing
+          skippingATestThatNeverLoads survivedNeedsALoad)
+    ],
+    [ UnservedTimeoutIgnored => qw(limitBeforeServed) ],
+    [ LoadFailureAfterFail   => qw(loadFailureBeforeFail) ],
+    [
+        SwappedConflictWait =>
+          qw(anomalyBeforeBypass conflictAndTimeoutOrder conflictWaits detectorTurnsNoVerdictIntoKilled)
+    ],
+    [ LaterTimeoutReplacesWaiting => qw(servedTimeoutOutranksUnserved) ],
+    [
+        UncountedTimeout => qw(detectorTurnsTimeoutIntoKilled limitBeforeServed timeoutBudget twoTimeoutsEndTheWork)
+    ],
+    [
+        PlanRevivesFailedStream => qw(failedStaysFailed planAfterFailureFails stopOnFailureKeepsTheVerdict
+          stopOnFailureResult)
+    ],
+    [ DeadlineBeforeStop        => qw(stopOnFailureResult stopWinsTheTurn) ],
+    [ DetectedDuplicatesGrouped => qw(scoreIgnoresTheRepresentative) ],
+    [
+        RecordedDetectorTrial => qw(detectorKeepsKilled detectorKeepsUndetected detectorOutcome
+          detectorTurnsSurvivedIntoKilledOnlyIf detectorWithDeterminism timeoutTrialKeepsKilled)
+    ],
+    [ InvalidCallBeforeBypass    => qw(stepOrderIsSourceBound) ],
+    [ ReadCheckBeforeInvalidCall => qw(stepOrderIsSourceBound) ],
+    [ LimitBeforeReadCheck       => qw(stepOrderIsSourceBound) ],
+    [ SwappedCoverageReasons     => qw(concludeIsSourceBound) ],
+    [ SwappedLimitReasons        => qw(timeoutResultIsSourceBound) ],
+    [ BailOutForgotten           => qw(tapFailureIsSourceBound) ],
+    [ OverflowBeforeTimeout      => qw(poolEndingIsSourceBound) ],
+    [ InvertedDetectorRelease    => qw(detectorIsSourceBound) ],
+    [ DuplicateKeptBesideIgnored => qw(inventoryIsSourceBound) ],
+  )
+{
+    my ( $variant, @obligations ) = ( $case->@*, 'productionVerdictRulesAreSourceBound' );
+    rejects_at( $variant, 'Verdict', \&verdict_rules, $verdict_declaration, \@obligations );
 }
 my $pattern_flag_declaration = declarations('PatternFlags.lean');
 for my $case (
