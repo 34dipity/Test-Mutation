@@ -68,13 +68,10 @@ subtest 'both converters keep every name that a code page holds and agree on it'
         }
         my @leads  = $page == 932 ? ( 0x81 .. 0x9f, 0xe0 .. 0xfc ) : $page == 65001 ? ( 0xc2 .. 0xdf ) : ();
         my @trails = $page == 932 ? ( 0x40 .. 0x7e, 0x80 .. 0xfc ) : ( 0x80 .. 0xbf );
-        my @bytes  = (
-            ( map { chr } 0x80 .. 0xff ),
-            map {
-                my $lead = $_;
-                map { chr($lead) . chr } @trails
-            } @leads
-        );
+        my @bytes  = map { chr } 0x80 .. 0xff;
+        for my $lead (@leads) {
+            push @bytes, map { chr($lead) . chr } @trails;
+        }
         for my $sequence (@bytes) {
             my $rest   = $sequence;
             my $native = "C:/$sequence";
