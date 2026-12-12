@@ -348,6 +348,21 @@ raised(
         );
     }
 );
+{
+    my $pair = directory(
+        'lib/Pair.pm' => "package Pair;\nsub one { return 1 + 2 }\n1;\n",
+        't/pair.t'    => "use Test::More;\nok 1;\ndone_testing;\n"
+    );
+    require Test::Mutation::Mutant::Generator;
+    no warnings 'redefine';
+    local *Test::Mutation::Mutant::Generator::_id = sub (@) { return '0' x 12 };    ## no critic (Variables::ProtectPrivateVars)
+    raised(
+        sub {
+            Test::Mutation::Select::resolve(
+                config => Test::Mutation::Settings::of_call( { root => $pair, cache => 0 } ) );
+        }
+    );
+}
 
 # The comments that suppress mutants: every refusal of the grammar in one file, and the two settings that ask for more.
 my $noted = join "\n", 'package Noted;', '## use mutate', 'sub one { return $_[0] + 1 }    ## no mutate (nonesuch)',
