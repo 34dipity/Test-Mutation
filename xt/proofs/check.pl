@@ -12,7 +12,7 @@ local $ENV{LEAN_PATH} = $work;
 File::Copy::copy( "$inputs/$_", $_ )
   or die "copy $_: $!"
   for
-  qw(Measurement.lean Contracts.lean CacheVerification.lean CacheVerificationContracts.lean ReportCompilerBoundaries.lean ReportCompilerBoundariesContracts.lean SelfMeasurementMemory.lean SelfMeasurementMemoryContracts.lean BoundedProcessCapture.lean BoundedProcessCaptureContracts.lean BoundedWindowsProcessCapture.lean BoundedWindowsProcessCaptureContracts.lean PublicationRules.lean Publication.lean PublicationContracts.lean PatternFlagCore.lean PatternFlags.lean PatternFlagsContracts.lean);
+  qw(Measurement.lean Contracts.lean CacheVerification.lean CacheVerificationContracts.lean ReportCompilerBoundaries.lean ReportCompilerBoundariesContracts.lean SelfMeasurementMemory.lean SelfMeasurementMemoryContracts.lean BoundedProcessCapture.lean BoundedProcessCaptureContracts.lean BoundedWindowsProcessCapture.lean BoundedWindowsProcessCaptureContracts.lean PublicationRules.lean Publication.lean PublicationContracts.lean PatternFlagCore.lean PatternFlags.lean PatternFlagsContracts.lean CoverageRecord.lean CoverageRecordContracts.lean);
 
 sub run_lean ($module) {
     open my $process, q{-|}, 'lean', '-DwarningAsError=true', '-o', "$module.olean", "$module.lean"
@@ -82,6 +82,12 @@ sub pattern_flag_rules ($variant) {
     return;
 }
 
+sub coverage_record_rules ($variant) {
+    File::Copy::copy( "$inputs/$variant.lean", 'CoverageRecordRules.lean' ) or die "copy $variant: $!";
+    checked('CoverageRecordRules');
+    return;
+}
+
 my %allowed_axiom = map { $_ => 1 } qw(propext Classical.choice Quot.sound);
 
 sub verify_axioms ( $module, $namespace, @obligations ) {
@@ -139,6 +145,11 @@ checked('PatternFlags');
 verify_axioms( 'PatternFlagsContracts', 'PatternFlags',
     qw(knownSpellingsHaveLeaves arrangementsAreModeled unreadLeafKeepsStep unreadFlagKeepsEnds unreadFlagKeepsMatch readersByFlagIsSourceBound spellingsComeFromTheTablesIsSourceBound unreadChecksEveryTokenIsSourceBound escapedDelimiterReadsEveryFlagIsSourceBound lineFlagModifierReadsEveryFlagIsSourceBound regexpObjectsKeepFlagsIsSourceBound flagFactFollowsTheRuleIsSourceBound unreadFlagYieldsNoMutantIsSourceBound productionPatternFlagRulesAreSourceBound)
 );
+coverage_record_rules('CoverageRecordRules');
+checked('CoverageRecord');
+verify_axioms( 'CoverageRecordContracts', 'CoverageRecord',
+    qw(recordIsUnion recordIgnoresStreamOrder selectionReadsTheUnion everyRuleKeepsTheUnion oneRecordForAllStreamsIsSourceBound servedKeepsHitsIsSourceBound hitAddsItsLineIsSourceBound onlyHitWritesHitsIsSourceBound)
+);
 system( 'leanchecker',
     qw(Rules Measurement Contracts BoundedProcessCaptureRules BoundedProcessCapture BoundedProcessCaptureContracts) )
   == 0
@@ -156,6 +167,8 @@ system( 'leanchecker', qw(SelfMeasurementMemoryRules SelfMeasurementMemory SelfM
   or die "self-measurement memory kernel replay failed: $?";
 system( 'leanchecker', qw(PatternFlagCore PatternFlagRules PatternFlags PatternFlagsContracts) ) == 0
   or die "pattern flag kernel replay failed: $?";
+system( 'leanchecker', qw(CoverageRecordRules CoverageRecord CoverageRecordContracts) ) == 0
+  or die "coverage record kernel replay failed: $?";
 
 sub declarations ($path) {
     open my $model, '<', $path or die "read $path: $!";
@@ -918,6 +931,17 @@ for my $case (
     my ( $variant, @obligations ) = @$case;
     rejects_at( $variant, 'PatternFlags', \&pattern_flag_rules,
         $pattern_flag_declaration, \@obligations, [ @obligations, 'productionPatternFlagRulesAreSourceBound' ] );
+}
+my $coverage_record_declaration = declarations('CoverageRecord.lean');
+for my $case (
+    [ ResetRecordPerStream => 'recordIsUnion', 'oneRecordForAllStreamsIsSourceBound' ],
+    [ ResetSeenPathHits    => 'recordIsUnion', 'servedKeepsHitsIsSourceBound' ],
+    [ DropHit              => 'recordIsUnion', 'hitAddsItsLineIsSourceBound' ],
+    [ ResetHitsOnLoad      => 'recordIsUnion', 'onlyHitWritesHitsIsSourceBound' ],
+  )
+{
+    my ( $variant, @obligations ) = @$case;
+    rejects_at( $variant, 'CoverageRecord', \&coverage_record_rules, $coverage_record_declaration, \@obligations );
 }
 chdir $inputs or die "leave $work: $!";
 die join( "\n\n", @counterexample_failures ) . "\n" if @counterexample_failures;

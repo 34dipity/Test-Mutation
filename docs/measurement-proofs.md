@@ -158,6 +158,26 @@ The analysis marks a flag unread only when the rule finds it unread, and the mut
 A counterexample for each table and each guard breaks the theorem that depends on it.
 `t/assumptions/pattern-flags.t` checks the compiler and the matches of perl for the steps of the model.
 
+## Coverage records
+
+`Record::parse` folds every interpreter stream of every record file of a task into one record.
+The model reads a stream as the records that reach a handler: a hit names a line of a path, and a load serves a path.
+`recordIsUnion` proves that the hit lines of the record equal `compactCoverage` of the hit lines of the streams.
+`recordIgnoresStreamOrder` proves that every order of the streams gives the same record.
+`selectionReadsTheUnion` proves that the record of a test reaches a span of lines exactly when one of its streams hit one of those lines.
+`everyRuleKeepsTheUnion` gives, for each rule, streams whose record loses a line of the union without that rule.
+
+The Perl source supplies four rules.
+`oneRecordForAllStreams` requires `parse` to declare one record with an empty served map, apply every record of every stream to it, and return it.
+`servedKeepsHits` requires `_served` to create the entry of a path only when the record has none.
+`hitAddsItsLine` requires the only `hit` handler to serve its path and set its line.
+`onlyHitWritesHits` requires the `seen` and `blind` handlers to only clear the trace of the entry that `_served` returns, and the rest of the module to name neither the served map nor the hits.
+Counterexamples start the served map again for each stream, start the entry of a seen path again, drop the line of a hit, and clear the hits on a load.
+Each one fails `recordIsUnion` and the theorem of its rule.
+
+The model takes the streams that `_interpreter_streams` returns as given, and `Coverage::tests_for` stays outside the source rules.
+The rules read the source text, so another handler that replaces the whole record without naming the served map or the hits passes them.
+
 ## Test the assertions
 
 Run `mise x -- prove -l xt/test-strength.t`.
