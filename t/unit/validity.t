@@ -93,9 +93,8 @@ subtest 'every change of a small text has the name of the text it leaves' => sub
                 for my $replacement (@replacements) {
                     my $name = change( $file, $start, $original, $replacement );
                     $name = 'none' if !defined $name;
-                    my $result = $file;
-                    substr( $result, $start, $end - $start ) = $replacement;
-                    my $edit = join ' ', $start, $end, unpack 'H*', Encode::encode( 'UTF-8', $replacement );
+                    my $result = substr( $file, 0, $start ) . $replacement . substr $file, $end;
+                    my $edit   = join ' ', $start, $end, unpack 'H*', Encode::encode( 'UTF-8', $replacement );
                     push $by_name{$name}->@*,   $edit;
                     push $by_text{$result}->@*, $edit;
                     $count++;
