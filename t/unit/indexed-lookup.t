@@ -62,7 +62,7 @@ subtest 'an updated analysis rule appears in the catalog while previous verdicts
     like $show->{stdout}, qr/^Last result: Killed\nMeasured at: \S+/m,
       'the dated verdict of an unchanged mutant survives';
     my $current = Test::Mutation::Runner::run( $config, sub { } );
-    isnt $current->catalog_digest, $prior->catalog_digest, 'a prior report cannot refresh a different catalog';
+    isnt $current->catalog_digest, $prior->catalog_digest, 'a changed analysis rule changes the catalog';
     isnt $current->measurement_digest, $prior->measurement_digest,
       'shards made under different analysis rules have different inputs';
 };
