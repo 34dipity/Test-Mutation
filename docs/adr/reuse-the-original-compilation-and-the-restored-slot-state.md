@@ -15,12 +15,13 @@ Record file signatures while copying the project into each slot.
 Walk the slot after a mutant finishes.
 Refresh the signatures of restored paths before returning the slot to the pool.
 Keep one original compilation per source and give waiting jobs its result and elapsed time.
-Compare uncovered mutants in the private compile workspace.
+Compile that original in the project for every job, and an uncovered mutant in the private compile workspace.
 
 ## Alternatives
 
 Walking before each mutant repeats a scan of a slot just restored.
 Separate original compilations repeat work and can impose different time limits on the same source.
+Compiled in an uncovered job's workspace, the original lost its relative inputs for later jobs.
 
 ## Consequences
 

@@ -345,6 +345,7 @@ Each step names its arguments in the order of its callers, and `_after_task` giv
 The rule counts each mention of the test in `_next_test`, so the task runs the test that the step chose.
 It also reads the statement of `_compile_task` that chooses the switch of an original from the configuration alone.
 The scheduler gives the syntax check and the code comparison of one original the same key, so a result that crosses the two kinds comes from the same switch.
+The key also leaves out the job, and the rule reads the statements that compile an original in the project whatever job asks.
 `jobEdgesAreKnown` counts each call that issues a task or enters a step in every subroutine that makes it, so a new call turns the rule off.
 The same rule requires the isolated repeat and the read check to end the job when `_next_test` returns no task.
 The inventory counts calls, so a follow-up that returns a task it already holds passes it.
@@ -393,6 +394,7 @@ The last two change another module: one gives a read operand the kind `0`, and o
 Five more keep the statements that a looser rule would read and change what they do.
 A block that never runs holds the increment of the index, another test reaches the task, and the kind chooses the switch of an original.
 Each checkpoint of the store returns before it saves.
+One more compiles an original in the private directory of a job without tests.
 Four more change the pool.
 `_flush` gives every checkpoint a false argument or removes a checkpoint that declined.
 A turn counts its checkpoints before the flush, and the start of a task forgets the other tasks.

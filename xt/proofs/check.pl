@@ -1256,6 +1256,7 @@ for my $case (
     [ IndexAdvancesInDeadCode          => 'tasksOfEveryJobAreBounded', 'recordAdvancesTheIndexIsSourceBound' ],
     [ AnotherTestReachesTheTask        => 'tasksOfEveryJobAreBounded', 'resultFollowsItsTaskIsSourceBound' ],
     [ KindChoosesTheSwitchOfAnOriginal => 'tasksOfEveryJobAreBounded', 'resultFollowsItsTaskIsSourceBound' ],
+    [ OriginalCompilesWhereItsJobDoes  => 'tasksOfEveryJobAreBounded', 'resultFollowsItsTaskIsSourceBound' ],
     [
         FileCheckpointReturnsBeforeItsSave => 'poolStopsOnlyWhenIdle',
         'idlePoolWaitsOnlyForATask', 'checkpointPublishesWhenItMayWaitIsSourceBound'
