@@ -83,7 +83,7 @@ sub generate ($arg) {
             }
         }
     }
-    return _without_repeats( \@made, \@twins, $arg->perl // $] );
+    return _without_repeats( \@made, \@twins, $arg->perl || $] );
 }
 
 # The mutants and refusals in the order of the proposals, with each repeated negation moved to the refusals.

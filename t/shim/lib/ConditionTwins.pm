@@ -31,6 +31,7 @@ my %PLACE = (
     block    =>
       "sub f {\n    my ( \$x, \$y, %h ) = \@_;\n    my \$r = do {\n        BODY\n    };\n    return \$r;\n}\n1;\n",
     guarded     => "sub f {\n    my ( \$x, \$y, %h ) = \@_;\n    eval {\n        BODY\n    };\n    return 2;\n}\n1;\n",
+    bare        => "sub f {\n    my ( \$x, \$y, %h ) = \@_;\n    {\n        BODY\n    }\n    return 2;\n}\n1;\n",
     file        => "my ( \$x, \$y, %h );\nBODY\n1;\n",
     end         => "my ( \$x, \$y, %h );\nBODY\n",
     begun       => "sub g { 1 }\nmy ( \$x, \$y, %h );\nBEGIN {\n    BODY\n    \$y = 2;\n}\n1;\n",
@@ -153,6 +154,7 @@ my @CASES = (
     [ distinct => followed => 'a loop modifier',   'g() while !$x;', 'g() until !$x;',   'g() while $x;' ],
     [ keep     => guarded  => 'the last statement of an eval block', 'g() if !$x;', 'g() unless !$x;', 'g() if $x;' ],
     [ keep     => end      => 'the last statement of the file',      'g() if !$x;', 'g() unless !$x;', 'g() if $x;' ],
+    [ keep     => bare     => 'the last statement of a bare block',  'g() if !$x;', 'g() unless !$x;', 'g() if $x;' ],
     [
         skip => followed => 'a modifier with a parenthesized negation',
         'g() if ( !$x );', 'g() unless ( !$x );', 'g() if ( $x );'

@@ -1430,9 +1430,11 @@ sub _twin ( $context, $keyword, @expression ) {
         # A term after the parentheses makes them the first operand of the condition.
         return if @expression != 1;
         return if grep { _is_word( $_, { elsif => 1, else => 1 } ) } $statement->schildren;
-        my @inner = $expression[0]->schildren;
-        return if @inner != 1 || !$inner[0]->isa('PPI::Statement');
-        @parts = $inner[0]->schildren;
+
+        # An empty condition makes no site, so the parentheses hold a statement.
+        # Before a second statement the first ends in a semicolon, which no operand of its root reaches.
+        my ($inner) = $expression[0]->schildren;
+        @parts = $inner->schildren;
     }
     return if !@parts || !_unread($statement) || _compiling($statement);
     my $root = _negating_root( $context, @parts ) or return;
@@ -1453,14 +1455,13 @@ sub _compiling ($statement) {
 }
 
 # The operator or test whose operands make up the whole condition, when its mutant negates the condition.
+# The keyword or the parenthesis ends what stands before the first part, so a record of its unit is that of a prefix.
 sub _negating_root ( $context, @parts ) {
     my $place = _place( $context, $parts[0] );
     my ( $first, $last ) = map { $place->{index}{ refaddr $_ } } @parts[ 0, -1 ];
-    return if !defined $first || !defined $last;
     my $head = $place->{units}[$first]{elements}[0];
-    return $head if $first == $last && _is_word( $head, \%LONE_TEST );
-    my $prefix = $place->{records}[$first];
-    return _negating_prefix( $place, $first, $last ) if $prefix && $prefix->{position} eq 'prefix';
+    return $head                                     if $first == $last && _is_word( $head, \%LONE_TEST );
+    return _negating_prefix( $place, $first, $last ) if $place->{records}[$first];
     return _negated_match( $place, $first, $last );
 }
 
@@ -1480,7 +1481,7 @@ sub _negated_match ( $place, $first, $last ) {
     my ($root) = grep {
         my ( $before, $after ) = $place->{records}[$_] ? $place->{records}[$_]->@{qw(before after)} : ();
         $before && $after && $before->[0] == $first && $after->[1] == $last + 1
-    } $first + 1 .. $last - 1;
+    } $first .. $last;
     return if !defined $root;
     my $operator = $place->{units}[$root]{elements}[0];
     return _is_operator( $operator, '=~', '!~' ) ? $operator : undef;
@@ -1492,18 +1493,14 @@ my @IDLE_STATEMENT = map { "PPI::Statement::$_" } qw(Null Sub Package Include Da
 my %LOOP           = map { $_ => 1 } qw(while for foreach);
 
 sub _unread ($statement) {
-    my $node = $statement;
-    while ( !_followed($node) ) {
-        my $block = $node->parent;
-        my $owner = $block && $block->isa('PPI::Structure::Block') ? $block->parent : undef;
-        return 0 if !$owner || !$owner->isa('PPI::Statement::Compound');
-        my $type = $owner->type // q{};
-        my ($body) = grep { $_->isa('PPI::Structure::Block') } $owner->schildren;
-        return refaddr($body) == refaddr($block) ? 1 : 0 if $LOOP{$type};
-        return 0                                         if $type ne 'if';
-        $node = $owner;
-    }
-    return 1;
+    return 1 if _followed($statement);
+    my $block = $statement->parent;
+    my $owner = $block->isa('PPI::Structure::Block') ? $block->parent : undef;
+    return 0 if !$owner || !$owner->isa('PPI::Statement::Compound');
+    my $type   = $owner->type || q{};
+    my ($body) = grep { $_->isa('PPI::Structure::Block') } $owner->schildren;
+    return refaddr($body) == refaddr($block) ? 1               : 0 if $LOOP{$type};
+    return $type eq 'if'                     ? _unread($owner) : 0;
 }
 
 sub _followed ($node) {

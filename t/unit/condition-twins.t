@@ -73,6 +73,44 @@ subtest 'a suppressed mutant keeps its twin' => sub {
     }
 };
 
+subtest 'a suppressed pair leaves the pairs around it to the rule' => sub {
+    my $code = join "\n", 'sub f {', '    my ( $x, $y, $z ) = @_;', '    g() if !$x;',
+      '    g() if !$y;    ## no mutate (negation)', '    g() if !$z;', '    return 2;', '}', '1;', q{};
+    is same_code( generated($code) ), [ [ 'negation', 3 ], [ 'negation', 5 ] ],
+      'the negations before and after the comment are left out';
+};
+
+subtest 'a condition of two statements keeps both mutants' => sub {
+    my $code      = "sub f {\n    my ( \$x, \$y ) = \@_;\n    if ( !\$x; \$y ) { g() }\n    return 2;\n}\n1;\n";
+    my $generated = generated($code);
+    is same_code($generated),                                               [], 'no change is left out';
+    is scalar making( $generated, $code, $code =~ s/!//r, 'negation' )->@*, 1,  'the negation stays';
+};
+
+# The text of each token that the analysis marks as the negation of a whole condition.
+sub marked ($code) {
+    my $source = Test::Mutation::Source->new( path => 'lib/X.pm', text => $code, encoding => 'UTF-8' );
+    my @spans  = map { $_->facts->{twin} || () } Test::Mutation::Syntax::PPI::analyze($source)->{sites}->@*;
+    return [ map { substr $code, $_->[0], $_->[1] - $_->[0] } @spans ];
+}
+
+subtest 'the analysis marks a test that negates the condition, and no other operator before it' => sub {
+    my %marked = (
+        'g() if !$x;'        => [q{!}],
+        'g() if -e $x;'      => ['-e'],
+        'g() if defined $x;' => ['defined'],
+        'g() if $x =~ /a/;'  => ['=~'],
+        'g() if -$x;'        => [],
+        'g() if \\$x;'       => [],
+        'g() if ~$x;'        => [],
+        'g() if ref $x;'     => [],
+        'g() if $x == 1;'    => [],
+    );
+    for my $body ( sort keys %marked ) {
+        is marked("sub f {\n    my (\$x) = \@_;\n    $body\n    return 2;\n}\n1;\n"), $marked{$body}, $body;
+    }
+};
+
 subtest 'tests on a Perl that keeps the negation keep both mutants' => sub {
     is $Test::Mutation::Mutant::Generator::NEGATION_FOLDED_FROM, $ConditionTwins::FOLDED_FROM,
       'the generator names the release from which t/shim/compiled-code.t checks the folding';
