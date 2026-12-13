@@ -65,6 +65,7 @@ A detector trial runs the test that a stored `Killed` verdict names before the o
 A normal verdict equals the normal order, and a trial verdict equals a trial of its detector.
 A run with trials on can therefore reuse a normal `Killed` verdict whose detector a fresh trial would run alone, with another test count.
 `trialsOffReuseEqualsMeasurement` shows that a run with trials off reuses only verdicts that equal its own fresh measurement, whatever detector the store records.
+Both theorems hold for every choice of detector, so the fingerprint of a moved site and the test facts of a survivor only choose which test runs first.
 
 The proof states these premises as hypotheses that Lean doesn't check.
 Test outcomes are deterministic for equal run inputs, mutation, test inputs, and compiler inputs.

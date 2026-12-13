@@ -384,7 +384,7 @@ The default is on.
 
 =item C<--detector-trials, --no-detector-trials>
 
-Try the recorded detector of a changed mutant before its other tests.
+Try the recorded detector of a changed mutant, or a changed test of a survivor, first.
 The configuration key is C<detector-trials>.
 The Perl argument is C<detector_trials>.
 The default is on.
