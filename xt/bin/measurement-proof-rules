@@ -2064,3 +2064,65 @@ for my $case (
       : altered_boundary_source( $name, $record_source, $before, $after );
     write_coverage_record_rules( $name, $altered );
 }
+
+sub write_job_progress_rules ( $name, %override ) {
+    my %input = ( runner => $source{Runner}, pool => $source{Pool}, store => $source{Store}, %override );
+    my $rules = ProofRules::job_progress_lean( @input{qw(runner pool store)} );
+    open my $output, '>:encoding(UTF-8)', "$ARGV[0]/$name.lean" or die "create $name: $!";
+    print {$output} $rules or die "write $name: $!";
+    close $output          or die "close $name: $!";
+    return;
+}
+
+write_job_progress_rules('JobProgressRules');
+my %job_source = ( runner => 'Runner', pool => 'Pool', store => 'Store' );
+for my $case (
+    [ IsolatedRepeatUnmarked => runner => '$repeat->{payload}{isolated}     = 1;', q{} ],
+    [
+        ControlRepeatsAlways => runner => '|| $job->{starting_tree} ne $proof->{root}',
+        '|| $job->{starting_tree} eq $job->{starting_tree}'
+    ],
+    [
+        ReadCheckUnmarked => runner => "or return;\n    \$repeat->{payload}{confirm_read} = 1;",
+        "or return;\n"
+    ],
+    [
+        SyntaxNeverSettles => runner => '$job->{outcome}{syntax} = $job->{syntax} = Test::Mutation::Attribution',
+        '$job->{outcome}{syntax} = Test::Mutation::Attribution'
+    ],
+    [ IndexStaysPut        => runner => '$job->{index}++;',                      q{} ],
+    [ ConfirmationUnmarked => runner => '$job->{first} = $transition->{first};', q{} ],
+    [
+        DiscardKeepsDetector => runner =>
+          '$job->%* = _fresh_job( $job->{mutant}, $job->{tests}, $job->{duration} )->%*;',
+        '$job->@{qw(index verdict)} = ( 0, Test::Mutation::Verdict::start() );'
+    ],
+    [ CodeNeverSettles => runner => '$task->{payload}{job}{code} = $usable', 'my $unused = $usable' ],
+    [
+        RetryWithImports => runner => 'if ( defined $original && !length $payload->{imports} &&',
+        'if ( defined $original &&'
+    ],
+    [ IsolatedRepeatWaits        => runner => '&& !$payload->{isolated};',           ';' ],
+    [ IsolatedRepeatUncounted    => runner => "\$schedule->{retrying}{\$test}--;\n", q{} ],
+    [ StopWithPendingCheckpoints => pool   => q[return 'stop' unless $pending;],     q[return 'stop' if !$active;] ],
+    [
+        CheckpointDeclinesWhenItMayWait => store => 'return 0 if defined $may_wait && !$may_wait;',
+        'return 0 if defined $may_wait;'
+    ],
+    [
+        UncheckedReadRepeat => runner =>
+          "my \$repeat = _next_test( \$run, \$job, \$baseline ) or return;\n    \$repeat",
+        "my \$repeat = _next_test( \$run, \$job, \$baseline );\n    \$repeat"
+    ],
+    [
+        DiscardWithoutDetector => runner =>
+          "return unless defined \$job->{detector};\n            _discard_detector( \$run, \$job );",
+        '_discard_detector( $run, $job );'
+    ],
+    [ ObservationDeclinesWithoutKey => runner => 'return 1 unless defined $key;', 'return 0 unless defined $key;' ],
+  )
+{
+    my ( $name, $input, $before, $after ) = @$case;
+    write_job_progress_rules( $name,
+        $input => altered_boundary_source( $name, $source{ $job_source{$input} }, $before, $after ) );
+}

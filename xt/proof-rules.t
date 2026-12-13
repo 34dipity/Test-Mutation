@@ -2555,7 +2555,7 @@ subtest 'proofs have independent generated inputs' => sub {
         ++$dispatch_count{$1} if $row =~ /\A\[([A-Z]\w*)=>/;
     }
     my %baseline = map { $_ => 1 }
-      qw(Rules BoundedProcessCaptureRules BoundedWindowsProcessCaptureRules CacheVerificationRules ReportCompilerBoundaryRules SelfMeasurementMemoryRules VerdictRules PatternFlagRules PosixDeadlineRules CoverageRecordRules OutcomeRules);
+      qw(Rules BoundedProcessCaptureRules BoundedWindowsProcessCaptureRules CacheVerificationRules ReportCompilerBoundaryRules SelfMeasurementMemoryRules VerdictRules PatternFlagRules PosixDeadlineRules CoverageRecordRules OutcomeRules JobProgressRules);
     for my $path ( sort glob "$directory/*.lean" ) {
         my ($variant) = $path =~ m{/([^/]+)[.]lean\z};
         next if !defined $variant || $baseline{$variant};
@@ -3184,6 +3184,109 @@ subtest 'the coverage record of a task is the union of its streams as source-bou
     like $runner, qr/\Q$_\E[.]lean/, "the proof runner includes $_" for qw(CoverageRecord CoverageRecordContracts);
     like $checker, qr/\Q$_\E/, "the checker compiles and replays $_"
       for qw(CoverageRecordRules CoverageRecordContracts);
+};
+
+subtest 'every job of a run finishes as source-bound proof obligations' => sub {
+    my %input = (
+        runner => Test::Mutation::Source::read_bytes('lib/Test/Mutation/Runner.pm'),
+        pool   => Test::Mutation::Source::read_bytes('lib/Test/Mutation/Pool.pm'),
+        store  => Test::Mutation::Source::read_bytes('lib/Test/Mutation/Store.pm'),
+    );
+    my $progress = ProofRules::job_progress_lean( @input{qw(runner pool store)} );
+    my %case     = (
+        IsolatedRepeatUnmarked => [ isolatedRepeatRunsOnce => runner => '$repeat->{payload}{isolated}     = 1;', q{} ],
+        ControlRepeatsAlways   => [
+            controlRepeatRunsOnce => runner => '|| $job->{starting_tree} ne $proof->{root}',
+            '|| $job->{starting_tree} eq $job->{starting_tree}'
+        ],
+        ReadCheckUnmarked => [
+            readCheckRunsOnce => runner => "or return;\n    \$repeat->{payload}{confirm_read} = 1;",
+            "or return;\n"
+        ],
+        SyntaxNeverSettles => [
+            syntaxChecksRunOnce => runner => '$job->{outcome}{syntax} = $job->{syntax} = Test::Mutation::Attribution',
+            '$job->{outcome}{syntax} = Test::Mutation::Attribution'
+        ],
+        IndexStaysPut        => [ recordAdvancesTheIndex => runner => '$job->{index}++;',                      q{} ],
+        ConfirmationUnmarked => [ confirmationRunsOnce   => runner => '$job->{first} = $transition->{first};', q{} ],
+        DiscardKeepsDetector => [
+            discardDropsTheDetector => runner =>
+              '$job->%* = _fresh_job( $job->{mutant}, $job->{tests}, $job->{duration} )->%*;',
+            '$job->@{qw(index verdict)} = ( 0, Test::Mutation::Verdict::start() );'
+        ],
+        CodeNeverSettles => [
+            codeComparisonRunsOnce => runner => '$task->{payload}{job}{code} = $usable',
+            'my $unused = $usable'
+        ],
+        RetryWithImports => [
+            compilerRetryRunsOnce => runner => 'if ( defined $original && !length $payload->{imports} &&',
+            'if ( defined $original &&'
+        ],
+        IsolatedRepeatWaits => [
+            isolatedRepeatSkipsTheWait => runner => '&& !$payload->{isolated};',
+            ';'
+        ],
+        IsolatedRepeatUncounted =>
+          [ retryingCountsIsolatedRepeats => runner => "\$schedule->{retrying}{\$test}--;\n", q{} ],
+        StopWithPendingCheckpoints =>
+          [ poolStopsWhenIdle => pool => q[return 'stop' unless $pending;], q[return 'stop' if !$active;] ],
+        CheckpointDeclinesWhenItMayWait => [
+            checkpointPublishesWhenItMayWait => store => 'return 0 if defined $may_wait && !$may_wait;',
+            'return 0 if defined $may_wait;'
+        ],
+        UncheckedReadRepeat => [
+            jobEdgesAreKnown => runner =>
+              "my \$repeat = _next_test( \$run, \$job, \$baseline ) or return;\n    \$repeat",
+            "my \$repeat = _next_test( \$run, \$job, \$baseline );\n    \$repeat"
+        ],
+        DiscardWithoutDetector => [
+            discardDropsTheDetector => runner =>
+              "return unless defined \$job->{detector};\n            _discard_detector( \$run, \$job );",
+            '_discard_detector( $run, $job );'
+        ],
+        ObservationDeclinesWithoutKey => [
+            checkpointPublishesWhenItMayWait => runner => 'return 1 unless defined $key;',
+            'return 0 unless defined $key;'
+        ],
+    );
+    my %rule = map { $_->[0] => 1 } values %case;
+    like $progress, qr/^def \Q$_\E : Bool := true$/m, "$_ is bound to the production source" for sort keys %rule;
+    for my $variant ( sort keys %case ) {
+        my ( $rule, $input, $before, $after ) = $case{$variant}->@*;
+        my %altered = %input;
+        is( ( $altered{$input} =~ s/\Q$before\E/$after/g ), 1, "$variant changes the source once" );
+        like ProofRules::job_progress_lean( @altered{qw(runner pool store)} ), qr/^def \Q$rule\E : Bool := false$/m,
+          "$variant turns off $rule";
+    }
+
+    my $directory = File::Temp::tempdir( CLEANUP => 1 );
+    is system( $^X, 'xt/bin/measurement-proof-rules', $directory ), 0,
+      'the proof input generator writes the job progress rules';
+    my @baseline = split /\n/, Test::Mutation::Source::read_bytes("$directory/JobProgressRules.lean");
+    my $checker  = Test::Mutation::Source::read_bytes('xt/proofs/check.pl');
+    for my $variant ( sort keys %case ) {
+        my $rule = $case{$variant}[0];
+        my $path = "$directory/$variant.lean";
+        ok -f $path, "$variant is generated";
+        next if !-f $path;
+        my @lines = split /\n/, Test::Mutation::Source::read_bytes($path);
+        is scalar(@lines), scalar(@baseline), "$variant keeps every rule";
+        is [ grep { $lines[$_] ne $baseline[$_] } keys @baseline ]->@*, 1,
+          "$variant changes one rule of the production source";
+        like $lines[ List::Util::first { $lines[$_] ne $baseline[$_] } keys @baseline ] || q{},
+          qr/^def \Q$rule\E : Bool := false$/, "$variant turns off $rule";
+        like $checker, qr/\[\s*\Q$variant\E\s+=>[^]]*'\Q$rule\EIsSourceBound'/,
+          "$variant must fail the theorem of $rule";
+    }
+
+    my $model = Test::Mutation::Source::read_bytes('xt/proofs/JobProgress.lean');
+    like $model, qr/theorem everyJobFinishes/,      'every job formally issues a bounded number of tasks';
+    like $model, qr/theorem everyRuleIsNeeded/,     'each rule formally keeps its repeat from following itself';
+    like $model, qr/theorem idleQueueStartsATask/,  'an idle ready queue formally starts a task';
+    like $model, qr/theorem poolStopsOnlyWhenIdle/, 'the pool formally stops only without work';
+    my $runner = Test::Mutation::Source::read_bytes('xt/bin/check-measurement-proofs');
+    like $runner,  qr/\Q$_\E[.]lean/, "the proof runner includes $_" for qw(JobProgress JobProgressContracts);
+    like $checker, qr/\Q$_\E/, "the checker compiles and replays $_" for qw(JobProgressRules JobProgressContracts);
 };
 
 Gate::checked( 'production modules linked to the proof', scalar keys %source, at_least => 7 );

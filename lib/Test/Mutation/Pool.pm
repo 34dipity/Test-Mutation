@@ -630,6 +630,7 @@ With C<retry_after_done>, a completion may release a scheduling constraint and t
 C<done> receives each task with its result, and a task it returns runs before any task from C<next>.
 C<checkpoints> holds completion callbacks in publication order.
 Each callback returns true after publication and may block only when its argument is true and all children have finished.
+A callback with a true argument must publish or raise, since the pool waits for every checkpoint before it stops.
 While a checkpoint is pending, the pool supervises active children and retries before starting more work.
 C<clock> gives the time and the wait, and L<Test::Mutation::Clock> is its default.
 C<work> is a hash where the pool adds the commands it started under C<spawns>.

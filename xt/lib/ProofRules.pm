@@ -2,6 +2,7 @@ package ProofRules;
 use v5.36;
 use utf8;
 use Hash::Util::FieldHash ();
+use List::Util            ();
 use PPI;
 use Scalar::Util ();
 use Library;
@@ -4721,6 +4722,262 @@ sub coverage_record_lean ($record_source) {
     );
     return join "\n", 'namespace CoverageRecordRules', ( map { _boolean_rule( $_, $rule{$_} ) } sort keys %rule ),
       'end CoverageRecordRules', q{};
+}
+
+my @JOB_SUBROUTINES = qw(_start_job _execute_jobs _publish_finished _save_observation _scheduled_result _take_ready
+  _after_task _record_observation _observation_release_transition _confirmation_transition _discard_detector
+  _fresh_job _next_code _after_code _after_test _check_load _after_syntax _verify_read _next_test
+  _remember_compiler_inputs _compile_task _test_task _unmodified);
+
+# Each task that a job issues comes from one of these calls, and each named subroutine holds that many of them.
+# The baseline and control runs of `_unmodified` start one task for each test of a fixed list.
+my %JOB_EDGES = (
+    '_next_test(' => { _start_job => 1, _scheduled_result => 2, _after_task => 2, _after_test => 1, _verify_read => 1 },
+    '_next_code(' => { _start_job => 1, _after_task       => 1 },
+    '_compile_task('     => { _next_code => 2, _check_load => 2, _after_syntax => 1, _remember_compiler_inputs => 1 },
+    '_verify_read('      => { _check_load         => 1, _after_syntax     => 1 },
+    '_test_task('        => { _next_test          => 1, _unmodified       => 1 },
+    '_launch('           => { _test_task          => 1, _compile_task     => 1 },
+    '_discard_detector(' => { _record_observation => 1, _scheduled_result => 1 },
+);
+
+# A rule of the job progress model holds when each of its checks holds.
+my %JOB_CHECK = (
+    in_order => \&in_order,
+    contains => sub ( $text, $fragment ) { index( $text, $fragment ) >= 0 },
+    starts   => sub ( $text, $fragment ) { index( $text, $fragment ) == 0 },
+    ends     => sub ( $text, $fragment ) { substr( $text, -length $fragment ) eq $fragment },
+    lacks    => sub ( $text, $fragment ) { index( $text, $fragment ) < 0 },
+    count    => sub ( $text, $fragment, $times ) { count_fragment( $text, $fragment ) == $times },
+    equals   => sub ( $text, $expected ) { $text eq $expected },
+);
+
+sub _job_rule_holds (@checks) {
+    return !grep { my ( $kind, @argument ) = @$_; !$JOB_CHECK{$kind}->(@argument) } @checks;
+}
+
+sub _job_edges_are_known ( $all, $body ) {
+    for my $call ( sort keys %JOB_EDGES ) {
+        my $calls = $JOB_EDGES{$call};
+
+        # The whole module also holds the declaration of each called subroutine.
+        return 0 if count_fragment( $all, $call ) != 1 + List::Util::sum( values %$calls );
+        for my $name ( sort keys %$calls ) {
+            return 0 if count_fragment( $body->{$name}, $call ) != $calls->{$name};
+        }
+    }
+    my $guarded = q[my$repeat=_next_test($run,$job,$baseline)orreturn;];
+    return index( $body->{_scheduled_result}, $guarded ) >= 0 && index( $body->{_verify_read}, $guarded ) >= 0;
+}
+
+# The job progress model reads every call that issues a task of a job and the field that each repeat spends.
+# It also reads how the ready queue waits for an isolated repeat and when the pool stops.
+sub job_progress_lean ( $runner_source, $pool_source, $store_source ) {
+    my $runner = _document($runner_source) || die 'cannot parse the runner';
+    my $pool   = _document($pool_source)   || die 'cannot parse the pool';
+    my $store  = _document($store_source)  || die 'cannot parse the store';
+    my $all    = compact($runner);
+    my %body   = map { $_ => body( $runner, $_ ) } @JOB_SUBROUTINES;
+    my %rule   = (
+        isolatedRepeatRunsOnce => [
+            [
+                in_order => $body{_scheduled_result},
+                q[if($payload->{isolated}){],
+                q[elsif($payload->{overlapped}&&!$result->{passed}&&!$result->{overflowed}){],
+                q[$repeat->{payload}{isolated}=1;]
+            ],
+            [ count => $all, q[{isolated}=], 1 ],
+        ],
+        controlRepeatRunsOnce => [
+            [
+                in_order => $body{_after_test},
+                q[my$proof=$run->{controls}{$test}||=_verified_reference($run,$baseline,$test);],
+                q[elsif(defined$proof->{root}&&(!defined$job->{starting_tree}||$job->{starting_tree}ne$proof->{root})){]
+                  . q[_release($run,$job);returnifdefined$job->{restore_error};$run->{stats}{verifications}++;]
+                  . q[$job->{starting_tree}=$proof->{root};delete$job->{spec};return_next_test($run,$job,$baseline);}]
+            ],
+            [
+                in_order => $body{_next_test},
+                q[my$proof=$run->{controls}{$test};my$reference=$proof&&$proof->{root}?$proof->{root}:$run->{root};],
+                q[$job->{starting_tree}=$reference;]
+            ],
+            [ count => $all, q[{controls}{],      2 ],
+            [ count => $all, q[{starting_tree}=], 2 ],
+        ],
+        readCheckRunsOnce => [
+            [
+                in_order => $body{_after_test},
+                q[if($payload->{confirm_read}){$job->{outcome}{read_check}=_ending($result);return;}],
+                q[my$proof=$run->{controls}{$test}],
+                q[return_check_load($run,$baseline,$job);}]
+            ],
+            [ starts => $body{_verify_read}, q[{delete$job->{check_read};] ],
+            [
+                contains => $body{_verify_read},
+                q[$repeat->{payload}{confirm_read}=1;$run->{stats}{verifications}++;return$repeat;}]
+            ],
+            [ contains => $body{_scheduled_result}, q[$repeat->{payload}{confirm_read}=1if$payload->{confirm_read};] ],
+            [ count => $all, q[{check_read}=], 1 ],
+        ],
+        syntaxChecksRunOnce => [
+            [
+                contains => $body{_check_load},
+                q[if(!$job->{outcome}{served}){returnunlessdefined$run->{copies}&&$job->{outcome}{result}eq'fail';]
+                  . q[$job->{check_read}=1;return_verify_read($run,$baseline,$job)ifdefined$job->{syntax};}]
+                  . q[else{returnif!$job->{outcome}{load_failed}||defined$job->{syntax};}]
+                  . q[my$known=$run->{original_compile}{$path};]
+                  . q[return_compile_task($run,$job,'syntax-original',"$run->{root}/$path",'-c')if!defined$known;]
+            ],
+            [
+                contains => $body{_after_syntax},
+                q[$job->{outcome}{syntax}=$job->{syntax}=Test::Mutation::Attribution::compilation(]
+            ],
+            [ count => $all, q[$job->{syntax}=], 2 ],
+        ],
+        recordAdvancesTheIndex => [
+            [
+                contains => $body{_record_observation},
+                q[push$job->{observations}[$attempt]->@*,$job->{outcome};$job->{index}++;return;}]
+            ],
+            [
+                contains => $body{_after_task},
+                q[_record_observation($run,$job);return_next_test($run,$job,$baseline)]
+                  . q[if!defined$job->{verdict}{status}&&$job->{index}<$job->{tests}->@*;]
+            ],
+        ],
+        confirmationRunsOnce => [
+            [
+                starts => $body{_confirmation_transition},
+                q[{if(defined$first){return{kind=>'complete',verdict=>Test::Mutation::Verdict::confirm($first,$trial)};}]
+            ],
+            [ contains => $body{_confirmation_transition}, q[return{kind=>'repeat',first=>$trial,] ],
+            [
+                in_order => $body{_after_task},
+                q[my$first=delete$job->{first};],
+                q[if($transition->{kind}eq'repeat'){],
+                q[$job->{first}=$transition->{first};$job->{index}=0;return_next_test($run,$job,$baseline);}}]
+            ],
+            [ count => $all, q[$job->{first}=], 1 ],
+            [ count => $all, q[{index}=],       1 ],
+        ],
+        discardDropsTheDetector => [
+            [
+                contains => $body{_discard_detector},
+                q[$job->%*=_fresh_job($job->{mutant},$job->{tests},$job->{duration})->%*;]
+            ],
+            [ lacks => $body{_fresh_job}, 'detector' ],
+            [ count => $all, q[{detector}=], 1 ],
+            [
+                equals => $body{_observation_release_transition},
+                q[{return{kind=>!defined$job->{detector}?'record':'release'};}]
+            ],
+            [
+                contains => $body{_record_observation},
+                q[my$transition=_observation_release_transition($job);if($transition->{kind}eq'release'){]
+                  . q[_release($run,$job);$transition=_observation_record_transition($job);}]
+                  . q[return_discard_detector($run,$job)if$transition->{kind}eq'discard';]
+            ],
+            [
+                contains => $body{_scheduled_result},
+                q[if($job->{restore_error}){returnunlessdefined$job->{detector};_discard_detector($run,$job);]
+                  . q[return_next_test($run,$job,$baseline);}]
+            ],
+        ],
+        codeComparisonRunsOnce => [
+            [
+                contains => $body{_next_code},
+                q[my$original=$run->{original_compile}{$path};my$compare=$run->{config}->equivalence]
+                  . q[&&!defined$job->{code}&&$mutant->comparable&&]
+            ],
+            [
+                contains => $body{_next_code},
+                q[if(!$original){returnunless$compare||_observe_original_inputs($run,$path);]
+                  . q[return_compile_task($run,$job,'code-original',"$run->{root}/$path",'-MO=Deparse');}]
+                  . q[returnunless$compare;]
+            ],
+            [
+                contains => $body{_after_code},
+                q[$task->{payload}{job}{code}=$usable&&length$result->{output}?$result->{digest}:q{};]
+            ],
+            [
+                contains => $body{_after_task},
+                q[if(defined(my$path=$task->{payload}{original})){my$ok=_compiled($result);$run->{original_compile}{$path}={]
+            ],
+            [ count => $all, q[{code}=], 1 ],
+        ],
+        compilerRetryRunsOnce => [
+            [
+                contains => $body{_remember_compiler_inputs},
+                q[if(defined$original&&!length$payload->{imports}&&!$result->{module_reads}{q{?}}){]
+                  . q[$run->{compiler_imports}{$original}=joinq{,},sortkeys$result->{module_reads}->%*;]
+                  . q[return_compile_task($run,$job,$payload->{kind},"$run->{root}/$original",'-MO=Deparse');}]
+            ],
+            [ contains => $body{_compile_task}, q[my$imports=$run->{compiler_imports}{$path}||q{};] ],
+            [ contains => $body{_compile_task}, q[imports=>$imports,] ],
+            [ count    => $all,                 q[{compiler_imports}{], 2 ],
+        ],
+        isolatedRepeatSkipsTheWait => [
+            [
+                equals => $body{_take_ready},
+                q[{my$ready=$schedule->{ready};my$active=$schedule->{active};]
+                  . q[formy$at(keys$ready->@*){my$payload=$ready->[$at]{payload};if($payload->{kind}eq'test'){]
+                  . q[my$test=$payload->{test};nextif$schedule->{retrying}{$test}&&!$payload->{isolated};]
+                  . q[nextif($schedule->{locked}{$test}||$payload->{isolated})&&$active->{$test};]
+                  . q[nextif$rules&&grep{!_may_overlap($schedule,$rules,$test,$_)}keys$active->%*;]
+                  . q[my$peers=$active->{$test}||={};if(keys$peers->%*){$_->{overlapped}=1for$payload,values$peers->%*;}]
+                  . q[$peers->{$payload}=$payload;}my($task)=splice$ready->@*,$at,1;return$task;}return;}]
+            ],
+        ],
+        retryingCountsIsolatedRepeats => [
+            [
+                in_order => $body{_scheduled_result},
+                q[if($payload->{isolated}){$schedule->{retrying}{$test}--;],
+                q[elsif($payload->{overlapped}], q[$schedule->{retrying}{$test}++;]
+            ],
+            [ count => $all, q[{retrying}], 3 ],
+            [ contains => $body{_execute_jobs}, q[retrying=>{}] ],
+            [
+                contains => $body{_execute_jobs},
+                q[my$follow=_scheduled_result($run,$baseline,$schedule,$task,$result);]
+                  . q[if($follow){push$schedule->{ready}->@*,$follow}else{$finish->($task->{payload}{job})}]
+            ],
+        ],
+        poolStopsWhenIdle => [
+            [
+                equals => body( $pool, '_idle_action' ),
+                q[{return'wait'if$active;return'stop'unless$pending;return$waiting?'wait':'retry';}]
+            ],
+            [
+                contains => compact($pool),
+                q[my$action=_idle_action(scalarkeys$pool->{slots}->%*,scalar@$checkpoints,$waiting);lastif$actioneq'stop';]
+            ],
+        ],
+        checkpointPublishesWhenItMayWait => [
+            [
+                in_order => body( $store, 'checkpoints' ),
+                q[return0ifdefined$may_wait&&!$may_wait;save($path,{$id=>$record});returndefined$may_wait?1:undef;],
+                q[my$blocking=$may_wait//1;],
+                q[my$attempt=Test::Mutation::Try::attempt(sub{$write->($id,$record);return1});],
+                q[if(!$blocking&&defined$code&&($code&255)==SQLITE_BUSY){],
+                q[die$attempt->{error};}$deadline=undef;returndefined$may_wait?$attempt->{value}:undef;]
+            ],
+            [
+                contains => $body{_publish_finished},
+                q[{return1ifdefined$entries->{$id};my$durable=!$cache||_save_observation($run,$cache,$entry,$may_wait);]
+                  . q[return0if!$durable;]
+            ],
+            [ count => $body{_publish_finished}, 'return0', 1 ],
+
+            # Every other return of the save publishes nothing and reports success.
+            [ count => $body{_save_observation}, 'return',  3 ],
+            [ count => $body{_save_observation}, 'return1', 2 ],
+            [ ends  => $body{_save_observation}, q[return$checkpoint->($mutant->id,$record,$may_wait);}] ],
+        ],
+    );
+    my %holds = map { $_ => _job_rule_holds( $rule{$_}->@* ) } keys %rule;
+    $holds{jobEdgesAreKnown} = _job_edges_are_known( $all, \%body );
+    return join "\n", 'namespace JobProgressRules', ( map { _boolean_rule( $_, $holds{$_} ) } sort keys %holds ),
+      'end JobProgressRules', q{};
 }
 
 sub lean ($source) {
