@@ -350,6 +350,7 @@ The inventory counts calls, so a follow-up that returns a task it already holds 
 A rule reads some statements of a subroutine, and another statement of that subroutine could change what they do.
 The digest covers the whole declaration, so a copied job, a rewritten variable, a swapped argument, or another exit of a loop turns the rule off.
 It keeps the tokens apart, so two statements that differ only in where a token ends have different digests.
+It also reads the lines of a here-document, which the parser keeps outside the token.
 The rule also covers `Once::coalesce`, which no other rule reads.
 `ProofRules::subroutine` refuses a name that its module declares twice, because perl runs the last declaration.
 Every edit of a reviewed subroutine has a cost.

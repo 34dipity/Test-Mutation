@@ -4778,10 +4778,15 @@ my %JOB_REVIEWED = (
     attribution => { compilation => '46d5a9834a2ed142b03b72d5a89ac9531884b998fc6b3a8279084106a74b4800' },
 );
 
+# PPI keeps the lines of a here-document beside its token, so the text of that token takes them from there.
+sub _token_text ($token) {
+    return ( $token->content, $token->isa('PPI::Token::HereDoc') ? $token->heredoc : () );
+}
+
 # The significant tokens of a whole declaration, each apart from the next, so two sequences of tokens never share a text.
 # Each module turns signatures on, so PPI reads the signature of a declaration as tokens too.
 sub _declaration ( $document, $name ) {
-    return join "\0", map { $_->content } grep { $_->significant } subroutine( $document, $name )->tokens;
+    return join "\0", map { _token_text($_) } grep { $_->significant } subroutine( $document, $name )->tokens;
 }
 
 # The digest of each subroutine that the job progress model relies on, as the sources declare it.

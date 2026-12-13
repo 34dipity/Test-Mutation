@@ -3202,6 +3202,17 @@ subtest 'the tasks of every job are bounded as source-bound proof obligations' =
     my $twice = PPI::Document->new( \"sub step { return 1 }\nsub step { return 2 }\n" );
     like dies { ProofRules::body( $twice, 'step' ) }, qr/more than one implementation of step/,
       'a rule refuses a subroutine that its module declares twice';
+
+    # PPI keeps the lines of a here-document outside the content of its token, and the digest reads them as well.
+    my $digest_with_line = sub ($line) {
+        my %altered = %input;
+        my $head    = "sub coalesce ( \$next, \$done, \$key ) {\n";
+        is( ( $altered{once} =~ s/\Q$head\E/$head    my \$note = <<'TEXT';\n$line\nTEXT\n/ ),
+            1, "a here-document holds $line" );
+        return ProofRules::job_subroutine_digests(%altered)->{once}{coalesce};
+    };
+    isnt $digest_with_line->('one'), $digest_with_line->('two'),
+      'the digest of a subroutine reads the lines of a here-document';
     my $reviewed = 'subroutinesKeepTheirReviewedText';
     my $progress = ProofRules::job_progress_lean(%input);
     my %case     = (
