@@ -70,6 +70,46 @@ subtest 'a generated copy that does not update has a reason' => sub {
       'the diagnostic identifies the unchanged private product and the source the user selected';
 };
 
+subtest 'a product that a repeated placement leaves behind ends the read check' => sub {
+    my $root   = project();
+    my $states = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
+    write_file( "$root/.proverc",  "-b\n" );
+    write_file( "$root/t/built.t", <<'TEST' );
+use Test::More tests => 2;
+open my $in, '<', 'blib/lib/Built.pm' or die $!;
+my $text = do { local $/; <$in> };
+like $text, qr/\$_\[0\] \+ 2/, 'the generated copy keeps the addition' or exit 1;
+require './blib/lib/Built.pm';
+is Built::value(3), 5, 'the generated module adds';
+TEST
+    write_file( "$root/Makefile.PL", <<'CONFIGURE' );
+open my $output, '>', 'Makefile' or die $!;
+print {$output} qq{all:\n\t"$^X" generate.pl\n};
+close $output or die $!;
+CONFIGURE
+
+    # The generator writes each distinct source once, so the second placement of a mutant leaves the original product.
+    write_file( "$root/generate.pl", <<"GENERATOR" );
+use File::Path qw(make_path);
+use Digest::SHA qw(sha256_hex);
+open my \$in, '<:raw', 'lib/Built.pm' or die \$!;
+my \$source = do { local \$/; <\$in> };
+my \$seen = '$states/' . sha256_hex(\$source);
+exit 0 if -e \$seen;
+open my \$mark, '>', \$seen or die \$!;
+close \$mark or die \$!;
+make_path('blib/lib');
+open my \$out, '>:raw', 'blib/lib/Built.pm' or die \$!;
+print {\$out} "# generated\\n", \$source;
+close \$out or die \$!;
+GENERATOR
+    my ($report) = run_fixture( $root, cache => 0, jobs => 1, equivalence => 0 );
+    my $entry = addition($report);
+    is [ $entry->@{qw(status reason)} ], [ 'NoVerdict', 'build-copy-not-updated' ],
+      'the mutant that the read check could not place again has no verdict';
+    like $entry->{detail} || q{}, qr{blib/lib/Built[.]pm}, 'the result names the stale product';
+};
+
 subtest 'an XS project uses the build libraries and requires a build recipe' => sub {
     my $root = project();
     write_file( "$root/Native.xs", "/* a native source */\n" );
