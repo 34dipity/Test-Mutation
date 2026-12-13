@@ -2191,6 +2191,25 @@ for my $case (
         "        return 0 if \$may_wait;\n        my \$blocking = \$may_wait // 1;\n"
     ],
     [
+        FlushNeverLetsACheckpointWait => pool => 'last unless $checkpoints->[0]->($may_wait);',
+        'last unless $checkpoints->[0]->(0);'
+    ],
+    [
+        FlushRemovesACheckpointThatDeclined => pool => 'last unless $checkpoints->[0]->($may_wait);',
+        '$checkpoints->[0]->($may_wait);'
+    ],
+    [
+        TurnCountsItsCheckpointsBeforeTheFlush => pool =>
+          "            \$exhausted = 0 if _flush( \$pool, \$checkpoints );\n"
+          . "            my \$waiting = \@\$checkpoints;\n",
+        "            my \$waiting = \@\$checkpoints;\n"
+          . "            \$exhausted = 0 if _flush( \$pool, \$checkpoints );\n"
+    ],
+    [
+        StartForgetsTheOtherTasks => pool => '$pool->{slots}{ Scalar::Util::refaddr($slot) } = $slot;',
+        '$pool->{slots} = { Scalar::Util::refaddr($slot) => $slot };'
+    ],
+    [
         KindRewrittenBeforeItsStep => runner =>
           "    my \$kind = \$task->{payload}{kind};\n    if ( \$task->{payload}{compile} ) {",
         "    my \$kind = \$task->{payload}{kind};\n    \$kind = 'test' if \$kind eq 'code-mutant';\n"

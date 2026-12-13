@@ -631,16 +631,54 @@ sub _xs_scope_source_if_unique ( $source, $scope ) {
     return substr $source, $range[0], $range[1] - $range[0];
 }
 
-# Perl runs the last declaration of a name, so a rule reads a subroutine that its module declares once.
+sub _has_package_block ($package) {
+    my $last = $package->schild(-1);
+    return $last && $last->isa('PPI::Structure::Block') ? 1 : 0;
+}
+
+# The package that Perl compiles an element in.
+# A `package` statement holds to the end of its block, and a `package` block holds for its own statements.
+sub _package_of ($element) {
+    while ($element) {
+        return $element->namespace if $element->isa('PPI::Statement::Package');
+        my $before = $element;
+        while ( $before = $before->sprevious_sibling ) {
+            return $before->namespace if $before->isa('PPI::Statement::Package') && !_has_package_block($before);
+        }
+        $element = $element->parent;
+    }
+    return 'main';
+}
+
+# Perl gives a bare name the package around it and reads both separators of a package in a written name.
+sub _qualified ( $element, $written ) {
+    my $name = $written =~ s/'/::/gr;
+    return $name =~ /::/ ? $name : _package_of($element) . "::$name";
+}
+
+# A lexical subroutine hides the subroutine of its package from the calls after it, so it counts under the same name.
+sub _declared_in ($document) {
+    my ( %declared, %globbed );
+    for my $declaration ( grep { $_->block } @{ $document->find('PPI::Statement::Sub') || [] } ) {
+        push $declared{ _qualified( $declaration, $declaration->name || q{} ) }->@*, $declaration;
+    }
+    for my $symbol ( grep { $_->raw_type eq q{*} } @{ $document->find('PPI::Token::Symbol') || [] } ) {
+        $globbed{ _qualified( $symbol, substr $symbol->content, 1 ) } = 1;
+    }
+    my $first = $document->find_first('PPI::Statement::Package');
+    return { package => $first ? $first->namespace : 'main', declared => \%declared, globbed => \%globbed };
+}
+
+# Perl runs the last declaration of a name, however each one spells it, and a glob can give the name another subroutine.
+# A rule reads a subroutine that the package of its module declares once and names in no glob.
+# A declaration without a block declares no body, so it stays outside the count.
 sub subroutine ( $document, $name ) {
-    my $declared = $subroutines_in{$document} ||= do {
-        my %named;
-        push $named{ $_->name || q{} }->@*, $_ for grep { $_->block } @{ $document->find('PPI::Statement::Sub') || [] };
-        \%named;
-    };
-    my @found = @{ $declared->{$name} || [] };
+    my $known = $subroutines_in{$document} ||= _declared_in($document);
+    my $full  = $name =~ /::/ ? $name : "$known->{package}::$name";
+    my @found = @{ $known->{declared}{$full} || [] };
     die "missing implementation of $name" unless @found;
     die "more than one implementation of $name" if @found > 1;
+    die "a glob names $name"                    if $known->{globbed}{$full};
     return $found[0];
 }
 
@@ -4765,8 +4803,10 @@ my %JOB_REVIEWED = (
         _verify_read                    => '1ac71917ea92596a2a71ddaad0847414dc2ecc9a6b474bd552cf30d1bdeddc88',
     },
     pool => {
+        _flush       => '0961367ef0714e62e88c471cda1ef6bd805bf0da657316858b8939c00411f20e',
         _idle_action => '196e6f64f12c20c2f74e98dc28f1957c637160e31ba6597ac5fd91b4f2c30994',
         _result      => '802d20b0cdce097c5be710de02fafb45feb230a267c0bdde3e788cf929061548',
+        _start       => 'adcaaef40dc6eb79f6d82dbb5a0a6d90cd380813a7eecdb286e9696378865d7b',
         run          => 'f15b7e8cf68bacb9586a7e6239c3ce3652f75ff32b6b0e4ecef88fd3dd9160b6',
     },
     store  => { checkpoints => '8d48e2e1f6498e5442549f402ef57b17f709deace3ffac888f15eb2457c36929' },
@@ -5336,6 +5376,35 @@ sub job_progress_lean (%source) {
                 contains => $text{pool}{run},
                 q[my$action=_idle_action(scalarkeys$pool->{slots}->%*,scalar@$checkpoints,$waiting);lastif$actioneq'stop';]
             ],
+        ],
+        flushWaitsWhenNoTaskRuns => [
+
+            # The flush lets a checkpoint wait exactly when no slot holds a task.
+            # It calls the first checkpoint until one declines, so it removes a checkpoint only after that one published.
+            [
+                equals => $text{pool}{_flush},
+                q[{return0unless@$checkpoints;my$may_wait=!keys$pool->{slots}->%*;]
+                  . q[return0if!$may_wait&&defined$pool->{checkpoint_retry}&&$pool->{clock}->now<$pool->{checkpoint_retry};]
+                  . q[my$completed=0;for(1..scalar@$checkpoints){lastunless$checkpoints->[0]->($may_wait);]
+                  . q[shift@$checkpoints;$completed=1;}]
+                  . q[$pool->{checkpoint_retry}=@$checkpoints?$pool->{clock}->now+$CHECKPOINT_RETRY:undef;return$completed;}]
+            ],
+
+            # A turn flushes, counts the checkpoints that the flush left, starts tasks, and then asks `_idle_action`.
+            # No statement between the flush and that question takes a task out of its slot.
+            [
+                contains => $text{pool}{run},
+                q[my$turns=sub{while(1){Test::Mutation::Signals::check();$exhausted=0if_flush($pool,$checkpoints);]
+                  . q[my$waiting=@$checkpoints;]
+                  . q[while(!@$checkpoints&&keys$pool->{slots}->%*<$arg->jobs&&(@follow_ups||!$exhausted)){]
+                  . q[if(@follow_ups){_start($pool,shift@follow_ups);next;}$supplied||=$arg->next->();]
+                  . q[if(!$supplied){$exhausted=1;}elsif(!@$checkpoints){_start($pool,$supplied);$supplied=undef;}}]
+                  . q[my$action=_idle_action(scalarkeys$pool->{slots}->%*,scalar@$checkpoints,$waiting);]
+            ],
+
+            # The start of a task adds its slot and reads the slots in no other statement.
+            [ contains => $text{pool}{_start}, q[$pool->{slots}{Scalar::Util::refaddr($slot)}=$slot;] ],
+            [ count    => $text{pool}{_start}, q[$pool->{slots}], 1 ],
         ],
         checkpointPublishesWhenItMayWait => [
 

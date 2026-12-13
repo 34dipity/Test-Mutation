@@ -50,9 +50,11 @@ structure Rules where
 
 def everyRule : Rules := ⟨true, true, true, true, true, true, true, true, true⟩
 
-/-- A job as `_measurement_jobs` and `_discard_detector` create it. -/
+/-- A job as `_measurement_jobs` and `_discard_detector` create it, when `_start_job` has issued its first task.
+Every repeat is open: a job without tests starts with a compilation, and the result of that task may ask for the retry.
+A job with tests starts with a test, so the open retry admits more runs than the runner takes. -/
 def fresh (explicit : Bool) (tests : Nat) (detector : Bool) : Job :=
-  ⟨detector, explicit, true, tests, true, true, 2, true, 2, false⟩
+  ⟨detector, explicit, true, tests, true, true, 2, true, 2, true⟩
 
 /-- The job after it issues the task of an edge, or nothing when the job can't take that edge.
 A false rule leaves the repeat of its edge open. -/
@@ -190,6 +192,12 @@ theorem tasksOfEveryJobAreBounded (explicit detector : Bool) (tests : Nat) (es :
   have start := freshPotential explicit detector tests
   exact ⟨by decide, by decide, by omega⟩
 
+/-- The first task of a job without tests is a compilation, and its result may ask for the retry before any other edge.
+The model takes that edge from the start of every job, so the bound covers a job that starts either way. -/
+theorem firstResultMayAskForTheRetry (explicit detector : Bool) (tests : Nat) :
+    (step production explicit tests (fresh explicit tests detector) .retry).isSome := by
+  simp [step, fresh]
+
 /-- No endless sequence of edges is a run of a job: one of its prefixes is no run.
 A job that answered every result with another task would take such a sequence. -/
 theorem noJobIssuesTasksForever (explicit detector : Bool) (tests : Nat) (edges : Nat → Edge) :
@@ -211,16 +219,14 @@ theorem everyRuleIsNeeded :
         some (fresh false 1 false) ∧
       step { everyRule with readCheck := false } false 1 (fresh false 1 false) .readCheck =
         some (fresh false 1 false) ∧
-      step { everyRule with syntaxCheck := false } false 1 { fresh false 1 false with retry := true } .syntaxCheck =
-        some { fresh false 1 false with retry := true } ∧
+      step { everyRule with syntaxCheck := false } false 1 (fresh false 1 false) .syntaxCheck =
+        some (fresh false 1 false) ∧
       step { everyRule with next := false } false 1 (fresh false 1 false) .next = some (fresh false 1 false) ∧
       step { everyRule with confirm := false } true 1 (fresh true 1 false) .confirm = some (fresh true 1 false) ∧
       step { everyRule with discard := false } false 1 (fresh false 1 true) .discard = some (fresh false 1 true) ∧
-      step { everyRule with code := false } false 1 { fresh false 1 false with testing := false, retry := true }
-          .code =
-        some { fresh false 1 false with testing := false, retry := true } ∧
-      step { everyRule with retry := false } false 1 { fresh false 1 false with retry := true } .retry =
-        some { fresh false 1 false with retry := true } := by
+      step { everyRule with code := false } false 1 { fresh false 1 false with testing := false } .code =
+        some { fresh false 1 false with testing := false } ∧
+      step { everyRule with retry := false } false 1 (fresh false 1 false) .retry = some (fresh false 1 false) := by
   decide
 
 /-- A task in the ready queue of `_execute_jobs`: the test that it runs, if any,
@@ -286,6 +292,51 @@ theorem poolStopsOnlyWhenIdle (active pending waiting : Nat) (h : idleAction act
     · exact ⟨by omega, by assumption, by decide, by decide⟩
     · split at h <;> cases h
 
+/-- `_flush` of the pool on its pending checkpoints, each a function from `may_wait` to whether it published.
+The pool calls the first checkpoint until one declines, and it removes a checkpoint only after that one published.
+While a task runs, `_flush` may return before any call, which keeps every checkpoint as a first one that declines does. -/
+def flush (mayWait : Bool) : List (Bool → Bool) → List (Bool → Bool)
+  | [] => []
+  | c :: rest => if c mayWait then flush mayWait rest else c :: rest
+
+/-- The checkpoints that the flush of a turn leaves pending when the turn begins with `running` tasks.
+`bound` says that `_flush` lets a checkpoint wait exactly when no task stands in a slot. -/
+def flushOfTurn (bound : Bool) (running : Nat) (cs : List (Bool → Bool)) : List (Bool → Bool) :=
+  flush (bound && running == 0) cs
+
+private theorem waitingFlushLeavesNothing (cs : List (Bool → Bool)) (publishes : ∀ c ∈ cs, c true = true) :
+    flush true cs = [] := by
+  induction cs with
+  | nil => rfl
+  | cons c rest ih =>
+    have first := publishes c (List.mem_cons_self ..)
+    have others := ih (fun later member => publishes later (List.mem_cons_of_mem _ member))
+    simp [flush, first, others]
+
+/-- A checkpoint that declines stays pending with every checkpoint after it. -/
+theorem decliningCheckpointStaysPending (mayWait : Bool) (c : Bool → Bool) (rest : List (Bool → Bool))
+    (declines : c mayWait = false) :
+    JobProgressRules.flushWaitsWhenNoTaskRuns = true ∧ flush mayWait (c :: rest) = c :: rest := by
+  exact ⟨by decide, by simp [flush, declines]⟩
+
+/-- A turn of the pool flushes its checkpoints, starts tasks, and then asks `_idle_action`.
+A task leaves its slot only after that question, so `active` there is at least `running` at the flush.
+`publishes` says that each checkpoint called with a true argument publishes, and one that raises ends the run.
+The pool waits only while a task runs, because a turn without one published every checkpoint that its flush met. -/
+theorem idlePoolWaitsOnlyForATask (cs : List (Bool → Bool)) (publishes : ∀ c ∈ cs, c true = true)
+    (running active pending : Nat) (started : running ≤ active)
+    (waits :
+      idleAction active pending (flushOfTurn JobProgressRules.flushWaitsWhenNoTaskRuns running cs).length = .wait) :
+    JobProgressRules.checkpointPublishesWhenItMayWait = true ∧ 0 < active := by
+  have bound : JobProgressRules.flushWaitsWhenNoTaskRuns = true := by decide
+  refine ⟨by decide, ?_⟩
+  rcases Nat.eq_zero_or_pos active with idle | busy
+  · have none : running = 0 := by omega
+    rw [bound, none, idle] at waits
+    simp [flushOfTurn, waitingFlushLeavesNothing cs publishes, idleAction] at waits
+    split at waits <;> cases waits
+  · exact busy
+
 theorem isolatedRepeatRunsOnceIsSourceBound : JobProgressRules.isolatedRepeatRunsOnce = true := by decide
 theorem controlRepeatRunsOnceIsSourceBound : JobProgressRules.controlRepeatRunsOnce = true := by decide
 theorem readCheckRunsOnceIsSourceBound : JobProgressRules.readCheckRunsOnce = true := by decide
@@ -303,6 +354,7 @@ theorem finishedTestLeavesTheActiveSetIsSourceBound :
   decide
 theorem everyTaskReachesThePoolIsSourceBound : JobProgressRules.everyTaskReachesThePool = true := by decide
 theorem poolStopsWhenIdleIsSourceBound : JobProgressRules.poolStopsWhenIdle = true := by decide
+theorem flushWaitsWhenNoTaskRunsIsSourceBound : JobProgressRules.flushWaitsWhenNoTaskRuns = true := by decide
 theorem checkpointPublishesWhenItMayWaitIsSourceBound :
     JobProgressRules.checkpointPublishesWhenItMayWait = true := by
   decide

@@ -3203,6 +3203,38 @@ subtest 'the tasks of every job are bounded as source-bound proof obligations' =
     like dies { ProofRules::body( $twice, 'step' ) }, qr/more than one implementation of step/,
       'a rule refuses a subroutine that its module declares twice';
 
+    # Perl gives a name one subroutine however each declaration spells it, so the rules resolve a name as Perl does.
+    my $body_of = sub ($source) {
+        return ProofRules::body( PPI::Document->new( \"package Plan;\n$source" ), 'step' );
+    };
+    for my $again (
+        [ 'a qualified name'            => 'sub Plan::step { return 2 }' ],
+        [ 'the old separator'           => q[sub Plan'step { return 2 }] ],
+        [ 'a lexical subroutine'        => 'my sub step { return 2 }' ],
+        [ 'a block of the same package' => 'package Plan { sub step { return 2 } }' ],
+        [
+            'a later part of the package' =>
+              "package Other;\nsub other { return 3 }\npackage Plan;\nsub step { return 2 }"
+        ],
+      )
+    {
+        my ( $what, $repeated ) = @$again;
+        like dies { $body_of->("sub step { return 1 }\n$repeated\n") }, qr/more than one implementation of step/,
+          "a rule refuses a second declaration under $what";
+    }
+    like dies { $body_of->("sub step { return 1 }\n*step = sub { return 2 };\n") }, qr/a glob names step/,
+      'a rule refuses a subroutine that a glob of its module names';
+    like dies { $body_of->("sub step { return 1 }\n*Plan::step = \\&other;\n") }, qr/a glob names step/,
+      'a rule refuses a subroutine that a qualified glob names';
+    is $body_of->("sub step;\nsub step { return 1 }\n"), '{return1}',
+      'a declaration without a block leaves the one implementation in place';
+    is $body_of->("sub step { return 1 }\npackage Other { sub step { return 2 } }\nsub Other::more { return 3 }\n"),
+      '{return1}', 'a subroutine of another package leaves the one of the module in place';
+    like dies { $body_of->("package Other;\nsub step { return 1 }\n") }, qr/missing implementation of step/,
+      'a rule reads no subroutine that another package declares';
+    like dies { $body_of->("sub Other::step { return 1 }\n") }, qr/missing implementation of step/,
+      'a rule reads no subroutine that its declaration gives another package';
+
     # PPI keeps the lines of a here-document outside the content of its token, and the digest reads them as well.
     my $digest_with_line = sub ($line) {
         my %altered = %input;
@@ -3343,6 +3375,24 @@ subtest 'the tasks of every job are bounded as source-bound proof obligations' =
             checkpointPublishesWhenItMayWait => store => "        my \$blocking = \$may_wait // 1;\n",
             "        return 0 if \$may_wait;\n        my \$blocking = \$may_wait // 1;\n"
         ],
+        FlushNeverLetsACheckpointWait => [
+            flushWaitsWhenNoTaskRuns => pool => 'last unless $checkpoints->[0]->($may_wait);',
+            'last unless $checkpoints->[0]->(0);'
+        ],
+        FlushRemovesACheckpointThatDeclined => [
+            flushWaitsWhenNoTaskRuns => pool => 'last unless $checkpoints->[0]->($may_wait);',
+            '$checkpoints->[0]->($may_wait);'
+        ],
+        TurnCountsItsCheckpointsBeforeTheFlush => [
+            flushWaitsWhenNoTaskRuns => pool => "            \$exhausted = 0 if _flush( \$pool, \$checkpoints );\n"
+              . "            my \$waiting = \@\$checkpoints;\n",
+            "            my \$waiting = \@\$checkpoints;\n"
+              . "            \$exhausted = 0 if _flush( \$pool, \$checkpoints );\n"
+        ],
+        StartForgetsTheOtherTasks => [
+            flushWaitsWhenNoTaskRuns => pool => '$pool->{slots}{ Scalar::Util::refaddr($slot) } = $slot;',
+            '$pool->{slots} = { Scalar::Util::refaddr($slot) => $slot };'
+        ],
         KindRewrittenBeforeItsStep => [
             $reviewed => runner => "    my \$kind = \$task->{payload}{kind};\n    if ( \$task->{payload}{compile} ) {",
             "    my \$kind = \$task->{payload}{kind};\n    \$kind = 'test' if \$kind eq 'code-mutant';\n"
@@ -3409,6 +3459,10 @@ subtest 'the tasks of every job are bounded as source-bound proof obligations' =
     like $model, qr/theorem everyRuleIsNeeded/,         'each rule formally keeps its repeat from following itself';
     like $model, qr/theorem idleQueueStartsATask/,      'an idle ready queue formally starts a task';
     like $model, qr/theorem poolStopsOnlyWhenIdle/,     'the pool formally stops only without work';
+    like $model, qr/theorem idlePoolWaitsOnlyForATask/, 'the pool formally waits only while a task runs';
+    like $model, qr/theorem decliningCheckpointStaysPending/, 'a checkpoint that declines formally stays pending';
+    like $model, qr/theorem firstResultMayAskForTheRetry/,
+      'the first result of a job may formally ask for the retry of its compilation';
     my $runner = Test::Mutation::Source::read_bytes('xt/bin/check-measurement-proofs');
     like $runner,  qr/\Q$_\E[.]lean/, "the proof runner includes $_" for qw(JobProgress JobProgressContracts);
     like $checker, qr/\Q$_\E/, "the checker compiles and replays $_" for qw(JobProgressRules JobProgressContracts);
