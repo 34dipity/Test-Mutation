@@ -380,6 +380,38 @@ subtest 'the refusal oracle rejects a change refused for its code that compiles 
     $checked += @real + @false + @hinted;
 };
 
+subtest 'the refusal oracle rejects no change for a number that a module takes from its process' => sub {
+
+    # IO::Socket::SSL names an error by the address of a reference, and perl folds that number into the code of a caller.
+    # The module below takes the number of its process, which differs between any two processes that load it.
+    my $directory = File::Temp->newdir;
+    written( $directory, 'OfProcess.pm', "package OfProcess;\nuse constant NUMBER => \$\$;\n1;\n" );
+    my @reach = ( include => ["$directory"] );
+    my $unit  = Oracle::text_source( 'lib/Folded.pm',
+        "use OfProcess;\nsub f {\n    my (\$x) = \@_;\n    g() if !\$x;\n    return OfProcess::NUMBER;\n}\n1;\n" );
+    my $made  = Oracle::generated($unit);
+    my @asked = Oracle::refusals_for_code( $unit, Oracle::candidates( $unit, $made ) );
+    is [ map { $_->from->[0] } @asked ], [4], 'the generator refuses the negation of the whole condition for its code';
+    my @records = Oracle::code_records( $unit, $made, \@asked, @reach );
+    is [ of_kind( 'problem', @records ), of_kind( 'finding', @records ) ], [ [], [] ],
+      'one server holds the module, so the negation and the swap fold the same number';
+
+    # Beside its own modules this unit names a call without a definition, so each child has to load them itself.
+    my $alone = Oracle::text_source( 'lib/Alone.pm',
+            "BEGIN { *helper = sub { 1 } unless \$INC{'OfProcess.pm'} }\nuse OfProcess;\n"
+          . "sub f {\n    my (\$x) = \@_;\n    helper() if !\$x;\n}\n1;\n" );
+    my @false = Oracle::by_hand( $alone, q{!}, q{}, description => 'same-code' );
+    my @swaps =
+      grep { $_->mutator eq 'condition-negation' && $_->from->[0] == 5 } Oracle::generated($alone)->{mutants}->@*;
+    is Oracle::judgement( $alone, \@swaps, wants => ['deparse'], @reach )->{problem},
+      'the modules that the judge holds change the original', 'a unit that compiles otherwise beside its modules';
+    @records = Oracle::code_records( $alone, Oracle::made_of(@swaps), \@false, @reach );
+    is [ of_kind( 'problem', @records ), map { $_->[1] } of_kind( 'finding', @records )->@* ],
+      [ [], 'by-hand has a change refused under same-code that compiles apart from its line' ],
+      'still has its refusals judged, in children that load the modules';
+    $checked += @asked + @false;
+};
+
 subtest 'the refusal oracle rejects a declaration that never reaches the code after the change' => sub {
     my $text =
         "sub run {\n    my \$n = 1;\n    each_item( sub { my \$n = shift; return \$n } );\n    return \$n;\n}\n"
