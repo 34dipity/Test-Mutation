@@ -24,7 +24,7 @@ on develop => sub {
     requires 'CPAN::Audit',        '20240000';
     requires 'Carton',             '1.0.35';
     requires 'Devel::Cover',       '1.52';
-    requires 'JSON::Schema::Tiny', '0.036';
+    requires 'JSON::Schema::Tiny', '0.038';
     requires 'Perl::Critic',       '1.156';
     requires 'Perl::Tidy',         '20240903';
     requires 'Test::Pod',          '1.52';
