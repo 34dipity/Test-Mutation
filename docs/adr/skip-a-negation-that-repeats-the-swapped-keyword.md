@@ -8,7 +8,7 @@ date: 2026-12-13
 
 In void context perl folds the negation of a whole condition into its `if` or `unless`.
 The swapped keyword then compiles alike, and a detected pair counts twice.
-The mutators make 27313 mutants of the library beside 481 such negations.
+The mutators make 27287 mutants of the library beside 481 such negations.
 
 ## Decision
 
