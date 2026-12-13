@@ -9,9 +9,18 @@ use Test::Mutation;
 use Test::Mutation::Store;
 
 sub traced ($operation) {
-    my %counts =
-      ( writes => 0, writers => 0, totals => 0, history => 0, pruning => 0, connections => 0, verdict_files => {} );
+    my %counts = (
+        writes        => 0,
+        writers       => 0,
+        totals        => 0,
+        history       => 0,
+        pruning       => 0,
+        connections   => 0,
+        verdict_files => {},
+        sites         => []
+    );
     my $connect = Test::Mutation::Store->can('_connect');
+    my $sites   = Test::Mutation::Store->can('of_paths');
     my $fetch   = DBI::st->can('fetchrow_arrayref');
     my $json    = JSON::PP->new;
     my $save    = Test::Mutation::Store->can('save');
@@ -23,6 +32,10 @@ sub traced ($operation) {
             $counts{verdict_files}{ $json->decode( $row->[1] )->{path} }++;
         }
         return $row;
+    };
+    local *Test::Mutation::Store::of_paths = sub ( $path, $paths ) {
+        push $counts{sites}->@*, $paths;
+        return $sites->( $path, $paths );
     };
     local *Test::Mutation::Store::save = sub (@args) {
         local $phase->{inventory} = ref $args[2] eq 'ARRAY' && $args[2]->@*;
@@ -52,14 +65,19 @@ sub traced ($operation) {
 
 my $root = copy_of('calc');
 write_file( "$root/mutation.toml", q{} );
-write_file( "$root/lib/Other.pm",  'package Other; sub inc { return $_[0] + 1 } 1;' );
+
+# The suppressed change has no stored verdict, and a warm run still finds every verdict that it needs.
+my $other = "package Other; sub inc { return \$_[0] + 1 }\n"
+  . "sub dec { return \$_[0] - 1 }    ## no mutate (arithmetic): the decrement is fixed\n1;\n";
+write_file( "$root/lib/Other.pm", $other );
 my ( $cold, $work ) = traced( sub { Test::Mutation::run( root => $root, jobs => 1 ) } );
 ok $work->{writes} > 1, 'the measurement publishes multiple reusable verdicts';
 is $work->{writers}, 1, 'all checkpoints in one measurement use one writer';
 is $work->{totals},  0, 'a committed checkpoint does not count the entire verdict table';
 my ( $warm, $repeat ) = traced( sub { Test::Mutation::run( root => $root, jobs => 1 ) } );
 ok $warm->reused > 1, 'the warm measurement verifies cached observations';
-is $repeat->{pruning}, 2, 'a complete inventory prunes obsolete identifiers and source revisions in two statements';
+is $repeat->{sites},   [], 'a measurement that finds every stored verdict reads no site';
+is $repeat->{pruning}, 2,  'a complete inventory prunes obsolete identifiers and source revisions in two statements';
 my ( $listed, $queries ) = traced( sub { World::observe( ['list'], cwd => $root ) } );
 is $listed->{exit},     0, 'the measured catalog can be listed';
 is $queries->{history}, 1, 'listing the catalog reads its dated observations in one query';
@@ -108,6 +126,16 @@ subtest 'a damaged build setting allows the next measurement to finish' => sub {
     $db->do( q{UPDATE setting SET data = ? WHERE id = 'build'}, undef, '{' );
     my $run = World::observe( [ 'run', '--jobs', 1, '--format', 'terminal' ], cwd => $root );
     is $run->{exit}, 0, 'the baseline and mutation tests finish after reading malformed build arguments';
+};
+
+subtest 'a moved file reads the stored sites of that file in one query' => sub {
+    write_file( "$root/lib/Other.pm", "# moved\n$other" );
+    my ( $moved, $reads ) = traced( sub { Test::Mutation::run( root => $root, jobs => 1 ) } );
+    is $reads->{sites}, [ ['lib/Other.pm'] ], 'the measurement reads the sites of the moved file only';
+    ok $moved->reused > 0, 'the unchanged file keeps its verdicts';
+    write_file( "$root/lib/Other.pm", "# moved\n# again\n$other" );
+    my ( undef, $off ) = traced( sub { Test::Mutation::run( root => $root, jobs => 1, detector_trials => 0 ) } );
+    is $off->{sites}, [], 'a measurement without trials reads no site';
 };
 
 done_testing;
