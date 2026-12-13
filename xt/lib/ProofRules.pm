@@ -1,6 +1,7 @@
 package ProofRules;
 use v5.36;
 use utf8;
+use Digest::SHA           ();
 use Hash::Util::FieldHash ();
 use List::Util            ();
 use PPI;
@@ -630,15 +631,17 @@ sub _xs_scope_source_if_unique ( $source, $scope ) {
     return substr $source, $range[0], $range[1] - $range[0];
 }
 
+# Perl runs the last declaration of a name, so a rule reads a subroutine that its module declares once.
 sub subroutine ( $document, $name ) {
-    my $first = $subroutines_in{$document} ||= do {
+    my $declared = $subroutines_in{$document} ||= do {
         my %named;
-        $named{ $_->name || q{} } ||= $_ for @{ $document->find('PPI::Statement::Sub') || [] };
+        push $named{ $_->name || q{} }->@*, $_ for grep { $_->block } @{ $document->find('PPI::Statement::Sub') || [] };
         \%named;
     };
-    my $sub = $first->{$name};
-    die "missing implementation of $name" unless $sub;
-    return $sub;
+    my @found = @{ $declared->{$name} || [] };
+    die "missing implementation of $name" unless @found;
+    die "more than one implementation of $name" if @found > 1;
+    return $found[0];
 }
 
 sub statements ( $document, $name, $first ) {
@@ -4724,11 +4727,91 @@ sub coverage_record_lean ($record_source) {
       'end CoverageRecordRules', q{};
 }
 
-my @JOB_SUBROUTINES = qw(_start_job _execute_jobs _publish_finished _save_observation _scheduled_result _take_ready
-  _after_task _record_observation _observation_release_transition _confirmation_transition _discard_detector
-  _fresh_job _next_code _after_code _after_test _check_load _after_syntax _verify_read _next_test
-  _remember_compiler_inputs _compile_task _test_task _unmodified _measurement_jobs _verified_reference
-  _control_copy _new_copy _compiler_inputs _loaded_read_operands _encode_read_operands);
+# The digest of the reviewed text of each subroutine that the job progress model relies on, by the input that declares it.
+# A rule reads some statements of a subroutine, and another statement of that subroutine could change what they do.
+# After an edit, read the rules of the subroutine again and record the digest that `xt/proof-rules.t` reports.
+# The model assumes that `coalesce` gives one result for each task of a job, and no rule reads that subroutine.
+my %JOB_REVIEWED = (
+    runner => {
+        _after_code                     => '319c82b8feaaf6ac85158878939029b8eed182359b29998b8f54094d210881b1',
+        _after_syntax                   => '8dd95d0cb6ce98902c420bf07275d40735fffa3660a3d04374ecbecb6c111389',
+        _after_task                     => 'c67ea25b166df179ef9d3a97a340cd3c285772c90f8971aeebbe3149df7cac08',
+        _after_test                     => '5ec862d3b728528c4323e45089a6a3327e5031da1b1b411fadb73d3754958881',
+        _check_load                     => '681505fb21eb45e6b733a543a60fceb976ca3ed9c2f77da11009975efb8559dd',
+        _compile_task                   => 'f62f09c01eaf0a1357d8f3fb1241e8b1a0c41b3a2b7534f09edae92622159e8b',
+        _compiler_inputs                => '448501f902aca5e560adbdb82a261d88e2668be6d2182f78154efc09af4fddec',
+        _confirmation_transition        => 'b0418c1c4023f1a8d774b809a9c0fbd9dbd34db67495cf5b707538ad64ed3820',
+        _control_copy                   => 'e5249a5923a7bf214353e771bbef0641a33b3fa80c56721b1fe178b42267f51c',
+        _discard_detector               => '27f980a957d865871aaf6ccf5d106c4f079e4110060d111e3b4258dde74f1571',
+        _encode_read_operands           => 'efd8726e7ee9482e4108a3d9510d8bcd84d947be208b1d1de04b1d97956f4479',
+        _execute_jobs                   => '50e00bf1e88a95ce2be24fc71729ebc090c3c1fa7d430b9416d963d366b6d94f',
+        _fresh_job                      => 'ad490cc8d58accea726debd5cdbfd3acc5954ab47cfff8f87d2abd1b885f8bcb',
+        _loaded_read_operands           => '8bc108196bb533f71b4cbe5a8b93dd4e4bbe02db755248d935b2ae9497058c1d',
+        _measurement_jobs               => '552ac45f555e2e7094795eed5491acce156ff2d5f39a2ce443e63981a9258bf8',
+        _new_copy                       => '772fb81bd7602ec8696f9a4799fd488755a5f6ff17c44129550ee6374b0b84a9',
+        _next_code                      => '259fb6e77b19a58d5765ee171954d45967b3e1f8ebf97cd3e28891549eac474e',
+        _next_test                      => '7d52d7d1bfbe998fb8eb737e69dba1b6f3f7da23ea8129966a0b160e4615a5d9',
+        _observation_release_transition => 'aacfda8a3a5a030029383c09160651ae6141717d9904f0ccebadf467fc38d76b',
+        _publish_finished               => 'a6f916327c1126fa4f9c51f50eb58896899b50e83b8983362dcda60cd4d82486',
+        _record_observation             => '48934dc359f6932d1867af918c67a89661198f908851cd1adf628954ad292fac',
+        _remember_compiler_inputs       => '280396c8fc50024119838224d9db1d19e16d64e0d223cd4231fa3246da63e39a',
+        _save_observation               => '53d33f3e2cba55d4803e22ae2982040728df01849ab5dbe30c1b33062f236d6d',
+        _scheduled_result               => 'cddb59b8e701cd26865a06ccdcf02fac9eb69e2172dfd1d038808bc3b7d832d2',
+        _start_job                      => '613d53ce4c29a0de858f5f6174cb7151ef9867f1fe689f5fee43aa092d795fbc',
+        _take_ready                     => 'd9ce69e2d5688536515afb502427475e165642ff01b5d6d95746ddbbda32e13f',
+        _test_task                      => '191a2bd10f233fe3d7de67b407ddc6b1cac608cf9cd814be766c4b6824d5ed10',
+        _unmodified                     => '18400be8f80fc81987f2ebe5afcf7c04262435039a74ffec8f688d0ae2801940',
+        _verified_reference             => '251706881598bfee201895e1b40a2178874b8e4524bd9122a3ef85c238ac9666',
+        _verify_read                    => '1ac71917ea92596a2a71ddaad0847414dc2ecc9a6b474bd552cf30d1bdeddc88',
+    },
+    pool => {
+        _idle_action => '196e6f64f12c20c2f74e98dc28f1957c637160e31ba6597ac5fd91b4f2c30994',
+        _result      => '802d20b0cdce097c5be710de02fafb45feb230a267c0bdde3e788cf929061548',
+        run          => 'f15b7e8cf68bacb9586a7e6239c3ce3652f75ff32b6b0e4ecef88fd3dd9160b6',
+    },
+    store  => { checkpoints => '8d48e2e1f6498e5442549f402ef57b17f709deace3ffac888f15eb2457c36929' },
+    once   => { coalesce    => '0325d5a3b7a3e74281e641344141f96d66b5afd70053e0d387d3da68ff33b127' },
+    syntax => {
+        _known_phase_statement => 'b29116ec0530a85966bad732f281f1ccd0470c32d1be5139e9633d3b471f9952',
+        compile_reads          => 'f0905aa3418b6846e56030600aac319f6a6eb67a488404c041ff702898fc3f71',
+    },
+    attribution => { compilation => '46d5a9834a2ed142b03b72d5a89ac9531884b998fc6b3a8279084106a74b4800' },
+);
+
+# The significant tokens of a whole declaration, each apart from the next, so two sequences of tokens never share a text.
+# Each module turns signatures on, so PPI reads the signature of a declaration as tokens too.
+sub _declaration ( $document, $name ) {
+    return join "\0", map { $_->content } grep { $_->significant } subroutine( $document, $name )->tokens;
+}
+
+# The digest of each subroutine that the job progress model relies on, as the sources declare it.
+sub job_subroutine_digests (%source) {
+    my %found;
+    for my $input ( sort keys %JOB_REVIEWED ) {
+        my $document = defined $source{$input} && _document( $source{$input} ) || die "cannot parse the $input";
+        $found{$input}{$_} = Digest::SHA::sha256_hex( _declaration( $document, $_ ) )
+          for keys $JOB_REVIEWED{$input}->%*;
+    }
+    return \%found;
+}
+
+# The digests that the review of the job progress rules recorded.
+sub job_reviewed_digests () {
+    return { map { $_ => { $JOB_REVIEWED{$_}->%* } } keys %JOB_REVIEWED };
+}
+
+sub _job_text_is_reviewed (%source) {
+    my $found = job_subroutine_digests(%source);
+    for my $input ( keys %JOB_REVIEWED ) {
+        return 0 if grep { $found->{$input}{$_} ne $JOB_REVIEWED{$input}{$_} } keys $JOB_REVIEWED{$input}->%*;
+    }
+    return 1;
+}
+
+# The body of each reviewed subroutine of one input, so a rule reads no subroutine without a recorded digest.
+sub _job_bodies ( $document, $input ) {
+    return { map { $_ => body( $document, $_ ) } keys $JOB_REVIEWED{$input}->%* };
+}
 
 # Each task that a job issues comes from one of these calls, and each named subroutine holds that many of them.
 # The baseline and control runs of `_unmodified` start one task for each test of a fixed list.
@@ -4883,9 +4966,12 @@ sub _job_test_rules ( $all, $body ) {
             [ count => $all, q[{confirm_read}], 4 ],
         ],
         recordAdvancesTheIndex => [
+
+            # The step ends with these statements, so no block around the increment keeps it from a recorded observation.
             [
-                contains => $body->{_record_observation},
-                q[push$job->{observations}[$attempt]->@*,$job->{outcome};$job->{index}++;return;}]
+                ends => $body->{_record_observation},
+                q[return_discard_detector($run,$job)if$transition->{kind}eq'discard';my$attempt=exists$job->{first}?1:0;]
+                  . q[push$job->{observations}[$attempt]->@*,$job->{outcome};$job->{index}++;return;}]
             ],
 
             # The only earlier return discards a detector trial, so every recorded observation advances the index.
@@ -5014,7 +5100,7 @@ sub _job_compile_rules ( $all, $body, $other ) {
             [ lacks => $all, q[delete$job->{code}] ],
 
             # A result always holds a digest: the pool writes one, and the only other writer gives the empty text.
-            [ contains => $other->{pool}, q[digest=>$slot->{digest}->hexdigest,] ],
+            [ contains => $other->{result}, q[digest=>$slot->{digest}->hexdigest,] ],
             [ count    => $all, q[{digest}=], 1 ],
             [ contains => $body->{_remember_compiler_inputs}, q[$result->{digest}=q{};] ],
         ],
@@ -5108,6 +5194,10 @@ sub _job_frame_rule ( $all, $body, $head ) {
         [ starts   => $body->{_after_test},   q[{my$payload=$task->{payload};my$job=$payload->{job};] ],
         [ starts   => $body->{_after_syntax}, q[{my$job=$task->{payload}{job};] ],
         [ contains => $body->{_next_test},    q[return_test_task($run,root=>_job_root($run,$job),test=>$test,] ],
+
+        # The step names its test once, and every other mention reads that test, so the task runs the test of its job.
+        [ count => $body->{_next_test}, q[$test=], 1 ],
+        [ count => $body->{_next_test}, q[$test],  8 ],
         [
             ends => $body->{_next_test},
             q[payload=>{kind=>'test',job=>$job,$anomaly?(baseline_anomaly=>$anomaly):()},);}]
@@ -5121,6 +5211,15 @@ sub _job_frame_rule ( $all, $body, $head ) {
             starts => $body->{_compile_task},
             q[{my$path=$job->{mutant}->path;my$original=$kindeq'code-original'||$kindeq'syntax-original';]
         ],
+
+        # The scheduler gives both kinds of an original one key, and the configuration alone chooses their switch.
+        # A result that crosses the kinds through the key then comes from the switch of its own task.
+        [
+            contains => $body->{_compile_task},
+            q[my$option=$switch;$option=$run->{config}->equivalence?'-MO=Deparse':'-c'if$original;]
+        ],
+        [ count => $body->{_compile_task}, q[$option=], 2 ],
+        [ count => $body->{_compile_task}, q[$kind],    3 ],
         [
             ends => $body->{_compile_task},
             q[payload=>{kind=>$kind,job=>$job,tmp=>$tmp,compile=>1,imports=>$imports,$original?(original=>$path):()},};}]
@@ -5132,19 +5231,21 @@ sub _job_frame_rule ( $all, $body, $head ) {
 # The job progress model reads every call that issues a task of a job and the field that each repeat spends.
 # It also reads how the ready queue waits for an isolated repeat and when the pool stops.
 sub job_progress_lean (%source) {
-    my ( $runner, $pool, $store, $syntax, $attribution ) =
-      map { _document( $source{$_} ) || die "cannot parse the $_" } qw(runner pool store syntax attribution);
-    my $all  = compact($runner);
-    my %body = map { $_ => body( $runner, $_ ) } @JOB_SUBROUTINES;
+    my %document = map { $_ => defined $source{$_} && _document( $source{$_} ) || die "cannot parse the $_" }
+      keys %JOB_REVIEWED;
+    my $runner = $document{runner};
+    my $all    = compact($runner);
+    my %text   = map { $_ => _job_bodies( $document{$_}, $_ ) } keys %document;
+    my %body   = $text{runner}->%*;
 
     # PPI reads a signature as one token with its spaces, so the head of a declaration drops every space.
     my %head  = map { $_ => ( compact( subroutine( $runner, $_ ) ) =~ s/\s+//gr ) =~ s/\{.*\z//sr } keys %JOB_HEAD;
     my %other = (
-        pool            => compact($pool),
-        syntax          => compact($syntax),
-        compile_reads   => body( $syntax,      'compile_reads' ),
-        known_statement => body( $syntax,      '_known_phase_statement' ),
-        compilation     => body( $attribution, 'compilation' ),
+        result          => $text{pool}{_result},
+        syntax          => compact( $document{syntax} ),
+        compile_reads   => $text{syntax}{compile_reads},
+        known_statement => $text{syntax}{_known_phase_statement},
+        compilation     => $text{attribution}{compilation},
     );
     my %rule = (
         _job_test_rules( $all, \%body ),
@@ -5223,22 +5324,32 @@ sub job_progress_lean (%source) {
         ],
         poolStopsWhenIdle => [
             [
-                equals => body( $pool, '_idle_action' ),
+                equals => $text{pool}{_idle_action},
                 q[{return'wait'if$active;return'stop'unless$pending;return$waiting?'wait':'retry';}]
             ],
             [
-                contains => compact($pool),
+                contains => $text{pool}{run},
                 q[my$action=_idle_action(scalarkeys$pool->{slots}->%*,scalar@$checkpoints,$waiting);lastif$actioneq'stop';]
             ],
         ],
         checkpointPublishesWhenItMayWait => [
+
+            # Both checkpoints decline through a false argument alone, and each other path saves the record or raises.
             [
-                in_order => body( $store, 'checkpoints' ),
-                q[return0ifdefined$may_wait&&!$may_wait;save($path,{$id=>$record});returndefined$may_wait?1:undef;],
-                q[my$blocking=$may_wait//1;],
-                q[my$attempt=Test::Mutation::Try::attempt(sub{$write->($id,$record);return1});],
-                q[if(!$blocking&&defined$code&&($code&255)==SQLITE_BUSY){],
-                q[die$attempt->{error};}$deadline=undef;returndefined$may_wait?$attempt->{value}:undef;]
+                equals => $text{store}{checkpoints},
+                q[{unless($path=~/[.]sqlite\z/){returnsub($id,$record,$may_wait=undef){]
+                  . q[return0ifdefined$may_wait&&!$may_wait;save($path,{$id=>$record});returndefined$may_wait?1:undef;};}]
+                  . q[my$db=database($path);my$write=_verdict_writer($db);my$clock=Test::Mutation::Clock->new;]
+                  . q[my$budget=$db->sqlite_busy_timeout;my$timeout=$budget;my$deadline;]
+                  . q[returnsub($id,$record,$may_wait=undef){Str->assert_valid($id);$RECORD->assert_valid($record);]
+                  . q[my$blocking=$may_wait//1;my$wait=$blocking?$budget:0;]
+                  . q[$wait=List::Util::max(0,int(($deadline-$clock->now)*1000))if$blocking&&defined$deadline;]
+                  . q[$db->sqlite_busy_timeout($timeout=$wait)if$timeout!=$wait;]
+                  . q[my$attempt=Test::Mutation::Try::attempt(sub{$write->($id,$record);return1});]
+                  . q[if(exists$attempt->{error}){my$code=$db->err;$db->set_err(undef,undef);]
+                  . q[if(!$blocking&&defined$code&&($code&255)==SQLITE_BUSY){my$now=$clock->now;]
+                  . q[$deadline//=$now+$budget/1000;return0if$now<$deadline;}die$attempt->{error};}]
+                  . q[$deadline=undef;returndefined$may_wait?$attempt->{value}:undef;};}]
             ],
             [
                 contains => $body{_publish_finished},
@@ -5254,7 +5365,8 @@ sub job_progress_lean (%source) {
         ],
     );
     my %holds = map { $_ => _job_rule_holds( $rule{$_}->@* ) } keys %rule;
-    $holds{jobEdgesAreKnown} = _job_edges_are_known( $all, \%body );
+    $holds{jobEdgesAreKnown}                 = _job_edges_are_known( $all, \%body );
+    $holds{subroutinesKeepTheirReviewedText} = _job_text_is_reviewed(%source);
     return join "\n", 'namespace JobProgressRules', ( map { _boolean_rule( $_, $holds{$_} ) } sort keys %holds ),
       'end JobProgressRules', q{};
 }

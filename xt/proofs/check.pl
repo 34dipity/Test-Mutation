@@ -226,7 +226,7 @@ verify_axioms( 'OutcomeContracts', 'Outcome',
 job_progress_rules('JobProgressRules');
 checked('JobProgress');
 verify_axioms( 'JobProgressContracts', 'JobProgress',
-    qw(stepDecreases runsBounded everyJobFinishes fixedPointRunsForever everyRuleIsNeeded idleQueueStartsATask poolStopsOnlyWhenIdle isolatedRepeatRunsOnceIsSourceBound controlRepeatRunsOnceIsSourceBound readCheckRunsOnceIsSourceBound syntaxChecksRunOnceIsSourceBound recordAdvancesTheIndexIsSourceBound confirmationRunsOnceIsSourceBound discardDropsTheDetectorIsSourceBound codeComparisonRunsOnceIsSourceBound compilerRetryRunsOnceIsSourceBound isolatedRepeatSkipsTheWaitIsSourceBound retryingCountsIsolatedRepeatsIsSourceBound finishedTestLeavesTheActiveSetIsSourceBound everyTaskReachesThePoolIsSourceBound poolStopsWhenIdleIsSourceBound checkpointPublishesWhenItMayWaitIsSourceBound jobEdgesAreKnownIsSourceBound resultFollowsItsTaskIsSourceBound)
+    qw(stepDecreases runsBounded tasksOfEveryJobAreBounded noJobIssuesTasksForever fixedPointRunsForever everyRuleIsNeeded idleQueueStartsATask poolStopsOnlyWhenIdle isolatedRepeatRunsOnceIsSourceBound controlRepeatRunsOnceIsSourceBound readCheckRunsOnceIsSourceBound syntaxChecksRunOnceIsSourceBound recordAdvancesTheIndexIsSourceBound confirmationRunsOnceIsSourceBound discardDropsTheDetectorIsSourceBound codeComparisonRunsOnceIsSourceBound compilerRetryRunsOnceIsSourceBound isolatedRepeatSkipsTheWaitIsSourceBound retryingCountsIsolatedRepeatsIsSourceBound finishedTestLeavesTheActiveSetIsSourceBound everyTaskReachesThePoolIsSourceBound poolStopsWhenIdleIsSourceBound checkpointPublishesWhenItMayWaitIsSourceBound jobEdgesAreKnownIsSourceBound resultFollowsItsTaskIsSourceBound subroutinesKeepTheirReviewedTextIsSourceBound)
 );
 replayed(
     qw(Rules Measurement Contracts BoundedProcessCaptureRules BoundedProcessCapture BoundedProcessCaptureContracts)) ==
@@ -1216,41 +1216,59 @@ for my $case (
 }
 my $job_progress_declaration = declarations('JobProgress.lean');
 for my $case (
-    [ IsolatedRepeatUnmarked          => 'everyJobFinishes',      'isolatedRepeatRunsOnceIsSourceBound' ],
-    [ ControlRepeatsAlways            => 'everyJobFinishes',      'controlRepeatRunsOnceIsSourceBound' ],
-    [ ReadCheckUnmarked               => 'everyJobFinishes',      'readCheckRunsOnceIsSourceBound' ],
-    [ SyntaxNeverSettles              => 'everyJobFinishes',      'syntaxChecksRunOnceIsSourceBound' ],
-    [ IndexStaysPut                   => 'everyJobFinishes',      'recordAdvancesTheIndexIsSourceBound' ],
-    [ ConfirmationUnmarked            => 'everyJobFinishes',      'confirmationRunsOnceIsSourceBound' ],
-    [ DiscardKeepsDetector            => 'everyJobFinishes',      'discardDropsTheDetectorIsSourceBound' ],
-    [ CodeNeverSettles                => 'everyJobFinishes',      'codeComparisonRunsOnceIsSourceBound' ],
-    [ RetryWithImports                => 'everyJobFinishes',      'compilerRetryRunsOnceIsSourceBound' ],
-    [ IsolatedRepeatWaits             => 'idleQueueStartsATask',  'isolatedRepeatSkipsTheWaitIsSourceBound' ],
-    [ IsolatedRepeatUncounted         => 'idleQueueStartsATask',  'retryingCountsIsolatedRepeatsIsSourceBound' ],
-    [ StopWithPendingCheckpoints      => 'poolStopsOnlyWhenIdle', 'poolStopsWhenIdleIsSourceBound' ],
-    [ CheckpointDeclinesWhenItMayWait => 'poolStopsOnlyWhenIdle', 'checkpointPublishesWhenItMayWaitIsSourceBound' ],
-    [ UncheckedReadRepeat             => 'everyJobFinishes',      'jobEdgesAreKnownIsSourceBound' ],
-    [ DiscardWithoutDetector          => 'everyJobFinishes',      'discardDropsTheDetectorIsSourceBound' ],
-    [ ObservationDeclinesWithoutKey   => 'poolStopsOnlyWhenIdle', 'checkpointPublishesWhenItMayWaitIsSourceBound' ],
-    [ ConfirmationForgetsFirst        => 'everyJobFinishes',      'confirmationRunsOnceIsSourceBound' ],
-    [ RetryWithoutMissingOperands     => 'everyJobFinishes',      'compilerRetryRunsOnceIsSourceBound' ],
-    [ SyntaxCheckRepeatsTheMutant     => 'everyJobFinishes',      'syntaxChecksRunOnceIsSourceBound' ],
-    [ CodeMutantNamedOriginal         => 'everyJobFinishes',      'codeComparisonRunsOnceIsSourceBound' ],
-    [ CodeSettlesTheOriginalAlone     => 'everyJobFinishes',      'codeComparisonRunsOnceIsSourceBound' ],
-    [ OriginalCompileUnnamed          => 'everyJobFinishes',      'resultFollowsItsTaskIsSourceBound' ],
-    [ CodeResultReadAsSyntax          => 'everyJobFinishes',      'resultFollowsItsTaskIsSourceBound' ],
-    [ ControlReadsAnotherTest         => 'everyJobFinishes',      'controlRepeatRunsOnceIsSourceBound' ],
-    [ ReadCheckForgottenByIsolation   => 'everyJobFinishes',      'readCheckRunsOnceIsSourceBound' ],
-    [ ReadOperandKindZero             => 'everyJobFinishes',      'compilerRetryRunsOnceIsSourceBound' ],
-    [ CompilationWithoutCause         => 'everyJobFinishes',      'syntaxChecksRunOnceIsSourceBound' ],
-    [ FinishedTestStaysActive         => 'idleQueueStartsATask',  'finishedTestLeavesTheActiveSetIsSourceBound' ],
-    [ FinishedTestKeepsItsEntry       => 'idleQueueStartsATask',  'finishedTestLeavesTheActiveSetIsSourceBound' ],
-    [ PreparedTaskDropped             => 'idleQueueStartsATask',  'everyTaskReachesThePoolIsSourceBound' ],
-    [ PublishedJobStaysUnfinished     => 'idleQueueStartsATask',  'everyTaskReachesThePoolIsSourceBound' ],
+    [ IsolatedRepeatUnmarked          => 'tasksOfEveryJobAreBounded', 'isolatedRepeatRunsOnceIsSourceBound' ],
+    [ ControlRepeatsAlways            => 'tasksOfEveryJobAreBounded', 'controlRepeatRunsOnceIsSourceBound' ],
+    [ ReadCheckUnmarked               => 'tasksOfEveryJobAreBounded', 'readCheckRunsOnceIsSourceBound' ],
+    [ SyntaxNeverSettles              => 'tasksOfEveryJobAreBounded', 'syntaxChecksRunOnceIsSourceBound' ],
+    [ IndexStaysPut                   => 'tasksOfEveryJobAreBounded', 'recordAdvancesTheIndexIsSourceBound' ],
+    [ ConfirmationUnmarked            => 'tasksOfEveryJobAreBounded', 'confirmationRunsOnceIsSourceBound' ],
+    [ DiscardKeepsDetector            => 'tasksOfEveryJobAreBounded', 'discardDropsTheDetectorIsSourceBound' ],
+    [ CodeNeverSettles                => 'tasksOfEveryJobAreBounded', 'codeComparisonRunsOnceIsSourceBound' ],
+    [ RetryWithImports                => 'tasksOfEveryJobAreBounded', 'compilerRetryRunsOnceIsSourceBound' ],
+    [ IsolatedRepeatWaits             => 'idleQueueStartsATask',      'isolatedRepeatSkipsTheWaitIsSourceBound' ],
+    [ IsolatedRepeatUncounted         => 'idleQueueStartsATask',      'retryingCountsIsolatedRepeatsIsSourceBound' ],
+    [ StopWithPendingCheckpoints      => 'poolStopsOnlyWhenIdle',     'poolStopsWhenIdleIsSourceBound' ],
+    [ CheckpointDeclinesWhenItMayWait => 'poolStopsOnlyWhenIdle',     'checkpointPublishesWhenItMayWaitIsSourceBound' ],
+    [ UncheckedReadRepeat             => 'tasksOfEveryJobAreBounded', 'jobEdgesAreKnownIsSourceBound' ],
+    [ DiscardWithoutDetector          => 'tasksOfEveryJobAreBounded', 'discardDropsTheDetectorIsSourceBound' ],
+    [ ObservationDeclinesWithoutKey   => 'poolStopsOnlyWhenIdle',     'checkpointPublishesWhenItMayWaitIsSourceBound' ],
+    [ ConfirmationForgetsFirst        => 'tasksOfEveryJobAreBounded', 'confirmationRunsOnceIsSourceBound' ],
+    [ RetryWithoutMissingOperands     => 'tasksOfEveryJobAreBounded', 'compilerRetryRunsOnceIsSourceBound' ],
+    [ SyntaxCheckRepeatsTheMutant     => 'tasksOfEveryJobAreBounded', 'syntaxChecksRunOnceIsSourceBound' ],
+    [ CodeMutantNamedOriginal         => 'tasksOfEveryJobAreBounded', 'codeComparisonRunsOnceIsSourceBound' ],
+    [ CodeSettlesTheOriginalAlone     => 'tasksOfEveryJobAreBounded', 'codeComparisonRunsOnceIsSourceBound' ],
+    [ OriginalCompileUnnamed          => 'tasksOfEveryJobAreBounded', 'resultFollowsItsTaskIsSourceBound' ],
+    [ CodeResultReadAsSyntax          => 'tasksOfEveryJobAreBounded', 'resultFollowsItsTaskIsSourceBound' ],
+    [ ControlReadsAnotherTest         => 'tasksOfEveryJobAreBounded', 'controlRepeatRunsOnceIsSourceBound' ],
+    [ ReadCheckForgottenByIsolation   => 'tasksOfEveryJobAreBounded', 'readCheckRunsOnceIsSourceBound' ],
+    [ ReadOperandKindZero             => 'tasksOfEveryJobAreBounded', 'compilerRetryRunsOnceIsSourceBound' ],
+    [ CompilationWithoutCause         => 'tasksOfEveryJobAreBounded', 'syntaxChecksRunOnceIsSourceBound' ],
+    [ FinishedTestStaysActive         => 'idleQueueStartsATask',      'finishedTestLeavesTheActiveSetIsSourceBound' ],
+    [ FinishedTestKeepsItsEntry       => 'idleQueueStartsATask',      'finishedTestLeavesTheActiveSetIsSourceBound' ],
+    [ PreparedTaskDropped             => 'idleQueueStartsATask',      'everyTaskReachesThePoolIsSourceBound' ],
+    [ PublishedJobStaysUnfinished     => 'idleQueueStartsATask',      'everyTaskReachesThePoolIsSourceBound' ],
+    [ IndexAdvancesInDeadCode         => 'tasksOfEveryJobAreBounded', 'recordAdvancesTheIndexIsSourceBound' ],
+    [ AnotherTestReachesTheTask       => 'tasksOfEveryJobAreBounded', 'resultFollowsItsTaskIsSourceBound' ],
+    [ KindChoosesTheSwitchOfAnOriginal   => 'tasksOfEveryJobAreBounded', 'resultFollowsItsTaskIsSourceBound' ],
+    [ FileCheckpointReturnsBeforeItsSave => 'poolStopsOnlyWhenIdle', 'checkpointPublishesWhenItMayWaitIsSourceBound' ],
+    [
+        DatabaseCheckpointReturnsBeforeItsWrite => 'poolStopsOnlyWhenIdle',
+        'checkpointPublishesWhenItMayWaitIsSourceBound'
+    ],
+    [ KindRewrittenBeforeItsStep       => 'subroutinesKeepTheirReviewedTextIsSourceBound' ],
+    [ JobCopiedBeforeItsRecord         => 'subroutinesKeepTheirReviewedTextIsSourceBound' ],
+    [ SaveSwapsItsArguments            => 'subroutinesKeepTheirReviewedTextIsSourceBound' ],
+    [ InterruptionLeavesItsCheckpoints => 'subroutinesKeepTheirReviewedTextIsSourceBound' ],
+    [ WaitingTaskDropped               => 'subroutinesKeepTheirReviewedTextIsSourceBound' ],
+    [ PoolLeavesAfterItsFirstTask      => 'subroutinesKeepTheirReviewedTextIsSourceBound' ],
+    [ ReturnJoinedToItsValue           => 'subroutinesKeepTheirReviewedTextIsSourceBound' ],
   )
 {
     my ( $variant, @obligations ) = @$case;
-    rejects_at( $variant, 'JobProgress', \&job_progress_rules, $job_progress_declaration, \@obligations );
+
+    # Every counterexample edits a reviewed subroutine, so each one also fails the theorem of the reviewed text.
+    my %required = map { $_ => 1 } @obligations, 'subroutinesKeepTheirReviewedTextIsSourceBound';
+    rejects_at( $variant, 'JobProgress', \&job_progress_rules, $job_progress_declaration, [ sort keys %required ] );
 }
 
 # The container receives two processors, so two workers share the counterexamples.

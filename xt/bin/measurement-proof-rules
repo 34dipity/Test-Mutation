@@ -2069,6 +2069,7 @@ my %job_source = (
     runner      => $source{Runner},
     pool        => $source{Pool},
     store       => $source{Store},
+    once        => Test::Mutation::Source::read_bytes('lib/Test/Mutation/Once.pm'),
     syntax      => Test::Mutation::Source::read_bytes('lib/Test/Mutation/Syntax/PPI.pm'),
     attribution => Test::Mutation::Source::read_bytes('lib/Test/Mutation/Attribution.pm'),
 );
@@ -2166,6 +2167,53 @@ for my $case (
     ],
     [ PreparedTaskDropped         => runner => 'return $prepared if $prepared;',         'return if $prepared;' ],
     [ PublishedJobStaysUnfinished => runner => "        delete \$unfinished->{\$id};\n", q{} ],
+    [
+        IndexAdvancesInDeadCode => runner =>
+          "    push \$job->{observations}[\$attempt]->@*, \$job->{outcome};\n    \$job->{index}++;\n    return;\n}",
+        "    if (0) {\n        push \$job->{observations}[\$attempt]->@*, \$job->{outcome};\n"
+          . "        \$job->{index}++;\n        return;\n    }\n}"
+    ],
+    [
+        AnotherTestReachesTheTask => runner => "    return _test_task(\n        \$run,\n        root ",
+        "    \$test = \$job->{tests}[0];\n    return _test_task(\n        \$run,\n        root "
+    ],
+    [
+        KindChoosesTheSwitchOfAnOriginal => runner =>
+          q[$option = $run->{config}->equivalence ? '-MO=Deparse' : '-c' if $original;],
+        q[$option = $run->{config}->equivalence && $kind ne 'syntax-original' ? '-MO=Deparse' : '-c' if $original;]
+    ],
+    [
+        FileCheckpointReturnsBeforeItsSave => store => "            return 0 if defined \$may_wait && !\$may_wait;\n",
+        "            return 0 if \$may_wait;\n            return 0 if defined \$may_wait && !\$may_wait;\n"
+    ],
+    [
+        DatabaseCheckpointReturnsBeforeItsWrite => store => "        my \$blocking = \$may_wait // 1;\n",
+        "        return 0 if \$may_wait;\n        my \$blocking = \$may_wait // 1;\n"
+    ],
+    [
+        KindRewrittenBeforeItsStep => runner =>
+          "    my \$kind = \$task->{payload}{kind};\n    if ( \$task->{payload}{compile} ) {",
+        "    my \$kind = \$task->{payload}{kind};\n    \$kind = 'test' if \$kind eq 'code-mutant';\n"
+          . "    if ( \$task->{payload}{compile} ) {"
+    ],
+    [
+        JobCopiedBeforeItsRecord => runner => "sub _record_observation ( \$run, \$job ) {\n",
+        "sub _record_observation ( \$run, \$job ) {\n    \$job = { \$job->%* };\n"
+    ],
+    [
+        SaveSwapsItsArguments => runner => 'sub _save_observation ( $run, $cache, $entry, $may_wait = 1 ) {',
+        'sub _save_observation ( $run, $cache, $may_wait, $entry = 1 ) {'
+    ],
+    [ InterruptionLeavesItsCheckpoints => runner => "    \$_->(1) for \@checkpoints;\n", q{} ],
+    [ WaitingTaskDropped               => once   => 'push $waiting{$id}->@*, $task;',    '$waiting{$id}->@* = ();' ],
+    [
+        PoolLeavesAfterItsFirstTask => pool => "            next if \$action eq 'retry';\n",
+        "            last if \$completed;\n            next if \$action eq 'retry';\n"
+    ],
+    [
+        ReturnJoinedToItsValue => store => 'return 0 if defined $may_wait && !$may_wait;',
+        'return0 if defined $may_wait && !$may_wait;'
+    ],
   )
 {
     my ( $name, $input, $before, $after ) = @$case;

@@ -4,7 +4,11 @@ open JobProgress
 
 example (explicit detector : Bool) (tests : Nat) (es : List Edge)
     (runs : Runs production explicit tests (fresh explicit tests detector) es) : es.length < 1152 * (tests + 1) :=
-  (everyJobFinishes explicit detector tests es runs).2.2
+  (tasksOfEveryJobAreBounded explicit detector tests es runs).2.2
+
+example (explicit detector : Bool) (tests : Nat) (edges : Nat → Edge) :
+    ∃ n, ¬ Runs production explicit tests (fresh explicit tests detector) ((List.range n).map edges) :=
+  noJobIssuesTasksForever explicit detector tests edges
 
 example (r : Rules) (explicit : Bool) (tests : Nat) (job : Job) (e : Edge)
     (h : step r explicit tests job e = some job) (k : Nat) : Runs r explicit tests job (List.replicate k e) :=
@@ -21,7 +25,8 @@ example (active pending waiting : Nat) (h : idleAction active pending waiting = 
 
 #print axioms JobProgress.stepDecreases
 #print axioms JobProgress.runsBounded
-#print axioms JobProgress.everyJobFinishes
+#print axioms JobProgress.tasksOfEveryJobAreBounded
+#print axioms JobProgress.noJobIssuesTasksForever
 #print axioms JobProgress.fixedPointRunsForever
 #print axioms JobProgress.everyRuleIsNeeded
 #print axioms JobProgress.idleQueueStartsATask
@@ -43,3 +48,4 @@ example (active pending waiting : Nat) (h : idleAction active pending waiting = 
 #print axioms JobProgress.checkpointPublishesWhenItMayWaitIsSourceBound
 #print axioms JobProgress.jobEdgesAreKnownIsSourceBound
 #print axioms JobProgress.resultFollowsItsTaskIsSourceBound
+#print axioms JobProgress.subroutinesKeepTheirReviewedTextIsSourceBound

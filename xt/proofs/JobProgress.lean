@@ -179,8 +179,8 @@ def production : Rules where
 
 /-- The runner issues the tasks of a job through the known edges alone,
 and each result returns to the job and the step of the call that issued its task.
-After its first task, every job issues fewer than `1152 * (tests + 1)` tasks and then finishes. -/
-theorem everyJobFinishes (explicit detector : Bool) (tests : Nat) (es : List Edge)
+After its first task, every finite run of a job issues fewer than `1152 * (tests + 1)` tasks. -/
+theorem tasksOfEveryJobAreBounded (explicit detector : Bool) (tests : Nat) (es : List Edge)
     (runs : Runs production explicit tests (fresh explicit tests detector) es) :
     JobProgressRules.jobEdgesAreKnown = true ∧ JobProgressRules.resultFollowsItsTask = true ∧
       es.length < 1152 * (tests + 1) := by
@@ -190,13 +190,21 @@ theorem everyJobFinishes (explicit detector : Bool) (tests : Nat) (es : List Edg
   have start := freshPotential explicit detector tests
   exact ⟨by decide, by decide, by omega⟩
 
-/-- A job that an edge leaves unchanged takes that edge forever. -/
+/-- No endless sequence of edges is a run of a job: one of its prefixes is no run.
+A job that answered every result with another task would take such a sequence. -/
+theorem noJobIssuesTasksForever (explicit detector : Bool) (tests : Nat) (edges : Nat → Edge) :
+    ∃ n, ¬ Runs production explicit tests (fresh explicit tests detector) ((List.range n).map edges) := by
+  refine ⟨1152 * (tests + 1), fun runs => ?_⟩
+  have bound := (tasksOfEveryJobAreBounded explicit detector tests _ runs).2.2
+  simp at bound
+
+/-- A job that an edge leaves unchanged can take that edge any number of times. -/
 theorem fixedPointRunsForever (r : Rules) (explicit : Bool) (tests : Nat) (job : Job) (e : Edge)
     (h : step r explicit tests job e = some job) : ∀ k, Runs r explicit tests job (List.replicate k e)
   | 0 => .done job
   | k + 1 => .take job job e _ h (fixedPointRunsForever r explicit tests job e h k)
 
-/-- Without any one of the rules, its edge leaves some job unchanged, so the job never finishes. -/
+/-- Without any one of the rules, its edge leaves some job unchanged, so that job can take the edge without end. -/
 theorem everyRuleIsNeeded :
     step { everyRule with isolate := false } false 1 (fresh false 1 false) .isolate = some (fresh false 1 false) ∧
       step { everyRule with control := false } false 1 (fresh false 1 false) .control =
@@ -300,5 +308,11 @@ theorem checkpointPublishesWhenItMayWaitIsSourceBound :
   decide
 theorem jobEdgesAreKnownIsSourceBound : JobProgressRules.jobEdgesAreKnown = true := by decide
 theorem resultFollowsItsTaskIsSourceBound : JobProgressRules.resultFollowsItsTask = true := by decide
+
+/-- Each subroutine that the rules rely on equals the text that was reviewed with them.
+A rule reads some statements of a subroutine, and this rule keeps every other statement as the review found it. -/
+theorem subroutinesKeepTheirReviewedTextIsSourceBound :
+    JobProgressRules.subroutinesKeepTheirReviewedText = true := by
+  decide
 
 end JobProgress

@@ -3186,14 +3186,23 @@ subtest 'the coverage record of a task is the union of its streams as source-bou
       for qw(CoverageRecordRules CoverageRecordContracts);
 };
 
-subtest 'every job of a run finishes as source-bound proof obligations' => sub {
+subtest 'the tasks of every job are bounded as source-bound proof obligations' => sub {
     my %input = (
         runner      => Test::Mutation::Source::read_bytes('lib/Test/Mutation/Runner.pm'),
         pool        => Test::Mutation::Source::read_bytes('lib/Test/Mutation/Pool.pm'),
         store       => Test::Mutation::Source::read_bytes('lib/Test/Mutation/Store.pm'),
+        once        => Test::Mutation::Source::read_bytes('lib/Test/Mutation/Once.pm'),
         syntax      => Test::Mutation::Source::read_bytes('lib/Test/Mutation/Syntax/PPI.pm'),
         attribution => Test::Mutation::Source::read_bytes('lib/Test/Mutation/Attribution.pm'),
     );
+
+    # A changed subroutine shows here with the digest to record after the rules that read it are read again.
+    is ProofRules::job_subroutine_digests(%input), ProofRules::job_reviewed_digests(),
+      'each subroutine that the job progress model relies on keeps its reviewed text';
+    my $twice = PPI::Document->new( \"sub step { return 1 }\nsub step { return 2 }\n" );
+    like dies { ProofRules::body( $twice, 'step' ) }, qr/more than one implementation of step/,
+      'a rule refuses a subroutine that its module declares twice';
+    my $reviewed = 'subroutinesKeepTheirReviewedText';
     my $progress = ProofRules::job_progress_lean(%input);
     my %case     = (
         IsolatedRepeatUnmarked => [ isolatedRepeatRunsOnce => runner => '$repeat->{payload}{isolated}     = 1;', q{} ],
@@ -3300,14 +3309,66 @@ subtest 'every job of a run finishes as source-bound proof obligations' => sub {
           [ everyTaskReachesThePool => runner => 'return $prepared if $prepared;', 'return if $prepared;' ],
         PublishedJobStaysUnfinished =>
           [ everyTaskReachesThePool => runner => "        delete \$unfinished->{\$id};\n", q{} ],
+        IndexAdvancesInDeadCode => [
+            recordAdvancesTheIndex => runner =>
+              "    push \$job->{observations}[\$attempt]->@*, \$job->{outcome};\n    \$job->{index}++;\n    return;\n}",
+            "    if (0) {\n        push \$job->{observations}[\$attempt]->@*, \$job->{outcome};\n"
+              . "        \$job->{index}++;\n        return;\n    }\n}"
+        ],
+        AnotherTestReachesTheTask => [
+            resultFollowsItsTask => runner => "    return _test_task(\n        \$run,\n        root ",
+            "    \$test = \$job->{tests}[0];\n    return _test_task(\n        \$run,\n        root "
+        ],
+        KindChoosesTheSwitchOfAnOriginal => [
+            resultFollowsItsTask => runner =>
+              q[$option = $run->{config}->equivalence ? '-MO=Deparse' : '-c' if $original;],
+            q[$option = $run->{config}->equivalence && $kind ne 'syntax-original' ? '-MO=Deparse' : '-c' if $original;]
+        ],
+        FileCheckpointReturnsBeforeItsSave => [
+            checkpointPublishesWhenItMayWait => store => "            return 0 if defined \$may_wait && !\$may_wait;\n",
+            "            return 0 if \$may_wait;\n            return 0 if defined \$may_wait && !\$may_wait;\n"
+        ],
+        DatabaseCheckpointReturnsBeforeItsWrite => [
+            checkpointPublishesWhenItMayWait => store => "        my \$blocking = \$may_wait // 1;\n",
+            "        return 0 if \$may_wait;\n        my \$blocking = \$may_wait // 1;\n"
+        ],
+        KindRewrittenBeforeItsStep => [
+            $reviewed => runner => "    my \$kind = \$task->{payload}{kind};\n    if ( \$task->{payload}{compile} ) {",
+            "    my \$kind = \$task->{payload}{kind};\n    \$kind = 'test' if \$kind eq 'code-mutant';\n"
+              . "    if ( \$task->{payload}{compile} ) {"
+        ],
+        JobCopiedBeforeItsRecord => [
+            $reviewed => runner => "sub _record_observation ( \$run, \$job ) {\n",
+            "sub _record_observation ( \$run, \$job ) {\n    \$job = { \$job->%* };\n"
+        ],
+        SaveSwapsItsArguments => [
+            $reviewed => runner => 'sub _save_observation ( $run, $cache, $entry, $may_wait = 1 ) {',
+            'sub _save_observation ( $run, $cache, $may_wait, $entry = 1 ) {'
+        ],
+        InterruptionLeavesItsCheckpoints => [ $reviewed => runner => "    \$_->(1) for \@checkpoints;\n", q{} ],
+        WaitingTaskDropped => [ $reviewed => once => 'push $waiting{$id}->@*, $task;', '$waiting{$id}->@* = ();' ],
+        PoolLeavesAfterItsFirstTask => [
+            $reviewed => pool => "            next if \$action eq 'retry';\n",
+            "            last if \$completed;\n            next if \$action eq 'retry';\n"
+        ],
+
+        # Both forms drop to one text without their spaces, and the digest keeps their tokens apart.
+        ReturnJoinedToItsValue => [
+            $reviewed => store => 'return 0 if defined $may_wait && !$may_wait;',
+            'return0 if defined $may_wait && !$may_wait;'
+        ],
     );
     my %rule = map { $_->[0] => 1 } values %case;
     like $progress, qr/^def \Q$_\E : Bool := true$/m, "$_ is bound to the production source" for sort keys %rule;
+
+    # Each counterexample edits a reviewed subroutine, so it turns off its own rule and the rule of the reviewed text.
     for my $variant ( sort keys %case ) {
         my ( $rule, $input, $before, $after ) = $case{$variant}->@*;
         my %altered = %input;
         is( ( $altered{$input} =~ s/\Q$before\E/$after/g ), 1, "$variant changes the source once" );
-        like ProofRules::job_progress_lean(%altered), qr/^def \Q$rule\E : Bool := false$/m, "$variant turns off $rule";
+        my $written = ProofRules::job_progress_lean(%altered);
+        my @off     = sort( $written =~ /^def (\w+) : Bool := false$/mg );
+        is \@off, [ sort keys %{ { $rule => 1, $reviewed => 1 } } ], "$variant turns off $rule and no other rule";
     }
 
     my $directory = File::Temp::tempdir( CLEANUP => 1 );
@@ -3322,19 +3383,21 @@ subtest 'every job of a run finishes as source-bound proof obligations' => sub {
         next if !-f $path;
         my @lines = split /\n/, Test::Mutation::Source::read_bytes($path);
         is scalar(@lines), scalar(@baseline), "$variant keeps every rule";
-        is [ grep { $lines[$_] ne $baseline[$_] } keys @baseline ]->@*, 1,
-          "$variant changes one rule of the production source";
-        like $lines[ List::Util::first { $lines[$_] ne $baseline[$_] } keys @baseline ] || q{},
-          qr/^def \Q$rule\E : Bool := false$/, "$variant turns off $rule";
+        my @changed = map { $lines[$_] } grep { $lines[$_] ne $baseline[$_] } keys @baseline;
+        is \@changed, [ map { "def $_ : Bool := false" } sort keys %{ { $rule => 1, $reviewed => 1 } } ],
+          "$variant turns off $rule and the rule of the reviewed text alone";
         like $checker, qr/\[\s*\Q$variant\E\s+=>[^]]*'\Q$rule\EIsSourceBound'/,
           "$variant must fail the theorem of $rule";
     }
+    like $checker, qr/\@obligations,\s*'\Q$reviewed\EIsSourceBound'/,
+      'every counterexample must also fail the theorem of the reviewed text';
 
     my $model = Test::Mutation::Source::read_bytes('xt/proofs/JobProgress.lean');
-    like $model, qr/theorem everyJobFinishes/,      'every job formally issues a bounded number of tasks';
-    like $model, qr/theorem everyRuleIsNeeded/,     'each rule formally keeps its repeat from following itself';
-    like $model, qr/theorem idleQueueStartsATask/,  'an idle ready queue formally starts a task';
-    like $model, qr/theorem poolStopsOnlyWhenIdle/, 'the pool formally stops only without work';
+    like $model, qr/theorem tasksOfEveryJobAreBounded/, 'every job formally issues a bounded number of tasks';
+    like $model, qr/theorem noJobIssuesTasksForever/,   'no endless sequence of edges is formally a run of a job';
+    like $model, qr/theorem everyRuleIsNeeded/,         'each rule formally keeps its repeat from following itself';
+    like $model, qr/theorem idleQueueStartsATask/,      'an idle ready queue formally starts a task';
+    like $model, qr/theorem poolStopsOnlyWhenIdle/,     'the pool formally stops only without work';
     my $runner = Test::Mutation::Source::read_bytes('xt/bin/check-measurement-proofs');
     like $runner,  qr/\Q$_\E[.]lean/, "the proof runner includes $_" for qw(JobProgress JobProgressContracts);
     like $checker, qr/\Q$_\E/, "the checker compiles and replays $_" for qw(JobProgressRules JobProgressContracts);

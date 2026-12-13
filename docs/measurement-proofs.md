@@ -326,20 +326,35 @@ The last three compile a source for a syntax check, a code comparison, or a comp
 Each edge spends a repeat that the job holds.
 The next covering test grants the three test repeats again, a confirmation grants every covering test again, and a discarded trial starts the job again without its detector.
 `stepDecreases` weighs the repeats so that every edge lowers their sum.
-`everyJobFinishes` proves that a job with `n` covering tests issues fewer than `1152 * (n + 1)` tasks after its first.
-`everyRuleIsNeeded` gives, for each edge, a job that takes the edge forever when the edge spends nothing.
+`tasksOfEveryJobAreBounded` proves that every finite run of a job with `n` covering tests issues fewer than `1152 * (n + 1)` tasks after its first.
+`noJobIssuesTasksForever` proves that no endless sequence of edges is a run of a job.
+`everyRuleIsNeeded` gives, for each edge, a job that can take the edge without end when the edge spends nothing.
 
 `JobProgressRules` binds each edge to the field or memo that spends its repeat in `Runner.pm`.
 The rule of an edge reads the whole condition of the edge and the statement that spends its repeat.
 It reads the definitions that carry the repeat from the task that ends to the task that starts.
 It counts the statements that write the field or memo, so a new writer turns the rule off.
+The rule of the next covering test reads the statements that end `_record_observation`, so no block keeps the index from its increment.
 The rule of the discarded trial also requires a detector before each call of `_discard_detector`.
 `resultFollowsItsTask` reads the frame that the edges share.
 The payload of a task names the job, the kind, and the test of the call that issued it.
 Each step names its arguments in the order of its callers, and `_after_task` gives each result to the step of its kind.
+The rule counts each mention of the test in `_next_test`, so the task runs the test that the step chose.
+It also reads the statement of `_compile_task` that chooses the switch of an original from the configuration alone.
+The scheduler gives the syntax check and the code comparison of one original the same key, so a result that crosses the two kinds comes from the same switch.
 `jobEdgesAreKnown` counts each call that issues a task or enters a step in every subroutine that makes it, so a new call turns the rule off.
 The same rule requires the isolated repeat and the read check to end the job when `_next_test` returns no task.
 The inventory counts calls, so a follow-up that returns a task it already holds passes it.
+
+`subroutinesKeepTheirReviewedText` compares a digest of each subroutine that the rules read with the digest that their review recorded.
+A rule reads some statements of a subroutine, and another statement of that subroutine could change what they do.
+The digest covers the whole declaration, so a copied job, a rewritten variable, a swapped argument, or another exit of a loop turns the rule off.
+It keeps the tokens apart, so two statements that differ only in where a token ends have different digests.
+The rule also covers `Once::coalesce`, which no other rule reads.
+`ProofRules::subroutine` refuses a name that its module declares twice, because perl runs the last declaration.
+Every edit of a reviewed subroutine has a cost.
+`xt/proof-rules.t` fails, names the subroutine, and prints its digest.
+The person who edits the subroutine reads its rules again and records the digest in `%JOB_REVIEWED` of `xt/lib/ProofRules.pm`.
 
 `_take_ready` holds the other tasks of a test while an isolated repeat of that test is pending, and `retrying` counts those repeats.
 `idleQueueStartsATask` proves that `_take_ready` starts a task whenever no test runs and the ready queue holds every pending isolated repeat.
@@ -348,6 +363,7 @@ The inventory counts calls, so a follow-up that returns a task it already holds 
 The scheduler gives the pool each task that `_take_ready` starts, queues each follow-up, and keeps a job until `_publish_finished` publishes its entry.
 `poolStopsOnlyWhenIdle` proves that the pool stops only with no running task and no pending checkpoint.
 `checkpointPublishesWhenItMayWait` binds the contract of `Store::checkpoints` that a call with a true argument publishes or raises.
+It reads that subroutine whole: both checkpoints decline through a false argument alone, and each other path saves the record or raises.
 The same rule requires every other return of `_save_observation` to report success.
 
 Counterexamples drop the marker or the memo of each repeat and keep the detector after a discarded trial.
@@ -360,17 +376,26 @@ They pass no first verdict to the confirmation, retry a compilation that misses 
 They compile the mutant under the name of the original, settle the code of the original alone, and leave the compilation of the original without its name.
 They read the result of a code comparison as a syntax check, look up the control of another test, and drop the read check from its isolated repeat.
 The last two change another module: one gives a read operand the kind `0`, and one lets the attribution of a compilation name no cause.
-Each one fails the theorem that uses its rule and the theorem of the rule.
+Five more keep the statements that a looser rule would read and change what they do.
+A block that never runs holds the increment of the index, another test reaches the task, and the kind chooses the switch of an original.
+Each checkpoint of the store returns before it saves.
+Every counterexample named so far fails the theorem that uses its rule, the theorem of the rule, and the theorem of the reviewed text.
+Seven more fail the theorem of the reviewed text alone.
+They rewrite the kind that a result carries, record into a copy of the job, and swap two arguments of the save.
+They also drop the checkpoints of an interrupted run, drop a waiting task in `Once::coalesce`, and leave the loop of the pool after its first task.
+The last one joins a `return` to its value and changes no character besides a space.
 
+The theorems bound the tasks of a job, and a job completes under two assumptions.
 The model assumes that every task ends, which the deadlines of the pool give.
 It assumes that the pool and `Once::coalesce` give `_scheduled_result` one result for each task that a job issues.
+The scheduler answers each result with a follow-up or with the end of the job, and `noJobIssuesTasksForever` rules out a follow-up after every result.
 The baseline and control runs of `_unmodified` start one task for each test of a fixed list and stay outside the model.
-The rules read `Runner.pm`, the idle action and the result digest of the pool, and the checkpoint of the store.
+The rules read `Runner.pm`, the idle action, the loop, and the result of the pool, and the checkpoints of the store.
 They also read two values of other modules that a repeat depends on.
 `Syntax::PPI` gives each read operand the kind `env` or `file`, and the runner starts the operand with the first letter of that kind.
 The recorded imports are then never empty or `0`, so the retry runs once.
 `Attribution::compilation` names a cause on every path, so the check of a mutant settles the syntax of its job.
-The rules read the source text, so a new statement that names no counted field and issues no task passes them.
+The rules read the source text, so a new statement outside the reviewed subroutines passes them when it names no counted field and issues no task.
 
 ## Test the assertions
 
