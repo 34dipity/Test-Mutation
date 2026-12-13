@@ -14,16 +14,18 @@ perl_files = "perl xt/bin/perl-files library program"
 [tasks.setup]
 description = "Install the dependencies recorded in cpanfile.snapshot"
 # cpm reads cpanfile.snapshot through Carton::Snapshot, so a fresh checkout needs Carton before the first install.
+# With its default resolvers, cpm takes a module that the snapshot lacks from MetaCPAN, so the snapshot is the only resolver.
 run = [
   "test -x local/bin/cpm || cpanm --quiet --notest --reinstall -L local App::cpm",
   "test -x local/bin/carton || cpanm --quiet --notest --reinstall -L local Carton",
   "carton check",
-  "cpm install -L local --top-level-phase configure,build,test,runtime,develop",
+  "cpm install --resolver snapshot --no-default-resolvers -L local --top-level-phase configure,build,test,runtime,develop",
 ]
 
 [tasks.lock]
-description = "Rewrite cpanfile.snapshot from cpanfile"
-run = "carton install"
+description = "Rewrite cpanfile.snapshot from cpanfile for every supported platform and Perl series"
+# Carton records what one machine holds, so the program keeps what the other platforms and series still install.
+run = "perl xt/bin/lock-prerequisites"
 
 [tasks.fmt]
 description = "Format Perl files in place"
