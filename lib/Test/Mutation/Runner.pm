@@ -2464,7 +2464,7 @@ sub _verify_read ( $run, $baseline, $job ) {
     _release( $run, $job );
     return if defined $job->{restore_error};
     delete $job->{spec};
-    my $repeat = _next_test( $run, $job, $baseline );
+    my $repeat = _next_test( $run, $job, $baseline ) or return;
     $repeat->{payload}{confirm_read} = 1;
     $run->{stats}{verifications}++;
     return $repeat;
