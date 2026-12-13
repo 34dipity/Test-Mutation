@@ -7,7 +7,8 @@ sub size { return 10 > 5 ? 'big' : 'small' }
 
 sub label {
     my ($count) = @_;
-    return 'none' if !$count;
+    return 'none' if    # The negation stands below its keyword, so its mutant reaches the comparison of code.
+      !$count;
     return 'some';
 }
 
