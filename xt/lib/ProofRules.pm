@@ -4727,10 +4727,12 @@ sub coverage_record_lean ($record_source) {
 my @JOB_SUBROUTINES = qw(_start_job _execute_jobs _publish_finished _save_observation _scheduled_result _take_ready
   _after_task _record_observation _observation_release_transition _confirmation_transition _discard_detector
   _fresh_job _next_code _after_code _after_test _check_load _after_syntax _verify_read _next_test
-  _remember_compiler_inputs _compile_task _test_task _unmodified);
+  _remember_compiler_inputs _compile_task _test_task _unmodified _measurement_jobs _verified_reference
+  _control_copy _new_copy _compiler_inputs _loaded_read_operands _encode_read_operands);
 
 # Each task that a job issues comes from one of these calls, and each named subroutine holds that many of them.
 # The baseline and control runs of `_unmodified` start one task for each test of a fixed list.
+# Each step that handles the result of a task is called from the named subroutines alone.
 my %JOB_EDGES = (
     '_next_test(' => { _start_job => 1, _scheduled_result => 2, _after_task => 2, _after_test => 1, _verify_read => 1 },
     '_next_code(' => { _start_job => 1, _after_task       => 1 },
@@ -4739,6 +4741,39 @@ my %JOB_EDGES = (
     '_test_task('        => { _next_test          => 1, _unmodified       => 1 },
     '_launch('           => { _test_task          => 1, _compile_task     => 1 },
     '_discard_detector(' => { _record_observation => 1, _scheduled_result => 1 },
+    '_fresh_job('        => { _discard_detector   => 1, _measurement_jobs => 1 },
+    '_start_job('                => { _execute_jobs     => 1 },
+    '_scheduled_result('         => { _execute_jobs     => 1 },
+    '_after_task('               => { _scheduled_result => 2 },
+    '_after_test('               => { _after_task       => 1 },
+    '_after_syntax('             => { _after_task       => 1 },
+    '_after_code('               => { _after_task       => 1 },
+    '_check_load('               => { _after_test       => 1 },
+    '_record_observation('       => { _after_task       => 1 },
+    '_confirmation_transition('  => { _after_task       => 1 },
+    '_remember_compiler_inputs(' => { _after_task       => 1 },
+);
+
+# The arguments that each step of a job names, in the order of its callers.
+my %JOB_HEAD = (
+    _start_job                      => 'sub_start_job($run,$job,$baseline)',
+    _scheduled_result               => 'sub_scheduled_result($run,$baseline,$schedule,$task,$result)',
+    _after_task                     => 'sub_after_task($run,$baseline,$task,$result)',
+    _after_test                     => 'sub_after_test($run,$baseline,$task,$result)',
+    _after_syntax                   => 'sub_after_syntax($run,$baseline,$task,$result)',
+    _after_code                     => 'sub_after_code($run,$task,$result)',
+    _check_load                     => 'sub_check_load($run,$baseline,$job)',
+    _verify_read                    => 'sub_verify_read($run,$baseline,$job)',
+    _next_test                      => 'sub_next_test($run,$job,$baseline)',
+    _next_code                      => 'sub_next_code($run,$job)',
+    _record_observation             => 'sub_record_observation($run,$job)',
+    _observation_release_transition => 'sub_observation_release_transition($job)',
+    _confirmation_transition        => 'sub_confirmation_transition($explicit,$first,$trial)',
+    _discard_detector               => 'sub_discard_detector($run,$job)',
+    _fresh_job                      => 'sub_fresh_job($mutant,$tests,$duration=0)',
+    _remember_compiler_inputs       => 'sub_remember_compiler_inputs($run,$job,$task,$result)',
+    _compile_task                   => 'sub_compile_task($run,$job,$kind,$file,$switch)',
+    _test_task                      => 'sub_test_task($run,%arg)',
 );
 
 # A rule of the job progress model holds when each of its checks holds.
@@ -4766,156 +4801,355 @@ sub _job_edges_are_known ( $all, $body ) {
             return 0 if count_fragment( $body->{$name}, $call ) != $calls->{$name};
         }
     }
+
+    # A repeat that `_next_test` declines ends its step, and no other return of the read check precedes its mark.
     my $guarded = q[my$repeat=_next_test($run,$job,$baseline)orreturn;];
-    return index( $body->{_scheduled_result}, $guarded ) >= 0 && index( $body->{_verify_read}, $guarded ) >= 0;
+    return
+         index( $body->{_scheduled_result}, $guarded ) >= 0
+      && index( $body->{_verify_read}, $guarded ) >= 0
+      && count_fragment( $body->{_verify_read}, 'return' ) == 4;
 }
 
-# The job progress model reads every call that issues a task of a job and the field that each repeat spends.
-# It also reads how the ready queue waits for an isolated repeat and when the pool stops.
-sub job_progress_lean ( $runner_source, $pool_source, $store_source ) {
-    my $runner = _document($runner_source) || die 'cannot parse the runner';
-    my $pool   = _document($pool_source)   || die 'cannot parse the pool';
-    my $store  = _document($store_source)  || die 'cannot parse the store';
-    my $all    = compact($runner);
-    my %body   = map { $_ => body( $runner, $_ ) } @JOB_SUBROUTINES;
-    my %rule   = (
+# The rule of each test repeat reads its condition, the mark that spends it, and every writer of the mark.
+# Each rule also reads the definitions that carry the mark from the task that ends to the task that starts.
+sub _job_test_rules ( $all, $body ) {
+    return (
         isolatedRepeatRunsOnce => [
             [
-                in_order => $body{_scheduled_result},
+                in_order => $body->{_scheduled_result},
                 q[if($payload->{isolated}){],
-                q[elsif($payload->{overlapped}&&!$result->{passed}&&!$result->{overflowed}){],
-                q[$repeat->{payload}{isolated}=1;]
+                q[elsif($payload->{overlapped}&&!$result->{passed}&&!$result->{overflowed}){my$job=$payload->{job};],
+                q[my$repeat=_next_test($run,$job,$baseline)orreturn;$repeat->{payload}{isolated}=1;],
+                q[return$repeat;}]
             ],
             [ count => $all, q[{isolated}=], 1 ],
+
+            # `_take_ready` holds every other mention of the mark, and its own rule reads that subroutine whole.
+            [ count => $all, q[{isolated}], 2 + count_fragment( $body->{_take_ready}, q[{isolated}] ) ],
         ],
         controlRepeatRunsOnce => [
             [
-                in_order => $body{_after_test},
-                q[my$proof=$run->{controls}{$test}||=_verified_reference($run,$baseline,$test);],
+                in_order => $body->{_after_test},
+                q[my$test=$payload->{test};my$proof=$run->{controls}{$test}||=_verified_reference($run,$baseline,$test);],
                 q[elsif(defined$proof->{root}&&(!defined$job->{starting_tree}||$job->{starting_tree}ne$proof->{root})){]
                   . q[_release($run,$job);returnifdefined$job->{restore_error};$run->{stats}{verifications}++;]
                   . q[$job->{starting_tree}=$proof->{root};delete$job->{spec};return_next_test($run,$job,$baseline);}]
             ],
             [
-                in_order => $body{_next_test},
+                in_order => $body->{_next_test},
+                q[my$test=defined$job->{detector}?$job->{detector}:$job->{tests}[$job->{index}];],
                 q[my$proof=$run->{controls}{$test};my$reference=$proof&&$proof->{root}?$proof->{root}:$run->{root};],
                 q[$job->{starting_tree}=$reference;]
             ],
             [ count => $all, q[{controls}{],      2 ],
             [ count => $all, q[{starting_tree}=], 2 ],
+            [ count => $all, q[{starting_tree}],  5 ],
+
+            # A verified root is the path of a control copy, which holds a slash, so perl reads it as true.
+            [ count => $body->{_verified_reference}, q[root=>], 2 ],
+            [
+                in_order => $body->{_verified_reference},
+                q[my$clean=$run->{pristine}||=_control_copy($run,$run->{project});],
+                q[return{root=>$clean}if$passed;],
+                q[my$ordered=_control_copy($run,$clean);],
+                q[return{root=>$ordered}if$ok;]
+            ],
+            [
+                ends => $body->{_control_copy},
+                q[return_new_copy($run,"$run->{work}/controls/".++$run->{control_sequence},$from,\@skip,$link);}]
+            ],
+            [ starts => $body->{_new_copy}, q[{my$to="$directory/".Test::Mutation::Tree::name($run->{project});] ],
+            [ ends   => $body->{_new_copy}, q[return$to;}] ],
+            [ count  => $body->{_new_copy}, q[$to=], 1 ],
         ],
         readCheckRunsOnce => [
             [
-                in_order => $body{_after_test},
+                in_order => $body->{_after_test},
                 q[if($payload->{confirm_read}){$job->{outcome}{read_check}=_ending($result);return;}],
                 q[my$proof=$run->{controls}{$test}],
                 q[return_check_load($run,$baseline,$job);}]
             ],
-            [ starts => $body{_verify_read}, q[{delete$job->{check_read};] ],
+            [ starts => $body->{_verify_read}, q[{delete$job->{check_read};] ],
             [
-                contains => $body{_verify_read},
+                contains => $body->{_verify_read},
                 q[$repeat->{payload}{confirm_read}=1;$run->{stats}{verifications}++;return$repeat;}]
             ],
-            [ contains => $body{_scheduled_result}, q[$repeat->{payload}{confirm_read}=1if$payload->{confirm_read};] ],
-            [ count => $all, q[{check_read}=], 1 ],
-        ],
-        syntaxChecksRunOnce => [
             [
-                contains => $body{_check_load},
-                q[if(!$job->{outcome}{served}){returnunlessdefined$run->{copies}&&$job->{outcome}{result}eq'fail';]
-                  . q[$job->{check_read}=1;return_verify_read($run,$baseline,$job)ifdefined$job->{syntax};}]
-                  . q[else{returnif!$job->{outcome}{load_failed}||defined$job->{syntax};}]
-                  . q[my$known=$run->{original_compile}{$path};]
-                  . q[return_compile_task($run,$job,'syntax-original',"$run->{root}/$path",'-c')if!defined$known;]
+                contains => $body->{_scheduled_result},
+                q[$repeat->{payload}{confirm_read}=1if$payload->{confirm_read};]
             ],
-            [
-                contains => $body{_after_syntax},
-                q[$job->{outcome}{syntax}=$job->{syntax}=Test::Mutation::Attribution::compilation(]
-            ],
-            [ count => $all, q[$job->{syntax}=], 2 ],
+            [ count => $all, q[{check_read}=],  1 ],
+            [ count => $all, q[{check_read}],   5 ],
+            [ count => $all, q[{confirm_read}], 4 ],
         ],
         recordAdvancesTheIndex => [
             [
-                contains => $body{_record_observation},
+                contains => $body->{_record_observation},
                 q[push$job->{observations}[$attempt]->@*,$job->{outcome};$job->{index}++;return;}]
             ],
+
+            # The only earlier return discards a detector trial, so every recorded observation advances the index.
+            [ count => $body->{_record_observation}, 'return', 2 ],
             [
-                contains => $body{_after_task},
+                contains => $body->{_after_task},
                 q[_record_observation($run,$job);return_next_test($run,$job,$baseline)]
                   . q[if!defined$job->{verdict}{status}&&$job->{index}<$job->{tests}->@*;]
             ],
+            [ count => $all, q[$job->{index}], 4 ],
+            [ lacks => $all, q[$job->{tests}=] ],
+            [ lacks => $all, q[push$job->{tests}] ],
         ],
         confirmationRunsOnce => [
             [
-                starts => $body{_confirmation_transition},
+                equals => $body->{_confirmation_transition},
                 q[{if(defined$first){return{kind=>'complete',verdict=>Test::Mutation::Verdict::confirm($first,$trial)};}]
+                  . q[if($explicit&&($trial->{status}eq'Killed'||$trial->{status}eq'Survived')){]
+                  . q[return{kind=>'repeat',first=>$trial,verdict=>Test::Mutation::Verdict::start(),};}]
+                  . q[return{kind=>'complete',verdict=>$trial};}]
             ],
-            [ contains => $body{_confirmation_transition}, q[return{kind=>'repeat',first=>$trial,] ],
             [
-                in_order => $body{_after_task},
-                q[my$first=delete$job->{first};],
-                q[if($transition->{kind}eq'repeat'){],
-                q[$job->{first}=$transition->{first};$job->{index}=0;return_next_test($run,$job,$baseline);}}]
+                contains => $body->{_after_task},
+                q[my$trial=Test::Mutation::Verdict::conclude($job->{verdict});my$first=delete$job->{first};]
+                  . q[my$transition=_confirmation_transition(_confirms_named_mutants($run->{config}),$first,$trial);]
+                  . q[$job->{verdict}=$transition->{verdict};if($transition->{kind}eq'repeat'){_release($run,$job);]
+                  . q[delete$job->{restore_error};delete$job->{spec};$job->{first}=$transition->{first};]
+                  . q[$job->{index}=0;return_next_test($run,$job,$baseline);}}]
             ],
-            [ count => $all, q[$job->{first}=], 1 ],
-            [ count => $all, q[{index}=],       1 ],
+            [ count => $all, q[$job->{first}=],      1 ],
+            [ count => $all, q[delete$job->{first}], 1 ],
+            [ count => $all, q[{index}=],            1 ],
         ],
         discardDropsTheDetector => [
             [
-                contains => $body{_discard_detector},
-                q[$job->%*=_fresh_job($job->{mutant},$job->{tests},$job->{duration})->%*;]
+                equals => $body->{_discard_detector},
+                q[{$run->{stats}{verifications}++;$job->%*=_fresh_job($job->{mutant},$job->{tests},$job->{duration})->%*;]
+                  . q[return;}]
             ],
-            [ lacks => $body{_fresh_job}, 'detector' ],
+            [ lacks => $body->{_fresh_job}, 'detector' ],
             [ count => $all, q[{detector}=], 1 ],
+            [ count => $all, q[$job->%*=],   1 ],
             [
-                equals => $body{_observation_release_transition},
+                equals => $body->{_observation_release_transition},
                 q[{return{kind=>!defined$job->{detector}?'record':'release'};}]
             ],
             [
-                contains => $body{_record_observation},
+                contains => $body->{_record_observation},
                 q[my$transition=_observation_release_transition($job);if($transition->{kind}eq'release'){]
                   . q[_release($run,$job);$transition=_observation_record_transition($job);}]
                   . q[return_discard_detector($run,$job)if$transition->{kind}eq'discard';]
             ],
             [
-                contains => $body{_scheduled_result},
+                contains => $body->{_scheduled_result},
                 q[if($job->{restore_error}){returnunlessdefined$job->{detector};_discard_detector($run,$job);]
                   . q[return_next_test($run,$job,$baseline);}]
             ],
+
+            # No other return of the step issues a task, so each repeat that it issues carries its mark.
+            [ count => $body->{_scheduled_result}, 'return', 6 ],
+        ],
+    );
+}
+
+# The rule of each compilation reads its condition, the memo that spends it, and every writer of the memo.
+# The other modules give the text of each value that a memo holds.
+sub _job_compile_rules ( $all, $body, $other ) {
+    return (
+        syntaxChecksRunOnce => [
+            [
+                equals => $body->{_check_load},
+                q[{returnif$job->{outcome}{anomaly};my$path=$job->{mutant}->path;]
+                  . q[if(!$job->{outcome}{served}){returnunlessdefined$run->{copies}&&$job->{outcome}{result}eq'fail';]
+                  . q[$job->{check_read}=1;return_verify_read($run,$baseline,$job)ifdefined$job->{syntax};}]
+                  . q[else{returnif!$job->{outcome}{load_failed}||defined$job->{syntax};}]
+                  . q[my$known=$run->{original_compile}{$path};]
+                  . q[return_compile_task($run,$job,'syntax-original',"$run->{root}/$path",'-c')if!defined$known;]
+                  . q[return_compile_task($run,$job,'syntax-mutant',$job->{file},'-c')]
+                  . q[if$known->{passed}||$job->{check_read};$job->{outcome}{syntax}=$job->{syntax}='standalone';return;}]
+            ],
+            [
+                in_order => $body->{_after_syntax},
+                q[my$ok=_compiled($result);my$original=$task->{payload}{kind}eq'syntax-original';if($original){]
+                  . q[return_compile_task($run,$job,'syntax-mutant',$job->{file},'-c')if$ok||$job->{check_read};],
+                q[$job->{outcome}{syntax}=$job->{syntax}=Test::Mutation::Attribution::compilation(],
+                q[return_verify_read($run,$baseline,$job)if$job->{check_read};return;}]
+            ],
+
+            # The check of the original is the only return before the check of the mutant settles the syntax.
+            [ count => $body->{_after_syntax}, 'return',           3 ],
+            [ count => $all,                   q[$job->{syntax}=], 2 ],
+            [ lacks => $all,                   q[delete$job->{syntax}] ],
+
+            # The attribution names a cause on every path, so the check of a mutant settles the syntax of its job.
+            [ count => $other->{compilation}, 'return',   7 ],
+            [ count => $other->{compilation}, q[return'], 7 ],
+            [ ends  => $other->{compilation}, q[return'compile-phase';}] ],
         ],
         codeComparisonRunsOnce => [
             [
-                contains => $body{_next_code},
-                q[my$original=$run->{original_compile}{$path};my$compare=$run->{config}->equivalence]
+                starts => $body->{_next_code},
+                q[{returnifdefined$job->{stale};my$mutant=$job->{mutant};my$path=$mutant->path;]
+                  . q[my$original=$run->{original_compile}{$path};my$compare=$run->{config}->equivalence]
                   . q[&&!defined$job->{code}&&$mutant->comparable&&]
-            ],
-            [
-                contains => $body{_next_code},
-                q[if(!$original){returnunless$compare||_observe_original_inputs($run,$path);]
+                  . q[$UNDETECTED{Test::Mutation::Verdict::final($job->{verdict})};]
+                  . q[if(!$original){returnunless$compare||_observe_original_inputs($run,$path);]
                   . q[return_compile_task($run,$job,'code-original',"$run->{root}/$path",'-MO=Deparse');}]
                   . q[returnunless$compare;]
             ],
             [
-                contains => $body{_after_code},
-                q[$task->{payload}{job}{code}=$usable&&length$result->{output}?$result->{digest}:q{};]
+                ends => $body->{_next_code},
+                q[return_compile_task($run,$job,'code-mutant',$job->{file},'-MO=Deparse');}]
             ],
             [
-                contains => $body{_after_task},
+                equals => $body->{_after_code},
+                q[{returnif$task->{payload}{original};my$usable=_compiled($result);]
+                  . q[$task->{payload}{job}{code}=$usable&&length$result->{output}?$result->{digest}:q{};return;}]
+            ],
+            [
+                contains => $body->{_after_task},
                 q[if(defined(my$path=$task->{payload}{original})){my$ok=_compiled($result);$run->{original_compile}{$path}={]
             ],
+            [ count => $all, q[{original_compile}{$path}=], 1 ],
+            [ lacks => $all, q[delete$run->{original_compile}] ],
             [ count => $all, q[{code}=], 1 ],
+            [ lacks => $all, q[delete$job->{code}] ],
+
+            # A result always holds a digest: the pool writes one, and the only other writer gives the empty text.
+            [ contains => $other->{pool}, q[digest=>$slot->{digest}->hexdigest,] ],
+            [ count    => $all, q[{digest}=], 1 ],
+            [ contains => $body->{_remember_compiler_inputs}, q[$result->{digest}=q{};] ],
         ],
         compilerRetryRunsOnce => [
+            [ starts => $body->{_remember_compiler_inputs}, q[{my$payload=$task->{payload};] ],
             [
-                contains => $body{_remember_compiler_inputs},
-                q[if(defined$original&&!length$payload->{imports}&&!$result->{module_reads}{q{?}}){]
+                contains => $body->{_remember_compiler_inputs},
+                q[my$missing=grep{!$requested{$_}}keys%{$result->{module_reads}||{}};if($missing){]
+                  . q[my$original=$payload->{original};]
+                  . q[if(defined$original&&!length$payload->{imports}&&!$result->{module_reads}{q{?}}){]
                   . q[$run->{compiler_imports}{$original}=joinq{,},sortkeys$result->{module_reads}->%*;]
                   . q[return_compile_task($run,$job,$payload->{kind},"$run->{root}/$original",'-MO=Deparse');}]
             ],
-            [ contains => $body{_compile_task}, q[my$imports=$run->{compiler_imports}{$path}||q{};] ],
-            [ contains => $body{_compile_task}, q[imports=>$imports,] ],
-            [ count    => $all,                 q[{compiler_imports}{], 2 ],
+            [
+                contains => $body->{_after_task},
+                q[if($task->{payload}{compile}){my$retry=_remember_compiler_inputs($run,$job,$task,$result);]
+                  . q[if($retry){_discard($task->{payload}{tmp});return$retry;}}]
+            ],
+            [ contains => $body->{_compile_task}, q[my$imports=$run->{compiler_imports}{$path}||q{};] ],
+            [ count => $all, q[{compiler_imports}{], 2 ],
+
+            # The step returns a task through the retry alone.
+            [ ends  => $body->{_remember_compiler_inputs}, q[return;}] ],
+            [ count => $body->{_remember_compiler_inputs}, 'return', 2 ],
+
+            # Every read operand of a result is an operand of a module that the compiler loaded.
+            [
+                contains => $body->{_compiler_inputs},
+                q[my$reads=_loaded_read_operands($run,$file);$result->{module_reads}{$_}=1forsplit/,/,$reads;]
+            ],
+            [ count => $all, q[$result->{module_reads}], 4 ],
+
+            # A read operand starts with the first letter of its kind, and the syntax module names each kind by a word.
+            # The recorded operands are then never the empty text or `0`, which perl reads as no imports.
+            [
+                equals => $body->{_loaded_read_operands},
+                q[{return$run->{module_reads}{$file}ifexists$run->{module_reads}{$file};]
+                  . q[my$bytes=_available_digest(sub{Test::Mutation::Source::read_bytes($file)});]
+                  . q[returnq{?}unlessdefined$bytes;]
+                  . q[my$source=Test::Mutation::Source->from_bytes(path=>$file,bytes=>$bytes);]
+                  . q[return$run->{module_reads}{$file}=_encode_read_operands($source,$source->text,1);}]
+            ],
+            [
+                equals => $body->{_encode_read_operands},
+                q[{my$reads=Test::Mutation::Syntax::PPI::compile_reads($text,$check_load);returnq{?}unlessdefined$reads;]
+                  . q[returnjoinq{,},map{substr($_->[0],0,1).unpack('H*',$source->to_bytes($_->[1]))}@$reads;}]
+            ],
+            [ count => $all, q[$run->{module_reads}], 3 ],
+            [
+                contains => $other->{known_statement},
+                q[push@$reads,$path=~/\A\$ENV \{ (\w+) \}\z/?[env=>$1]:[file=>substr($path,1,-1)];]
+            ],
+            [ count => $other->{known_statement}, q[$reads],  1 ],
+            [ count => $other->{syntax},          q[@$reads], 1 ],
+            [
+                in_order => $other->{compile_reads},
+                q[my@reads;],            q[nextif_known_phase_statement($text,\%handles,\@reads);],
+                q[if($loaded||@reads){], q[return\@reads;}]
+            ],
+            [ count => $other->{compile_reads}, q[reads],    4 ],
+            [ count => $other->{compile_reads}, q[return[]], 1 ],
         ],
+    );
+}
+
+# The rule of the frame: each result returns to the job, the kind, and the test of the call that issued its task.
+sub _job_frame_rule ( $all, $body, $head ) {
+    return [
+        ( map { [ equals => $head->{$_}, $JOB_HEAD{$_} ] } sort keys %JOB_HEAD ),
+        [
+            contains => $body->{_execute_jobs},
+            q[my$task=_start_job($run,$job,$baseline);if($task){push$schedule->{ready}->@*,$task}else{$finish->($job)}]
+        ],
+        [
+            ends => $body->{_start_job},
+            q[return$job->{tests}->@*?_next_test($run,$job,$baseline):_next_code($run,$job);}]
+        ],
+        [
+            starts => $body->{_scheduled_result},
+            q[{my$payload=$task->{payload};return_after_task($run,$baseline,$task,$result)if$payload->{kind}ne'test';]
+        ],
+        [ ends   => $body->{_scheduled_result}, q[return_after_task($run,$baseline,$task,$result);}] ],
+        [ starts => $body->{_after_task},       q[{my$job=$task->{payload}{job};my$kind=$task->{payload}{kind};] ],
+        [
+            contains => $body->{_after_task},
+            q[my$check=$kindeq'test'?_after_test($run,$baseline,$task,$result):]
+              . q[$kind=~/\Asyntax-/?_after_syntax($run,$baseline,$task,$result):_after_code($run,$task,$result);]
+              . q[return$checkif$check;if($kind!~/\Acode-/){_record_observation($run,$job);]
+        ],
+        [ ends     => $body->{_after_task},   q[}return_next_code($run,$job);}] ],
+        [ starts   => $body->{_after_test},   q[{my$payload=$task->{payload};my$job=$payload->{job};] ],
+        [ starts   => $body->{_after_syntax}, q[{my$job=$task->{payload}{job};] ],
+        [ contains => $body->{_next_test},    q[return_test_task($run,root=>_job_root($run,$job),test=>$test,] ],
+        [
+            ends => $body->{_next_test},
+            q[payload=>{kind=>'test',job=>$job,$anomaly?(baseline_anomaly=>$anomaly):()},);}]
+        ],
+        [
+            ends => $body->{_test_task},
+            q[payload=>{$arg{payload}->%*,test=>$arg{test},record=>$record,tmp=>$tmp,]
+              . q[targets=>[map{"$arg{root}/$_"}$run->{targets}->@*]},};}]
+        ],
+        [
+            starts => $body->{_compile_task},
+            q[{my$path=$job->{mutant}->path;my$original=$kindeq'code-original'||$kindeq'syntax-original';]
+        ],
+        [
+            ends => $body->{_compile_task},
+            q[payload=>{kind=>$kind,job=>$job,tmp=>$tmp,compile=>1,imports=>$imports,$original?(original=>$path):()},};}]
+        ],
+        [ lacks => $all, q[$job->{mutant}=] ],
+    ];
+}
+
+# The job progress model reads every call that issues a task of a job and the field that each repeat spends.
+# It also reads how the ready queue waits for an isolated repeat and when the pool stops.
+sub job_progress_lean (%source) {
+    my ( $runner, $pool, $store, $syntax, $attribution ) =
+      map { _document( $source{$_} ) || die "cannot parse the $_" } qw(runner pool store syntax attribution);
+    my $all  = compact($runner);
+    my %body = map { $_ => body( $runner, $_ ) } @JOB_SUBROUTINES;
+
+    # PPI reads a signature as one token with its spaces, so the head of a declaration drops every space.
+    my %head  = map { $_ => ( compact( subroutine( $runner, $_ ) ) =~ s/\s+//gr ) =~ s/\{.*\z//sr } keys %JOB_HEAD;
+    my %other = (
+        pool            => compact($pool),
+        syntax          => compact($syntax),
+        compile_reads   => body( $syntax,      'compile_reads' ),
+        known_statement => body( $syntax,      '_known_phase_statement' ),
+        compilation     => body( $attribution, 'compilation' ),
+    );
+    my %rule = (
+        _job_test_rules( $all, \%body ),
+        _job_compile_rules( $all, \%body, \%other ),
+        resultFollowsItsTask       => _job_frame_rule( $all, \%body, \%head ),
         isolatedRepeatSkipsTheWait => [
             [
                 equals => $body{_take_ready},
@@ -4940,6 +5174,51 @@ sub job_progress_lean ( $runner_source, $pool_source, $store_source ) {
                 contains => $body{_execute_jobs},
                 q[my$follow=_scheduled_result($run,$baseline,$schedule,$task,$result);]
                   . q[if($follow){push$schedule->{ready}->@*,$follow}else{$finish->($task->{payload}{job})}]
+            ],
+        ],
+        finishedTestLeavesTheActiveSet => [
+            [
+                starts => $body{_scheduled_result},
+                q[{my$payload=$task->{payload};return_after_task($run,$baseline,$task,$result)if$payload->{kind}ne'test';]
+                  . q[my$test=$payload->{test};my$active=$schedule->{active};delete$active->{$test}{$payload};]
+                  . q[delete$active->{$test}unlesskeys$active->{$test}->%*;]
+            ],
+
+            # `_take_ready` holds every other mention of the active tests, and its own rule reads that subroutine whole.
+            [ count    => $body{_scheduled_result}, q[$active],  4 ],
+            [ count    => $all,                     q[{active}], 2 ],
+            [ contains => $body{_execute_jobs},     q[active=>{}] ],
+        ],
+        everyTaskReachesThePool => [
+            [
+                starts => $body{_execute_jobs},
+                q[{my(%unfinished,@checkpoints);]
+                  . q[my$schedule={ready=>[],active=>{},retrying=>{},locked=>{},compatible=>{}};]
+                  . q[my$finish=sub($job){_release($run,$job);]
+                  . q[my$publish=_publish_finished($run,$cache,_finish($run,$job),$entries,\%unfinished);]
+                  . q[if($cache){push@checkpoints,$publish}else{$publish->(1)}return;};]
+                  . q[my$measure=sub{my$once=Test::Mutation::Once::coalesce(sub{while(1){]
+                  . q[my$prepared=_take_ready($schedule,$run->{rules});return$preparedif$prepared;]
+                  . q[returnifkeys%unfinished>=$run->{jobs};my$job=$next_job->()orreturn;]
+                  . q[$run->{stats}{trials}++ifdefined$job->{detector};]
+                  . q[$cache->{checkpoint}||=Test::Mutation::Store::checkpoints($cache->{path})if$cache;]
+                  . q[$unfinished{$job->{mutant}->id}=$job;my$task=_start_job($run,$job,$baseline);]
+                  . q[if($task){push$schedule->{ready}->@*,$task}else{$finish->($job)}}},]
+                  . q[sub($task,$result){my$follow=_scheduled_result($run,$baseline,$schedule,$task,$result);]
+                  . q[if($follow){push$schedule->{ready}->@*,$follow}else{$finish->($task->{payload}{job})}return;},]
+                  . q[sub($task){my$payload=$task->{payload};returnunlessdefined$payload->{original};]
+                  . q[returnjoin"\0",$payload->{original},$payload->{imports};},);]
+                  . q[returnTest::Mutation::Pool::run(jobs=>$run->{jobs},retry_after_done=>1,]
+                  . q[checkpoints=>\@checkpoints,work=>$run->{stats},done=>$once->{done},]
+                  . q[next=>sub{my$task=$once->{next}->()orreturn;]
+                  . q[$run->{stats}{compiles}++if$task->{payload}{compile};return$task;},);};]
+                  . q[my$attempt=Test::Mutation::Try::attempt($measure,'interruption');]
+            ],
+            [
+                equals => $body{_publish_finished},
+                q[{my$id=$entry->{mutant}->id;returnsub($may_wait){return1ifdefined$entries->{$id};]
+                  . q[my$durable=!$cache||_save_observation($run,$cache,$entry,$may_wait);return0if!$durable;]
+                  . q[$entries->{$id}=$entry;delete$unfinished->{$id};$run->{listener}->('mutant',$entry);return1;};}]
             ],
         ],
         poolStopsWhenIdle => [

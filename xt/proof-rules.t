@@ -3188,11 +3188,13 @@ subtest 'the coverage record of a task is the union of its streams as source-bou
 
 subtest 'every job of a run finishes as source-bound proof obligations' => sub {
     my %input = (
-        runner => Test::Mutation::Source::read_bytes('lib/Test/Mutation/Runner.pm'),
-        pool   => Test::Mutation::Source::read_bytes('lib/Test/Mutation/Pool.pm'),
-        store  => Test::Mutation::Source::read_bytes('lib/Test/Mutation/Store.pm'),
+        runner      => Test::Mutation::Source::read_bytes('lib/Test/Mutation/Runner.pm'),
+        pool        => Test::Mutation::Source::read_bytes('lib/Test/Mutation/Pool.pm'),
+        store       => Test::Mutation::Source::read_bytes('lib/Test/Mutation/Store.pm'),
+        syntax      => Test::Mutation::Source::read_bytes('lib/Test/Mutation/Syntax/PPI.pm'),
+        attribution => Test::Mutation::Source::read_bytes('lib/Test/Mutation/Attribution.pm'),
     );
-    my $progress = ProofRules::job_progress_lean( @input{qw(runner pool store)} );
+    my $progress = ProofRules::job_progress_lean(%input);
     my %case     = (
         IsolatedRepeatUnmarked => [ isolatedRepeatRunsOnce => runner => '$repeat->{payload}{isolated}     = 1;', q{} ],
         ControlRepeatsAlways   => [
@@ -3212,7 +3214,7 @@ subtest 'every job of a run finishes as source-bound proof obligations' => sub {
         DiscardKeepsDetector => [
             discardDropsTheDetector => runner =>
               '$job->%* = _fresh_job( $job->{mutant}, $job->{tests}, $job->{duration} )->%*;',
-            '$job->@{qw(index verdict)} = ( 0, Test::Mutation::Verdict::start() );'
+            '$job->@{qw(index verdict)} = _fresh_job( $job->{mutant}, $job->{tests}, $job->{duration} )->@{qw(index verdict)};'
         ],
         CodeNeverSettles => [
             codeComparisonRunsOnce => runner => '$task->{payload}{job}{code} = $usable',
@@ -3248,6 +3250,56 @@ subtest 'every job of a run finishes as source-bound proof obligations' => sub {
             checkpointPublishesWhenItMayWait => runner => 'return 1 unless defined $key;',
             'return 0 unless defined $key;'
         ],
+        ConfirmationForgetsFirst => [
+            confirmationRunsOnce => runner => '$run->{config} ), $first, $trial );',
+            '$run->{config} ), undef, $trial );'
+        ],
+        RetryWithoutMissingOperands => [ compilerRetryRunsOnce => runner => 'if ($missing) {', 'if (1) {' ],
+        SyntaxCheckRepeatsTheMutant => [
+            syntaxChecksRunOnce => runner => q[$task->{payload}{kind} eq 'syntax-original';],
+            q[$task->{payload}{kind} ne 'syntax-original';]
+        ],
+        CodeMutantNamedOriginal => [
+            codeComparisonRunsOnce => runner => q[$job, 'code-mutant', $job->{file}, '-MO=Deparse' );],
+            q[$job, 'code-original', $job->{file}, '-MO=Deparse' );]
+        ],
+        CodeSettlesTheOriginalAlone => [
+            codeComparisonRunsOnce => runner => 'return if $task->{payload}{original};',
+            'return unless $task->{payload}{original};'
+        ],
+        OriginalCompileUnnamed => [
+            resultFollowsItsTask => runner => '$original ? ( original => $path ) : ()',
+            q[$kind eq 'syntax-original' ? ( original => $path ) : ()]
+        ],
+        CodeResultReadAsSyntax => [
+            resultFollowsItsTask => runner => ': $kind =~ /\Asyntax-/ ? _after_syntax(',
+            ': $kind =~ /-/ ? _after_syntax('
+        ],
+        ControlReadsAnotherTest => [
+            controlRepeatRunsOnce => runner => 'my $test  = $payload->{test};',
+            'my $test  = $job->{tests}[0];'
+        ],
+        ReadCheckForgottenByIsolation => [
+            readCheckRunsOnce => runner =>
+              "        \$repeat->{payload}{confirm_read} = 1 if \$payload->{confirm_read};\n",
+            q{}
+        ],
+        ReadOperandKindZero => [
+            compilerRetryRunsOnce => syntax => '[ file => substr( $path, 1, -1 ) ]',
+            '[ 0 => substr( $path, 1, -1 ) ]'
+        ],
+        CompilationWithoutCause => [ syntaxChecksRunOnce => attribution => q[return 'compile-phase';], 'return;' ],
+        FinishedTestStaysActive =>
+          [ finishedTestLeavesTheActiveSet => runner => "    delete \$active->{\$test}{\$payload};\n", q{} ],
+        FinishedTestKeepsItsEntry => [
+            finishedTestLeavesTheActiveSet => runner =>
+              "    delete \$active->{\$test} unless keys \$active->{\$test}->%*;\n",
+            q{}
+        ],
+        PreparedTaskDropped =>
+          [ everyTaskReachesThePool => runner => 'return $prepared if $prepared;', 'return if $prepared;' ],
+        PublishedJobStaysUnfinished =>
+          [ everyTaskReachesThePool => runner => "        delete \$unfinished->{\$id};\n", q{} ],
     );
     my %rule = map { $_->[0] => 1 } values %case;
     like $progress, qr/^def \Q$_\E : Bool := true$/m, "$_ is bound to the production source" for sort keys %rule;
@@ -3255,8 +3307,7 @@ subtest 'every job of a run finishes as source-bound proof obligations' => sub {
         my ( $rule, $input, $before, $after ) = $case{$variant}->@*;
         my %altered = %input;
         is( ( $altered{$input} =~ s/\Q$before\E/$after/g ), 1, "$variant changes the source once" );
-        like ProofRules::job_progress_lean( @altered{qw(runner pool store)} ), qr/^def \Q$rule\E : Bool := false$/m,
-          "$variant turns off $rule";
+        like ProofRules::job_progress_lean(%altered), qr/^def \Q$rule\E : Bool := false$/m, "$variant turns off $rule";
     }
 
     my $directory = File::Temp::tempdir( CLEANUP => 1 );

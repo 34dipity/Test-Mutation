@@ -177,16 +177,18 @@ def production : Rules where
   code := JobProgressRules.codeComparisonRunsOnce
   retry := JobProgressRules.compilerRetryRunsOnce
 
-/-- The runner issues the tasks of a job through the known edges alone.
+/-- The runner issues the tasks of a job through the known edges alone,
+and each result returns to the job and the step of the call that issued its task.
 After its first task, every job issues fewer than `1152 * (tests + 1)` tasks and then finishes. -/
 theorem everyJobFinishes (explicit detector : Bool) (tests : Nat) (es : List Edge)
     (runs : Runs production explicit tests (fresh explicit tests detector) es) :
-    JobProgressRules.jobEdgesAreKnown = true ∧ es.length < 1152 * (tests + 1) := by
+    JobProgressRules.jobEdgesAreKnown = true ∧ JobProgressRules.resultFollowsItsTask = true ∧
+      es.length < 1152 * (tests + 1) := by
   have rules : production = everyRule := by decide
   rw [rules] at runs
   have bound := runsBounded explicit tests runs (freshBounded explicit detector tests)
   have start := freshPotential explicit detector tests
-  exact ⟨by decide, by omega⟩
+  exact ⟨by decide, by decide, by omega⟩
 
 /-- A job that an edge leaves unchanged takes that edge forever. -/
 theorem fixedPointRunsForever (r : Rules) (explicit : Bool) (tests : Nat) (job : Job) (e : Edge)
@@ -231,15 +233,18 @@ def allowed (bypass : Bool) (retrying : Nat → Nat) (t : Task) : Bool :=
 def takeReady (bypass : Bool) (retrying : Nat → Nat) (ready : List Task) : Option Task :=
   ready.find? (allowed bypass retrying)
 
-/-- `retrying` counts the pending isolated repeats of each test.
+/-- `retrying` counts the pending isolated repeats of each test, and a test that ends leaves the active tests.
+The scheduler gives the pool each task that `_take_ready` starts and keeps each job until its entry is published.
 When no test runs and the ready queue holds every pending isolated repeat, `_take_ready` starts one of its tasks. -/
 theorem idleQueueStartsATask (retrying : Nat → Nat) (ready : List Task)
     (accounted : ∀ test, 0 < retrying test → ∃ t ∈ ready, t.test = some test ∧ t.isolated = true)
     (nonempty : ready ≠ []) :
     JobProgressRules.retryingCountsIsolatedRepeats = true ∧
+      JobProgressRules.finishedTestLeavesTheActiveSet = true ∧
+      JobProgressRules.everyTaskReachesThePool = true ∧
       (takeReady JobProgressRules.isolatedRepeatSkipsTheWait retrying ready).isSome := by
   have bypass : JobProgressRules.isolatedRepeatSkipsTheWait = true := by decide
-  refine ⟨by decide, ?_⟩
+  refine ⟨by decide, by decide, by decide, ?_⟩
   rw [bypass, takeReady, List.find?_isSome]
   obtain ⟨first, rest, rfl⟩ := List.exists_cons_of_ne_nil nonempty
   cases found : first.test with
@@ -285,10 +290,15 @@ theorem compilerRetryRunsOnceIsSourceBound : JobProgressRules.compilerRetryRunsO
 theorem isolatedRepeatSkipsTheWaitIsSourceBound : JobProgressRules.isolatedRepeatSkipsTheWait = true := by decide
 theorem retryingCountsIsolatedRepeatsIsSourceBound : JobProgressRules.retryingCountsIsolatedRepeats = true := by
   decide
+theorem finishedTestLeavesTheActiveSetIsSourceBound :
+    JobProgressRules.finishedTestLeavesTheActiveSet = true := by
+  decide
+theorem everyTaskReachesThePoolIsSourceBound : JobProgressRules.everyTaskReachesThePool = true := by decide
 theorem poolStopsWhenIdleIsSourceBound : JobProgressRules.poolStopsWhenIdle = true := by decide
 theorem checkpointPublishesWhenItMayWaitIsSourceBound :
     JobProgressRules.checkpointPublishesWhenItMayWait = true := by
   decide
 theorem jobEdgesAreKnownIsSourceBound : JobProgressRules.jobEdgesAreKnown = true := by decide
+theorem resultFollowsItsTaskIsSourceBound : JobProgressRules.resultFollowsItsTask = true := by decide
 
 end JobProgress

@@ -226,7 +226,7 @@ verify_axioms( 'OutcomeContracts', 'Outcome',
 job_progress_rules('JobProgressRules');
 checked('JobProgress');
 verify_axioms( 'JobProgressContracts', 'JobProgress',
-    qw(stepDecreases runsBounded everyJobFinishes fixedPointRunsForever everyRuleIsNeeded idleQueueStartsATask poolStopsOnlyWhenIdle isolatedRepeatRunsOnceIsSourceBound controlRepeatRunsOnceIsSourceBound readCheckRunsOnceIsSourceBound syntaxChecksRunOnceIsSourceBound recordAdvancesTheIndexIsSourceBound confirmationRunsOnceIsSourceBound discardDropsTheDetectorIsSourceBound codeComparisonRunsOnceIsSourceBound compilerRetryRunsOnceIsSourceBound isolatedRepeatSkipsTheWaitIsSourceBound retryingCountsIsolatedRepeatsIsSourceBound poolStopsWhenIdleIsSourceBound checkpointPublishesWhenItMayWaitIsSourceBound jobEdgesAreKnownIsSourceBound)
+    qw(stepDecreases runsBounded everyJobFinishes fixedPointRunsForever everyRuleIsNeeded idleQueueStartsATask poolStopsOnlyWhenIdle isolatedRepeatRunsOnceIsSourceBound controlRepeatRunsOnceIsSourceBound readCheckRunsOnceIsSourceBound syntaxChecksRunOnceIsSourceBound recordAdvancesTheIndexIsSourceBound confirmationRunsOnceIsSourceBound discardDropsTheDetectorIsSourceBound codeComparisonRunsOnceIsSourceBound compilerRetryRunsOnceIsSourceBound isolatedRepeatSkipsTheWaitIsSourceBound retryingCountsIsolatedRepeatsIsSourceBound finishedTestLeavesTheActiveSetIsSourceBound everyTaskReachesThePoolIsSourceBound poolStopsWhenIdleIsSourceBound checkpointPublishesWhenItMayWaitIsSourceBound jobEdgesAreKnownIsSourceBound resultFollowsItsTaskIsSourceBound)
 );
 replayed(
     qw(Rules Measurement Contracts BoundedProcessCaptureRules BoundedProcessCapture BoundedProcessCaptureContracts)) ==
@@ -1232,6 +1232,21 @@ for my $case (
     [ UncheckedReadRepeat             => 'everyJobFinishes',      'jobEdgesAreKnownIsSourceBound' ],
     [ DiscardWithoutDetector          => 'everyJobFinishes',      'discardDropsTheDetectorIsSourceBound' ],
     [ ObservationDeclinesWithoutKey   => 'poolStopsOnlyWhenIdle', 'checkpointPublishesWhenItMayWaitIsSourceBound' ],
+    [ ConfirmationForgetsFirst        => 'everyJobFinishes',      'confirmationRunsOnceIsSourceBound' ],
+    [ RetryWithoutMissingOperands     => 'everyJobFinishes',      'compilerRetryRunsOnceIsSourceBound' ],
+    [ SyntaxCheckRepeatsTheMutant     => 'everyJobFinishes',      'syntaxChecksRunOnceIsSourceBound' ],
+    [ CodeMutantNamedOriginal         => 'everyJobFinishes',      'codeComparisonRunsOnceIsSourceBound' ],
+    [ CodeSettlesTheOriginalAlone     => 'everyJobFinishes',      'codeComparisonRunsOnceIsSourceBound' ],
+    [ OriginalCompileUnnamed          => 'everyJobFinishes',      'resultFollowsItsTaskIsSourceBound' ],
+    [ CodeResultReadAsSyntax          => 'everyJobFinishes',      'resultFollowsItsTaskIsSourceBound' ],
+    [ ControlReadsAnotherTest         => 'everyJobFinishes',      'controlRepeatRunsOnceIsSourceBound' ],
+    [ ReadCheckForgottenByIsolation   => 'everyJobFinishes',      'readCheckRunsOnceIsSourceBound' ],
+    [ ReadOperandKindZero             => 'everyJobFinishes',      'compilerRetryRunsOnceIsSourceBound' ],
+    [ CompilationWithoutCause         => 'everyJobFinishes',      'syntaxChecksRunOnceIsSourceBound' ],
+    [ FinishedTestStaysActive         => 'idleQueueStartsATask',  'finishedTestLeavesTheActiveSetIsSourceBound' ],
+    [ FinishedTestKeepsItsEntry       => 'idleQueueStartsATask',  'finishedTestLeavesTheActiveSetIsSourceBound' ],
+    [ PreparedTaskDropped             => 'idleQueueStartsATask',  'everyTaskReachesThePoolIsSourceBound' ],
+    [ PublishedJobStaysUnfinished     => 'idleQueueStartsATask',  'everyTaskReachesThePoolIsSourceBound' ],
   )
 {
     my ( $variant, @obligations ) = @$case;

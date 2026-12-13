@@ -330,26 +330,47 @@ The next covering test grants the three test repeats again, a confirmation grant
 `everyRuleIsNeeded` gives, for each edge, a job that takes the edge forever when the edge spends nothing.
 
 `JobProgressRules` binds each edge to the field or memo that spends its repeat in `Runner.pm`.
+The rule of an edge reads the whole condition of the edge and the statement that spends its repeat.
+It reads the definitions that carry the repeat from the task that ends to the task that starts.
+It counts the statements that write the field or memo, so a new writer turns the rule off.
 The rule of the discarded trial also requires a detector before each call of `_discard_detector`.
-`jobEdgesAreKnown` counts each call that issues a task in every subroutine that makes it, so a new call turns the rule off.
+`resultFollowsItsTask` reads the frame that the edges share.
+The payload of a task names the job, the kind, and the test of the call that issued it.
+Each step names its arguments in the order of its callers, and `_after_task` gives each result to the step of its kind.
+`jobEdgesAreKnown` counts each call that issues a task or enters a step in every subroutine that makes it, so a new call turns the rule off.
 The same rule requires the isolated repeat and the read check to end the job when `_next_test` returns no task.
 The inventory counts calls, so a follow-up that returns a task it already holds passes it.
 
 `_take_ready` holds the other tasks of a test while an isolated repeat of that test is pending, and `retrying` counts those repeats.
 `idleQueueStartsATask` proves that `_take_ready` starts a task whenever no test runs and the ready queue holds every pending isolated repeat.
+`finishedTestLeavesTheActiveSet` binds the statements of `_scheduled_result` that take a test out of the active tests when its task ends, so no test is active when none runs.
+`everyTaskReachesThePool` reads the scheduler of `_execute_jobs` whole.
+The scheduler gives the pool each task that `_take_ready` starts, queues each follow-up, and keeps a job until `_publish_finished` publishes its entry.
 `poolStopsOnlyWhenIdle` proves that the pool stops only with no running task and no pending checkpoint.
 `checkpointPublishesWhenItMayWait` binds the contract of `Store::checkpoints` that a call with a true argument publishes or raises.
 The same rule requires every other return of `_save_observation` to report success.
 
 Counterexamples drop the marker or the memo of each repeat and keep the detector after a discarded trial.
 Others discard a trial without a detector and let an isolated repeat wait for itself.
+Two keep a test among the active tests after its task ends.
+Two more drop a task that `_take_ready` started and keep a published job among the unfinished jobs.
 The rest stop the pool with a pending checkpoint or decline an observation without a key.
+Eleven more keep the marker of an edge and break another premise of its rule.
+They pass no first verdict to the confirmation, retry a compilation that misses no operand, and check the syntax of a mutant after each of its checks.
+They compile the mutant under the name of the original, settle the code of the original alone, and leave the compilation of the original without its name.
+They read the result of a code comparison as a syntax check, look up the control of another test, and drop the read check from its isolated repeat.
+The last two change another module: one gives a read operand the kind `0`, and one lets the attribution of a compilation name no cause.
 Each one fails the theorem that uses its rule and the theorem of the rule.
 
 The model assumes that every task ends, which the deadlines of the pool give.
+It assumes that the pool and `Once::coalesce` give `_scheduled_result` one result for each task that a job issues.
 The baseline and control runs of `_unmodified` start one task for each test of a fixed list and stay outside the model.
-A compiler retry records the read operands that the compiler reports, and each operand starts with a letter.
-The recorded imports are never empty or `0`, so the retry runs once.
+The rules read `Runner.pm`, the idle action and the result digest of the pool, and the checkpoint of the store.
+They also read two values of other modules that a repeat depends on.
+`Syntax::PPI` gives each read operand the kind `env` or `file`, and the runner starts the operand with the first letter of that kind.
+The recorded imports are then never empty or `0`, so the retry runs once.
+`Attribution::compilation` names a cause on every path, so the check of a mutant settles the syntax of its job.
+The rules read the source text, so a new statement that names no counted field and issues no task passes them.
 
 ## Test the assertions
 

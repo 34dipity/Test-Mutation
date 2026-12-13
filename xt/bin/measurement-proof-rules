@@ -2065,9 +2065,16 @@ for my $case (
     write_coverage_record_rules( $name, $altered );
 }
 
+my %job_source = (
+    runner      => $source{Runner},
+    pool        => $source{Pool},
+    store       => $source{Store},
+    syntax      => Test::Mutation::Source::read_bytes('lib/Test/Mutation/Syntax/PPI.pm'),
+    attribution => Test::Mutation::Source::read_bytes('lib/Test/Mutation/Attribution.pm'),
+);
+
 sub write_job_progress_rules ( $name, %override ) {
-    my %input = ( runner => $source{Runner}, pool => $source{Pool}, store => $source{Store}, %override );
-    my $rules = ProofRules::job_progress_lean( @input{qw(runner pool store)} );
+    my $rules = ProofRules::job_progress_lean( %job_source, %override );
     open my $output, '>:encoding(UTF-8)', "$ARGV[0]/$name.lean" or die "create $name: $!";
     print {$output} $rules or die "write $name: $!";
     close $output          or die "close $name: $!";
@@ -2075,7 +2082,6 @@ sub write_job_progress_rules ( $name, %override ) {
 }
 
 write_job_progress_rules('JobProgressRules');
-my %job_source = ( runner => 'Runner', pool => 'Pool', store => 'Store' );
 for my $case (
     [ IsolatedRepeatUnmarked => runner => '$repeat->{payload}{isolated}     = 1;', q{} ],
     [
@@ -2095,7 +2101,7 @@ for my $case (
     [
         DiscardKeepsDetector => runner =>
           '$job->%* = _fresh_job( $job->{mutant}, $job->{tests}, $job->{duration} )->%*;',
-        '$job->@{qw(index verdict)} = ( 0, Test::Mutation::Verdict::start() );'
+        '$job->@{qw(index verdict)} = _fresh_job( $job->{mutant}, $job->{tests}, $job->{duration} )->@{qw(index verdict)};'
     ],
     [ CodeNeverSettles => runner => '$task->{payload}{job}{code} = $usable', 'my $unused = $usable' ],
     [
@@ -2120,9 +2126,48 @@ for my $case (
         '_discard_detector( $run, $job );'
     ],
     [ ObservationDeclinesWithoutKey => runner => 'return 1 unless defined $key;', 'return 0 unless defined $key;' ],
+    [
+        ConfirmationForgetsFirst => runner => '$run->{config} ), $first, $trial );',
+        '$run->{config} ), undef, $trial );'
+    ],
+    [ RetryWithoutMissingOperands => runner => 'if ($missing) {', 'if (1) {' ],
+    [
+        SyntaxCheckRepeatsTheMutant => runner => q[$task->{payload}{kind} eq 'syntax-original';],
+        q[$task->{payload}{kind} ne 'syntax-original';]
+    ],
+    [
+        CodeMutantNamedOriginal => runner => q[$job, 'code-mutant', $job->{file}, '-MO=Deparse' );],
+        q[$job, 'code-original', $job->{file}, '-MO=Deparse' );]
+    ],
+    [
+        CodeSettlesTheOriginalAlone => runner => 'return if $task->{payload}{original};',
+        'return unless $task->{payload}{original};'
+    ],
+    [
+        OriginalCompileUnnamed => runner => '$original ? ( original => $path ) : ()',
+        q[$kind eq 'syntax-original' ? ( original => $path ) : ()]
+    ],
+    [
+        CodeResultReadAsSyntax => runner => ': $kind =~ /\Asyntax-/ ? _after_syntax(',
+        ': $kind =~ /-/ ? _after_syntax('
+    ],
+    [ ControlReadsAnotherTest => runner => 'my $test  = $payload->{test};', 'my $test  = $job->{tests}[0];' ],
+    [
+        ReadCheckForgottenByIsolation => runner =>
+          "        \$repeat->{payload}{confirm_read} = 1 if \$payload->{confirm_read};\n",
+        q{}
+    ],
+    [ ReadOperandKindZero     => syntax => '[ file => substr( $path, 1, -1 ) ]', '[ 0 => substr( $path, 1, -1 ) ]' ],
+    [ CompilationWithoutCause => attribution => q[return 'compile-phase';],                    'return;' ],
+    [ FinishedTestStaysActive => runner      => "    delete \$active->{\$test}{\$payload};\n", q{} ],
+    [
+        FinishedTestKeepsItsEntry => runner => "    delete \$active->{\$test} unless keys \$active->{\$test}->%*;\n",
+        q{}
+    ],
+    [ PreparedTaskDropped         => runner => 'return $prepared if $prepared;',         'return if $prepared;' ],
+    [ PublishedJobStaysUnfinished => runner => "        delete \$unfinished->{\$id};\n", q{} ],
   )
 {
     my ( $name, $input, $before, $after ) = @$case;
-    write_job_progress_rules( $name,
-        $input => altered_boundary_source( $name, $source{ $job_source{$input} }, $before, $after ) );
+    write_job_progress_rules( $name, $input => altered_boundary_source( $name, $job_source{$input}, $before, $after ) );
 }

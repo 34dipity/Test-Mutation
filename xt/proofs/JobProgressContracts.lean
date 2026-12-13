@@ -4,7 +4,7 @@ open JobProgress
 
 example (explicit detector : Bool) (tests : Nat) (es : List Edge)
     (runs : Runs production explicit tests (fresh explicit tests detector) es) : es.length < 1152 * (tests + 1) :=
-  (everyJobFinishes explicit detector tests es runs).2
+  (everyJobFinishes explicit detector tests es runs).2.2
 
 example (r : Rules) (explicit : Bool) (tests : Nat) (job : Job) (e : Edge)
     (h : step r explicit tests job e = some job) (k : Nat) : Runs r explicit tests job (List.replicate k e) :=
@@ -13,7 +13,7 @@ example (r : Rules) (explicit : Bool) (tests : Nat) (job : Job) (e : Edge)
 example (retrying : Nat → Nat) (ready : List Task)
     (accounted : ∀ test, 0 < retrying test → ∃ t ∈ ready, t.test = some test ∧ t.isolated = true)
     (nonempty : ready ≠ []) : (takeReady JobProgressRules.isolatedRepeatSkipsTheWait retrying ready).isSome :=
-  (idleQueueStartsATask retrying ready accounted nonempty).2
+  (idleQueueStartsATask retrying ready accounted nonempty).2.2.2
 
 example (active pending waiting : Nat) (h : idleAction active pending waiting = .stop) :
     active = 0 ∧ pending = 0 :=
@@ -37,6 +37,9 @@ example (active pending waiting : Nat) (h : idleAction active pending waiting = 
 #print axioms JobProgress.compilerRetryRunsOnceIsSourceBound
 #print axioms JobProgress.isolatedRepeatSkipsTheWaitIsSourceBound
 #print axioms JobProgress.retryingCountsIsolatedRepeatsIsSourceBound
+#print axioms JobProgress.finishedTestLeavesTheActiveSetIsSourceBound
+#print axioms JobProgress.everyTaskReachesThePoolIsSourceBound
 #print axioms JobProgress.poolStopsWhenIdleIsSourceBound
 #print axioms JobProgress.checkpointPublishesWhenItMayWaitIsSourceBound
 #print axioms JobProgress.jobEdgesAreKnownIsSourceBound
+#print axioms JobProgress.resultFollowsItsTaskIsSourceBound
