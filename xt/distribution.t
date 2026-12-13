@@ -13,6 +13,7 @@ use lib 't/lib', 't/e2e/lib';
 use Fixture qw(write_file);
 use Gate;
 use Test::Mutation;
+use Test::Mutation::Source ();
 
 # The gate builds the distribution in a scratch copy and checks what an installation would receive.
 
@@ -50,6 +51,57 @@ subtest 'native dependencies are declared in their installation phase and locked
       )
     {
         ok $snapshot->find($module), "$module has a locked distribution";
+    }
+};
+
+# The matchers of a rule in one string, so a narrower rule differs from the rule for the whole manager.
+sub matchers ($rule) {
+    my @named = sort grep { /\Amatch/ } keys %{$rule};
+    return join q{ }, map { "$_=" . join q{,}, ref $rule->{$_} ? @{ $rule->{$_} } : $rule->{$_} } @named;
+}
+
+# Renovate leaves cpanfile.snapshot alone, so its own merge would put an unlocked version on main.
+sub holds_prerequisites ($rule) {
+    return matchers($rule) eq 'matchManagers=cpanfile' && exists $rule->{automerge} && !$rule->{automerge} ? 1 : 0;
+}
+
+# A held update inside the shared group would keep the other updates of that group from their merge.
+# The slug names the branch, and the shared preset already sets one for every minor and patch update.
+sub groups_prerequisites ($rule) {
+    return 0 if matchers($rule) ne 'matchManagers=cpanfile matchUpdateTypes=minor,patch';
+    return $rule->{groupName} && $rule->{groupSlug} ? 1 : 0;
+}
+
+subtest 'an update of a Perl prerequisite waits for its locked version' => sub {
+    my $updates = JSON::PP::decode_json( Test::Mutation::Source::read_bytes('.github/renovate.json') );
+    my @rules   = @{ $updates->{packageRules} };
+    is scalar( grep { holds_prerequisites($_) } @rules ), 1, 'one rule keeps every update of cpanfile for a person';
+    is scalar( grep { groups_prerequisites($_) } @rules ), 1,
+      'one rule gives its minor and patch updates their own branch';
+    is [ grep { $_->{automerge} } @rules ], [], 'no rule of the repository merges an update by itself';
+
+    my %held = ( matchManagers => ['cpanfile'], automerge => JSON::PP::false );
+    ok holds_prerequisites( \%held ), 'a rule without an automatic merge holds the updates';
+    ok !holds_prerequisites( { %held, automerge => JSON::PP::true } ), 'the gate rejects an automatic merge';
+    ok !holds_prerequisites( { matchManagers => ['cpanfile'] } ),
+      'the gate rejects a rule that leaves the merge to the preset';
+    ok !holds_prerequisites( { %held, matchDepNames => ['PPI'] } ),  'the gate rejects a rule for one prerequisite';
+    ok !holds_prerequisites( { %held, matchManagers => ['mise'] } ), 'the gate rejects a rule for another manager';
+
+    my %grouped = (
+        matchManagers    => ['cpanfile'],
+        matchUpdateTypes => [ 'minor', 'patch' ],
+        groupName        => 'Perl',
+        groupSlug        => 'perl',
+    );
+    ok groups_prerequisites( \%grouped ), 'a rule with a name and a slug groups the updates';
+    ok !groups_prerequisites( { %grouped, matchUpdateTypes => ['minor'] } ),
+      'the gate rejects a group without the patch updates';
+
+    for my $key (qw(groupName groupSlug)) {
+        my %partial = %grouped;
+        delete $partial{$key};
+        ok !groups_prerequisites( \%partial ), "the gate rejects a group without $key";
     }
 };
 
