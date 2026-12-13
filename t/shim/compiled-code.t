@@ -3,6 +3,7 @@ use warnings;
 use Test::More;
 use lib 't/shim/lib';
 use ShimHarness qw(project run_bare write_file);
+use ConditionTwins;
 
 # The run ignores an undetected mutant whose B::Deparse output equals the output of the original.
 # The interpreter that runs the tests writes that output, so the rule must hold on every supported Perl.
@@ -105,5 +106,27 @@ for my $place (@places) {
     next if $since && $] < $since;
     distinct( $name, map { filled( "no warnings;\n$template", 'EXPR', $_ ) } '$_[0] + 2', '$_[0] - 2' );
 }
+
+# The generator leaves out the negation of a whole condition when the swapped keyword compiles to the same code.
+# From the release that the generator names, the interpreter must agree for each case that the generator skips.
+# An older interpreter must keep some negation, or the generator could skip on it as well.
+# Every interpreter must tell apart each distinct case.
+my $folds = $] >= $ConditionTwins::FOLDED_FROM;
+my @kept;
+for my $case ( ConditionTwins::cases() ) {
+    next if $case->{expect} eq 'keep';
+    my ( $swapped, $negated ) = map { deparsed($_) } @{$case}{qw(swapped negated)};
+    ok defined $swapped && defined $negated, "$case->{name} compiles";
+    if ( $case->{expect} eq 'distinct' ) {
+        isnt $negated, $swapped, "$case->{name} compiles the negation apart from the swap";
+    }
+    elsif ($folds) {
+        is $negated, $swapped, "$case->{name} compiles the negation to the code of the swap";
+    }
+    elsif ( $negated ne $swapped ) {
+        push @kept, $case->{name};
+    }
+}
+ok $folds || @kept, "Perl $] folds every skipped negation only from the release that the generator names";
 
 done_testing;

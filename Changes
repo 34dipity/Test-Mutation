@@ -14,5 +14,6 @@ Revision history for Test-Mutation
     - Cover the lines changed since a Git revision with `--since`, whatever the diff settings and file names.
     - Pass `--enable early-exit` to include guarded exits in the default profile.
     - Skip the removal of a trailing m or s flag that no element of its pattern reads.
+    - For tests on Perl 5.26 or later, skip a negation of a whole condition that compiles to the code of its swapped if or unless, so the score counts the pair once.
     - Publish results in the terminal, schema-compatible JSON, a single HTML file, and GitHub Actions summaries.
     - Read the command, configuration, diagnostic, and mutator reference with perldoc mutation.

@@ -1,5 +1,7 @@
 package Oracle;
 use v5.36;
+use Digest::SHA  ();
+use Encode       ();
 use IO::Select   ();
 use List::Util   qw(max sum0);
 use POSIX        ();
@@ -178,6 +180,9 @@ sub _computed_footer ($statement) {
 
 my %BY_PERL = map { $_ => 1 } qw(here-document declaration unresolved-call);
 
+# A change refused for its compiled code is one that perl compiles to the code of a mutant that stays.
+my %BY_CODE = map { $_ => 1 } qw(same-code);
+
 my %DECLARES = map { $_ => 1 } qw(my our state);
 
 # The word before a symbol, or before the list that holds it, as in `my $x` and `my ( $x, $y )`.
@@ -282,7 +287,10 @@ sub unjustified ( $source, $candidates ) {
             $earlier{ change_key( $source->text, $mutant->start, $mutant->end, $mutant->replacement ) } = 1;
             next;
         }
-        next if $BY_PERL{ $candidate->{rule} } || _has_cause( $source, $candidate, \%earlier, \@values );
+        next
+          if $BY_PERL{ $candidate->{rule} }
+          || $BY_CODE{ $candidate->{rule} }
+          || _has_cause( $source, $candidate, \%earlier, \@values );
         push @found,
           [ _refused_mutant( $source, $candidate ), "has a change refused under $candidate->{rule} without a cause" ];
     }
@@ -293,6 +301,43 @@ sub unjustified ( $source, $candidates ) {
 # A change refused for a here-document, for a declaration, or for a call without a name has to fail before perl.
 sub refusals_for_perl ( $source, $candidates ) {
     return map { _refused_mutant( $source, $_ ) } grep { defined $_->{rule} && $BY_PERL{ $_->{rule} } } $candidates->@*;
+}
+
+# The changes refused for their compiled code, each as a mutant for the deparser of the judge.
+sub refusals_for_code ( $source, $candidates ) {
+    return map { _refused_mutant( $source, $_ ) } grep { defined $_->{rule} && $BY_CODE{ $_->{rule} } } $candidates->@*;
+}
+
+# The oracle of the refusals for compiled code: perl compiles each refused change to the code of a mutant of its line.
+# The judgement holds the refused changes and the mutants that stand on their lines, each with the digest of its code.
+sub apart_from_mutants ( $judgement, $refused ) {
+    my %asked = map { $_->id => 1 } $refused->@*;
+    my %codes;
+    for my $verdict ( grep { !$asked{ $_->{mutant}->id } && defined $_->{code} } $judgement->{verdicts}->@* ) {
+        $codes{ $verdict->{mutant}->from->[0] }{ $verdict->{code} } = 1;
+    }
+    my @apart = grep {
+        my $code = $_->{code};
+        $asked{ $_->{mutant}->id } && !( defined $code && $codes{ $_->{mutant}->from->[0] }{$code} )
+    } $judgement->{verdicts}->@*;
+    return map {
+        [
+            $_->{mutant},
+            $_->{timed_out}
+            ? 'has a change refused under same-code that never ends its compilation'
+            : 'has a change refused under same-code that compiles apart from its line'
+        ]
+    } @apart;
+}
+
+sub _code_records ( $source, $made, $refused, %arg ) {
+    my %lines  = map  { $_->from->[0] => 1 } $refused->@*;
+    my @mates  = grep { $lines{ $_->from->[0] } } $made->{mutants}->@*;
+    my @units  = ( @mates, $refused->@* );
+    my $judged = eval { judgement( $source, \@units, include => $arg{include}, wants => ['deparse'], cold => 1 ) };
+    return [ 'problem', 'judge', 'the judge broke', $@ =~ s/\s+/ /gr ] if !$judged;
+    return [ 'problem', 'judge', $judged->{problem} ] if defined $judged->{problem};
+    return _violations( $source, 'refusal', 'causeless', apart_from_mutants( $judged, $refused ) );
 }
 
 # The oracle of the refusals, for the rules that perl decides: perl compiles the change and finds every call.
@@ -471,15 +516,16 @@ sub _mutated_bytes ( $source, $mutant ) {
     return $source->to_bytes( $source->replace_span( $mutant->start, $mutant->end, $mutant->replacement ) );
 }
 
-sub _judged ( $judge, $source, $mutants, @wants ) {
+sub _judged ( $judge, $source, $mutants, $children_load, @wants ) {
     my $original = $source->to_bytes( $source->text );
     my $cold     = Judge::compiled( $judge, $original, 'calls', 'loaded' );
     return _unjudged( 'perl refuses the original', $cold->{diagnostics} ) if !$cold->{compiled};
 
     # A compile-time change can omit a module that the original loads.
     # Each child must then load its own dependencies to expose the calls that Perl sees.
+    # A caller with a few mutants can ask for the same, since a module that the server loads can change the original.
     my $places = _places($source);
-    if ( !grep { _within( $_, $places->{phase}->@* ) } $mutants->@* ) {
+    if ( !$children_load && !grep { _within( $_, $places->{phase}->@* ) } $mutants->@* ) {
         my @deparser = ( grep { $_ eq 'deparse' } @wants ) ? 'B/Deparse.pm' : ();
         Judge::preload( $judge, @deparser, $cold->{loaded}->@* );
     }
@@ -491,12 +537,22 @@ sub _judged ( $judge, $source, $mutants, @wants ) {
     return judged_by( $judge, $source, $mutants, $warm, @wants );
 }
 
+# Deparsed code without what two compilations of one text print differently.
+# A pragma can keep a reference in %^H, and B::Deparse prints the address of that reference.
+# Perl allocates the reference again in each compilation, so the address under any key tells nothing about the code.
+sub stable_code ($deparsed) {
+    return $deparsed =~
+      s{^ ( [ \t]* \$\^H\{ '[^'\n]*' \} [ ] = [ ] ' [\w:]+ (?: = [A-Z]+ )? [(] 0x ) [0-9a-f]+ (?= [)] ' ; $ )}
+        {$1*}gmxr;
+}
+
 # The verdicts of a server that the caller keeps, beside the verdict of that server on the original.
 # A caller with many small sources and no module to load starts one server for all of them.
 sub judged_by ( $judge, $source, $mutants, $original, @wants ) {
     my %known   = map  { $_ => 1 } $original->{calls}->@*;
     my $compare = grep { $_ eq 'deparse' } @wants;
     my $loads   = grep { $_ eq 'load' } @wants;
+    my $first   = $compare && defined $original->{deparse} ? stable_code( $original->{deparse} ) : undef;
     return _unjudged('the original fails to load')
       if $loads && !Judge::loaded( $judge, $source->to_bytes( $source->text ) )->{loaded};
     my @verdicts;
@@ -505,10 +561,12 @@ sub judged_by ( $judge, $source, $mutants, $original, @wants ) {
         my $verdict = Judge::compiled( $judge, $bytes, grep { $_ ne 'load' } @wants );
         $verdict->{mutant}     = $mutant;
         $verdict->{introduced} = [ grep { !$known{$_} } $verdict->{calls}->@* ];
-        my $printed = $verdict->{compiled} && $compare && defined $verdict->{deparse};
-        $verdict->{same_code} = $printed && $verdict->{deparse} eq $original->{deparse} ? 1      : 0;
-        $verdict->{load}      = $loads && $verdict->{compiled} ? Judge::loaded( $judge, $bytes ) : undef;
-        $verdict->{loaded}    = $verdict->{load}               ? $verdict->{load}{loaded}        : undef;
+        my $printed = $verdict->{compiled} && defined $first && defined $verdict->{deparse};
+        my $code    = $printed ? stable_code( $verdict->{deparse} ) : undef;
+        $verdict->{same_code} = $printed && $code eq $first ? 1                                        : 0;
+        $verdict->{code}      = $printed ? Digest::SHA::sha256_hex( Encode::encode( 'UTF-8', $code ) ) : undef;
+        $verdict->{load}      = $loads && $verdict->{compiled} ? Judge::loaded( $judge, $bytes )       : undef;
+        $verdict->{loaded}    = $verdict->{load}               ? $verdict->{load}{loaded}              : undef;
         delete $verdict->{deparse};
         push @verdicts, $verdict;
     }
@@ -519,7 +577,7 @@ sub judged_by ( $judge, $source, $mutants, $original, @wants ) {
 # `wants` names what a verdict holds beside the compilation: `calls` and `deparse`.
 sub judgement ( $source, $mutants, %arg ) {
     my $judge  = Judge::start( include => $arg{include} || [], timeout => $arg{timeout} || 10 );
-    my $result = eval { _judged( $judge, $source, $mutants, ( $arg{wants} || [] )->@* ) };
+    my $result = eval { _judged( $judge, $source, $mutants, $arg{cold}, ( $arg{wants} || [] )->@* ) };
     my $error  = $@;
     my $ended  = eval { Judge::stop($judge) };
     die $error                                             if !$result;
@@ -856,8 +914,10 @@ sub survey_made ( $source, $made, %arg ) {
     # The first share replays the proposals of the mutators, so each refusal has its span and meets its own oracle.
     my $candidates = $first && ( $made->{mutators} || [] )->@* ? candidates( $source, $made ) : [];
     my @refused    = _of_each_mutator( [ refusals_for_perl( $source, $candidates ) ], $arg{judged} )->@*;
+    my @repeats    = _of_each_mutator( [ refusals_for_code( $source, $candidates ) ], $arg{judged} )->@*;
     return (
-        $first ? ( text_records( $source, $made, %arg ), refusal_records( $source, $made, $candidates ) ) : (),
+        $first   ? ( text_records( $source, $made, %arg ), refusal_records( $source, $made, $candidates ) ) : (),
+        @repeats ? _code_records( $source, $made, \@repeats, %arg )                                         : (),
         @chosen || @refused
         ? _judgement_records( $source, \@chosen, %arg, refused => \@refused, accepted => $first ? 1 : 0 )
         : (),

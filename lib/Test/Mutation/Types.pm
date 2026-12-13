@@ -106,6 +106,7 @@ declare Facts,
     has_argument  => Optional [Bool],
     loose         => Optional [Bool],
     anchors       => Optional [ ArrayRef [ Tuple [ Int, Int ] ] ],
+    twin          => Optional [ Tuple [ Int, Int ] ],
   ];
 
 declare Dropped, as Dict [ line => Int, kind => Enum [qw(span regex conditional)], reason => Str ];
@@ -136,7 +137,7 @@ declare Rejected,
   as Dict [
     mutator => Str,
     line    => Int,
-    rule    => Enum [qw(same-text line-count here-document declaration final-value unresolved-call same-result)],
+    rule => Enum [qw(same-text line-count here-document declaration final-value unresolved-call same-result same-code)],
   ];
 
 declare Analysis,
@@ -189,6 +190,8 @@ C<unread> marks a trailing flag C<m> or C<s> that no element of its pattern read
 C<branches> holds the length of the first branch of a conditional and the place where its second branch starts, both counted from the start of the span.
 C<loose> marks a first branch that holds an operator looser than the conditional, as an assignment, which needs parentheses in the place of the second branch.
 C<anchors> holds the places of the tokens that name the construct of a span wider than a token, such as the question mark and the colon of a conditional or the keyword of a condition.
+C<twin> holds the place of the token that negates the whole condition of an C<if> or C<unless> in void context, where the negation compiles to the code of the swapped keyword.
+A condition inside a C<use> statement or a C<BEGIN>, C<UNITCHECK>, or C<CHECK> block has no C<twin>, since perl runs that code while it compiles the file.
 
 C<Dropped> names a place that the analysis left out, with its line, its kind, and the reason.
 A conditional operator without its colon or its second branch is such a place.

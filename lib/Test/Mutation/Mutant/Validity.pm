@@ -229,6 +229,7 @@ The subroutine names that the file resolves, as L<Test::Mutation::Types/Names> d
 Returns a text that names the change by what it leaves behind, or nothing for a change that leaves the file as it was.
 Two changes of one file share the text exactly when they leave the same file, whatever spans they replace.
 The generator refuses the change without a name as C<same-text> and the second change of a name as C<same-result>.
+It refuses a negation that compiles to the code of a swapped keyword as C<same-code>, as L<Test::Mutation::Mutant::Generator> describes.
 
 =head2 refusal
 
