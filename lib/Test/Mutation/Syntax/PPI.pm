@@ -1470,10 +1470,22 @@ sub _negating_root ( $context, @parts ) {
 sub _negating_prefix ( $place, $first, $last ) {
     my $units = $place->{units};
     my $after = $place->{records}[$first]{after};
-    return if !$after || $after->[1] != $last + 1 || _is_operator( $units->[ $after->[0] ]{elements}[0], q{!}, 'not' );
+    return if !$after || $after->[1] != $last + 1;
+    return if _holds_negation( map { $_->{elements}->@* } $units->@[ $after->[0] .. $last ] );
     my $head = $units->[$first]{elements}[0];
     my $test = $head->isa('PPI::Token::Operator') && $head->content =~ /\A(?:!|not|-[[:alpha:]])\z/;
     return $test || _is_word( $head, \%NEGATING_WORD ) ? $head : undef;
+}
+
+# Whether a negation stands among the elements or behind the parentheses of one of them.
+# perl reads through parentheses and drops a constant term, so each of these negations can be the first of the operand.
+sub _holds_negation (@elements) {
+    for my $element (@elements) {
+        return 1 if _is_operator( $element, q{!}, 'not', q{!~} );
+        return 1
+          if $element->isa('PPI::Structure::List') && _holds_negation( map { $_->schildren } $element->schildren );
+    }
+    return 0;
 }
 
 # A pattern match whose two operands make up the whole condition.

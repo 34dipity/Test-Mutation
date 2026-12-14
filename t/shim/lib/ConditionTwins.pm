@@ -150,8 +150,60 @@ my @CASES = (
         distinct => followed => 'a negation of a comparison operand',
         'g() if !$x == 1;', 'g() unless !$x == 1;', 'g() if $x == 1;'
     ],
-    [ distinct => followed => 'a double negation', 'g() if !!$x;',   'g() unless !!$x;', 'g() if !$x;' ],
-    [ distinct => followed => 'a loop modifier',   'g() while !$x;', 'g() until !$x;',   'g() while $x;' ],
+    [ distinct => followed => 'a double negation', 'g() if !!$x;', 'g() unless !!$x;', 'g() if !$x;' ],
+    [
+        distinct => followed => 'a negation of a parenthesized negation',
+        'g() if !( !$x );', 'g() unless !( !$x );', 'g() if ( !$x );'
+    ],
+    [
+        distinct => followed => 'a low negation of a parenthesized negation',
+        'g() if not( !$x );', 'g() unless not( !$x );', 'g() if ( !$x );'
+    ],
+    [
+        distinct => followed => 'a negation of a parenthesized low negation',
+        'g() if !( not $x );', 'g() unless !( not $x );', 'g() if ( not $x );'
+    ],
+    [
+        distinct => followed => 'a negation behind two pairs of parentheses',
+        'g() if !( ( !$x ) );', 'g() unless !( ( !$x ) );', 'g() if ( ( !$x ) );'
+    ],
+    [
+        distinct => followed => 'a compound with a negation of a parenthesized negation',
+        'if ( !( !$x ) ) { g() }', 'unless ( !( !$x ) ) { g() }', 'if ( ( !$x ) ) { g() }'
+    ],
+    [
+        distinct => followed => 'a negation of a parenthesized negated match',
+        'g() if !( $x !~ /a/ );', 'g() unless !( $x !~ /a/ );', 'g() if ( $x !~ /a/ );'
+    ],
+    [
+        distinct => followed => 'a low negation of a negated match',
+        'g() if not $x !~ /a/;', 'g() unless not $x !~ /a/;', 'g() if  $x !~ /a/;'
+    ],
+    [
+        distinct => followed => 'a negation of two negated terms',
+        'g() if !( !$x || !$y );', 'g() unless !( !$x || !$y );', 'g() if ( !$x || !$y );'
+    ],
+    [
+        distinct => followed => 'a negation of a constant before a negated term',
+        'g() if !( 1 && !$x );', 'g() unless !( 1 && !$x );', 'g() if ( 1 && !$x );'
+    ],
+    [
+        keep => followed => 'a negation of a pair that ends in a negated term',
+        'g() if !( $x && !$y );', 'g() unless !( $x && !$y );', 'g() if ( $x && !$y );'
+    ],
+    [
+        keep => followed => 'a negation of a call with a negated argument',
+        'g() if !h( !$x );', 'g() unless !h( !$x );', 'g() if h( !$x );'
+    ],
+    [
+        skip => followed => 'a negation of a search whose block negates',
+        'g() if !grep { !$_ } $x, $y;', 'g() unless !grep { !$_ } $x, $y;', 'g() if grep { !$_ } $x, $y;'
+    ],
+    [
+        skip => followed => 'a negation of a parenthesized inequality',
+        'g() if !( $x != 1 );', 'g() unless !( $x != 1 );', 'g() if ( $x != 1 );'
+    ],
+    [ distinct => followed => 'a loop modifier', 'g() while !$x;',                  'g() until !$x;', 'g() while $x;' ],
     [ keep     => guarded  => 'the last statement of an eval block', 'g() if !$x;', 'g() unless !$x;', 'g() if $x;' ],
     [ keep     => end      => 'the last statement of the file',      'g() if !$x;', 'g() unless !$x;', 'g() if $x;' ],
     [ keep     => bare     => 'the last statement of a bare block',  'g() if !$x;', 'g() unless !$x;', 'g() if $x;' ],
