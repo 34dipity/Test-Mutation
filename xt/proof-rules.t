@@ -3367,6 +3367,10 @@ subtest 'the tasks of every job are bounded as source-bound proof obligations' =
               q[$option = $run->{config}->equivalence ? '-MO=Deparse' : '-c' if $original;],
             q[$option = $run->{config}->equivalence && $kind ne 'syntax-original' ? '-MO=Deparse' : '-c' if $original;]
         ],
+        OriginalCompilesWhereItsJobDoes => [
+            resultFollowsItsTask => runner => q[cwd             => $original || $job->{tests}->@* ? $root : $tmp,],
+            q[cwd             => $job->{tests}->@* ? $root : $tmp,]
+        ],
         FileCheckpointReturnsBeforeItsSave => [
             checkpointPublishesWhenItMayWait => store => "            return 0 if defined \$may_wait && !\$may_wait;\n",
             "            return 0 if \$may_wait;\n            return 0 if defined \$may_wait && !\$may_wait;\n"

@@ -4776,7 +4776,7 @@ my %JOB_REVIEWED = (
         _after_task                     => 'c67ea25b166df179ef9d3a97a340cd3c285772c90f8971aeebbe3149df7cac08',
         _after_test                     => '5ec862d3b728528c4323e45089a6a3327e5031da1b1b411fadb73d3754958881',
         _check_load                     => '681505fb21eb45e6b733a543a60fceb976ca3ed9c2f77da11009975efb8559dd',
-        _compile_task                   => 'f62f09c01eaf0a1357d8f3fb1241e8b1a0c41b3a2b7534f09edae92622159e8b',
+        _compile_task                   => '71ae0cc2485228b77af2494c25b4626f98db61ec3b300761f159e45fad0996cd',
         _compiler_inputs                => '448501f902aca5e560adbdb82a261d88e2668be6d2182f78154efc09af4fddec',
         _confirmation_transition        => 'b0418c1c4023f1a8d774b809a9c0fbd9dbd34db67495cf5b707538ad64ed3820',
         _control_copy                   => 'e5249a5923a7bf214353e771bbef0641a33b3fa80c56721b1fe178b42267f51c',
@@ -5265,6 +5265,12 @@ sub _job_frame_rule ( $all, $body, $head ) {
         ],
         [ count => $body->{_compile_task}, q[$option=], 2 ],
         [ count => $body->{_compile_task}, q[$kind],    3 ],
+
+        # The key leaves out the job, so an original compiles in the project whatever job asks for it.
+        [ contains => $body->{_compile_task}, q[my$root=$original||!$job->{copy}?$run->{root}:$job->{copy}{root};] ],
+        [ contains => $body->{_compile_task}, q[cwd=>$original||$job->{tests}->@*?$root:$tmp,] ],
+        [ count    => $body->{_compile_task}, q[$root=], 1 ],
+        [ count    => $body->{_compile_task}, q[cwd=>],  1 ],
         [
             ends => $body->{_compile_task},
             q[payload=>{kind=>$kind,job=>$job,tmp=>$tmp,compile=>1,imports=>$imports,$original?(original=>$path):()},};}]

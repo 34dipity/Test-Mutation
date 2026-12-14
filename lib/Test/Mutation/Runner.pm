@@ -2657,7 +2657,9 @@ sub _compile_task ( $run, $job, $kind, $file, $switch ) {
             TEST_MUTATION_COMPILER_READS  =>
               join( q{,}, grep { length } $imports, _compiler_read_operands( $run, $job, $original ) ),
         },
-        cwd             => $job->{tests}->@* ? $root : $tmp,
+
+        # The original compiles in the project whatever job asks, so one compilation serves every job of its source.
+        cwd             => $original || $job->{tests}->@* ? $root : $tmp,
         lease           => $run->{workspace}->directory . '/processes',
         timeout         => $timeout,
         output_limit    => $OUTPUT_LIMIT,
