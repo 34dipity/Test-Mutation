@@ -15,6 +15,18 @@
       "enabled": false
     },
     {
+      "description": "Renovate leaves cpanfile.snapshot alone, so a person locks the versions before the merge.",
+      "matchManagers": ["cpanfile"],
+      "automerge": false
+    },
+    {
+      "description": "Prerequisite updates wait apart from the updates that merge by themselves.",
+      "matchManagers": ["cpanfile"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "Perl prerequisites",
+      "groupSlug": "perl-prerequisites"
+    },
+    {
       "description": "Compatibility images track the digest of each tested Perl series.",
       "matchManagers": ["dockerfile"],
       "matchFileNames": ["xt/realworld/Dockerfile"],

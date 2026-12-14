@@ -14,12 +14,13 @@ RUN base-apt-snapshot /etc/apt/sources.list.d/debian.sources \
 FROM hosted-gate-tools AS tool
 
 # cpm reads cpanfile.snapshot through Carton::Snapshot.
+# The snapshot is the only resolver of each install, so a module that it lacks fails the build instead of coming from MetaCPAN.
 # Both directories stay outside the module search path, so no test of a distribution loads a module of the tool.
 RUN cpanm --quiet --notest --local-lib-contained /opt/carton \
     https://cpan.metacpan.org/authors/id/M/MI/MIYAGAWA/Carton-v1.0.35.tar.gz
 WORKDIR /opt/mutation
 COPY cpanfile cpanfile.snapshot ./
-RUN PERL5LIB=/opt/carton/lib/perl5 cpm install --local-lib-contained /opt/mutation --top-level-phase runtime \
+RUN PERL5LIB=/opt/carton/lib/perl5 cpm install --resolver snapshot --no-default-resolvers --local-lib-contained /opt/mutation --top-level-phase runtime \
     && rm -rf /root/.perl-cpm /root/.cpanm
 
 # Resolve the locked install and test dependencies while the image build has network access.
@@ -33,7 +34,7 @@ ENV TEST_MUTATION_CPAN_MIRROR=file:///opt/release/vendor/cache
 
 FROM tool AS measure-self
 RUN --mount=type=cache,target=/root/.perl-cpm \
-    PERL5LIB=/opt/carton/lib/perl5 cpm install --workers 2 --local-lib-contained /opt/mutation \
+    PERL5LIB=/opt/carton/lib/perl5 cpm install --resolver snapshot --no-default-resolvers --workers 2 --local-lib-contained /opt/mutation \
     --top-level-phase configure,build,test,runtime,develop
 ENV PERL5LIB=/opt/mutation/lib/perl5 HOME=/work/home TMPDIR=/work/tmp
 WORKDIR /work
@@ -70,8 +71,8 @@ FROM perl5184 AS perl518
 FROM perl:5.26@sha256:782dcd48bab11e07a017af09c1a6f54d34dbe1e262d82936f43f0e5d21055c38 AS perl526
 FROM perl:5.36@sha256:4a7dcd778e99d7766a245107a5ebbd2d55ac8355560deea633f1ee52768440ac AS perl536
 FROM perl:5.38@sha256:587c0c65838dca2fa760e0a0ab169f7260894f208e68f38535ca644f397470c7 AS perl538
-FROM perl:5.40@sha256:ea7860c23ff1ac6cc4bdae5a9d14ac9fe8bfb508b350d98f0bc7eef7d01f6344 AS perl540
-FROM perl:5.42@sha256:3d8f09cbada980a83e2ccc46e7fd0069fd3b73595f642330ad64bed8fbca0b7e AS perl542
+FROM perl:5.40@sha256:8b79eccd677096b51fd6181d0bed59d806a3402c6b82813b97901d5e7cc35267 AS perl540
+FROM perl:5.42@sha256:a57e00583222735e5da1a78c038f7ad13f55810142ed509171e4e456cc2a8d6e AS perl542
 FROM tool AS shim
 USER 0:0
 COPY --from=perl510 /usr/local/lib/perl5/5.10.1/ /usr/local/lib/perl5/5.10.1/
@@ -107,7 +108,7 @@ COPY --from=tool /usr/local/bin/cpm /usr/local/bin/cpm
 WORKDIR /opt/deps
 COPY cpanfile cpanfile.snapshot ./
 RUN --mount=type=cache,target=/root/.perl-cpm \
-    PERL5LIB=/opt/carton/lib/perl5 cpm install --workers 2 --local-lib-contained /opt/deps --top-level-phase configure,build,test,runtime
+    PERL5LIB=/opt/carton/lib/perl5 cpm install --resolver snapshot --no-default-resolvers --workers 2 --local-lib-contained /opt/deps --top-level-phase configure,build,test,runtime
 ENV PERL5LIB=/opt/deps/lib/perl5 TEST_MUTATION_SECOND_PERL=/usr/local/bin/perl5.10.1
 USER 1000:1000
 
