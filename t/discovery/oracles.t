@@ -412,6 +412,32 @@ subtest 'the refusal oracle rejects no change for a number that a module takes f
     $checked += @asked + @false;
 };
 
+subtest 'the refusal oracle rejects no change of a unit that prints another code in each process' => sub {
+    my $directory = File::Temp->newdir;
+    written( $directory, 'OfProcess.pm', "package OfProcess;\nuse constant NUMBER => \$\$;\n1;\n" );
+
+    # Each child of the server compiles the first unit with its own number, whatever the server holds.
+    # The children of the second unit load the module themselves, so each one folds the number of its own process.
+    my %unit = (
+        'a unit that takes the number of its process' =>
+          "use constant NUMBER => \$\$;\nsub f {\n    my (\$x) = \@_;\n    g() if !\$x;\n    return NUMBER;\n}\n1;\n",
+        'a unit whose children load the module that takes the number' =>
+          "BEGIN { *helper = sub { 1 } unless \$INC{'OfProcess.pm'} }\nuse OfProcess;\n"
+          . "sub f {\n    my (\$x) = \@_;\n    helper() if !\$x;\n    return OfProcess::NUMBER;\n}\n1;\n",
+    );
+    for my $name ( sort keys %unit ) {
+        my $numbered = Oracle::text_source( 'lib/Numbered.pm', $unit{$name} );
+        my $made     = Oracle::generated($numbered);
+        my @asked    = Oracle::refusals_for_code( $numbered, Oracle::candidates( $numbered, $made ) );
+        is scalar(@asked), 1, "$name holds one negation that the generator refuses for its code";
+        my @records = Oracle::code_records( $numbered, $made, \@asked, include => ["$directory"] );
+        is [ of_kind( 'problem', @records ), of_kind( 'finding', @records ) ],
+          [ [ [ 'judge', 'two compilations of the original print two codes' ] ], [] ],
+          'and the oracle names it as a unit without an answer';
+        $checked += @asked;
+    }
+};
+
 subtest 'the refusal oracle rejects a declaration that never reaches the code after the change' => sub {
     my $text =
         "sub run {\n    my \$n = 1;\n    each_item( sub { my \$n = shift; return \$n } );\n    return \$n;\n}\n"

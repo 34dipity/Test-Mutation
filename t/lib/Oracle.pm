@@ -333,15 +333,19 @@ sub apart_from_mutants ( $judgement, $refused ) {
 # The problem of a unit that compiles otherwise in a server that already holds its modules.
 my $HELD_MODULES = 'the modules that the judge holds change the original';
 
+# The problem of a unit that folds the number of its compiling process, so no two children print one code.
+my $OF_PROCESS = 'two compilations of the original print two codes';
+
 # The records of the refusals for compiled code: the changes that compile apart from every mutant of their line.
 # A module can take a number from its process, as IO::Socket::SSL names an error by the address of a reference.
 # Perl folds that number into the code of a unit, so two processes that load the module print two codes of one unit.
 # One server therefore holds the modules of the original, and every unit compiles in a child of that server.
 # A unit that compiles otherwise beside those modules is judged in children that load them, each with its own numbers.
+# The judge prints the original twice, and a unit with two codes of one text leaves this oracle without an answer.
 sub code_records ( $source, $made, $refused, %arg ) {
     my %lines  = map  { $_->from->[0] => 1 } $refused->@*;
     my @mates  = grep { $lines{ $_->from->[0] } } $made->{mutants}->@*;
-    my @asked  = ( $source, [ @mates, $refused->@* ], include => $arg{include}, wants => ['deparse'] );
+    my @asked  = ( $source, [ @mates, $refused->@* ], include => $arg{include}, wants => ['deparse'], twice => 1 );
     my $judged = eval { judgement(@asked) };
     $judged = eval { judgement( @asked, cold => 1 ) } if $judged && ( $judged->{problem} || q{} ) eq $HELD_MODULES;
     return [ 'problem', 'judge', 'the judge broke', $@ =~ s/\s+/ /gr ] if !$judged;
@@ -525,7 +529,7 @@ sub _mutated_bytes ( $source, $mutant ) {
     return $source->to_bytes( $source->replace_span( $mutant->start, $mutant->end, $mutant->replacement ) );
 }
 
-sub _judged ( $judge, $source, $mutants, $children_load, @wants ) {
+sub _judged ( $judge, $source, $mutants, $asks, @wants ) {
     my $original = $source->to_bytes( $source->text );
     my $cold     = Judge::compiled( $judge, $original, 'calls', 'loaded' );
     return _unjudged( 'perl refuses the original', $cold->{diagnostics} ) if !$cold->{compiled};
@@ -534,7 +538,7 @@ sub _judged ( $judge, $source, $mutants, $children_load, @wants ) {
     # Each child must then load its own dependencies to expose the calls that Perl sees.
     # A caller asks for the same when the modules that the server holds change the original.
     my $places = _places($source);
-    if ( !$children_load && !grep { _within( $_, $places->{phase}->@* ) } $mutants->@* ) {
+    if ( !$asks->{cold} && !grep { _within( $_, $places->{phase}->@* ) } $mutants->@* ) {
         my @deparser = ( grep { $_ eq 'deparse' } @wants ) ? 'B/Deparse.pm' : ();
         Judge::preload( $judge, @deparser, $cold->{loaded}->@* );
     }
@@ -542,8 +546,18 @@ sub _judged ( $judge, $source, $mutants, $children_load, @wants ) {
     return _unjudged($HELD_MODULES)
       if !$warm->{compiled} || "@{ $warm->{calls} }" ne "@{ $cold->{calls} }";
     return _unjudged( 'B::Deparse cannot print the original', $warm->{undeparsed} ) if length $warm->{undeparsed};
+    return _unjudged($OF_PROCESS) if $asks->{twice} && !_printed_again( $judge, $original, $warm );
 
     return judged_by( $judge, $source, $mutants, $warm, @wants );
+}
+
+# Whether another child of the server prints the code that the first one printed for the original.
+sub _printed_again ( $judge, $original, $first ) {
+    my $again = Judge::compiled( $judge, $original, 'deparse' );
+    return
+         defined $first->{deparse}
+      && defined $again->{deparse}
+      && stable_code( $first->{deparse} ) eq stable_code( $again->{deparse} );
 }
 
 # Deparsed code without what two compilations of one text print differently.
@@ -584,9 +598,10 @@ sub judged_by ( $judge, $source, $mutants, $original, @wants ) {
 
 # The verdict of perl on every given mutant of a source, or the reason why perl judges none of them.
 # `wants` names what a verdict holds beside the compilation: `calls` and `deparse`.
+# `twice` asks for a second print of the original, for a caller that reads two codes of one line as a defect.
 sub judgement ( $source, $mutants, %arg ) {
     my $judge  = Judge::start( include => $arg{include} || [], timeout => $arg{timeout} || 10 );
-    my $result = eval { _judged( $judge, $source, $mutants, $arg{cold}, ( $arg{wants} || [] )->@* ) };
+    my $result = eval { _judged( $judge, $source, $mutants, \%arg, ( $arg{wants} || [] )->@* ) };
     my $error  = $@;
     my $ended  = eval { Judge::stop($judge) };
     die $error                                             if !$result;
