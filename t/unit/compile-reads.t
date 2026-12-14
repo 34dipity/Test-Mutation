@@ -202,6 +202,37 @@ MODULE
     is $entry->{compiled_digest}, undef, 'the mutant cannot certify its empty operand with the original file';
 };
 
+subtest 'a job without tests leaves the original compilation in the project' => sub {
+    my $root = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
+    write_file( "$root/limit.dat",    "7\n" );
+    write_file( "$root/lib/Bound.pm", <<'MODULE' );
+package Bound;
+BEGIN {
+    open my $input, '<', 'limit.dat';
+    my $limit = 0 + <$input>;
+    close $input;
+    require constant;
+    constant->import('LIMIT', $limit);
+}
+sub unreached { return 1 + 1 }
+sub limit { return LIMIT() + 1 }
+1;
+MODULE
+    write_file( "$root/t/check.t", "use Test::More tests => 1; use Bound; ok defined Bound::limit();\n" );
+    my %sum =
+      map { $_->from->[0] => $_ } grep { $_->mutator eq 'arithmetic' } Test::Mutation::mutants( root => $root )->@*;
+    my ( $unreached, $survivor ) = @sum{ 9, 10 };
+
+    # The job of the unreached mutant asks for the original compilation first, and the survivor reads its result.
+    my ($result) = run_fixture( $root, cache => 0, jobs => 1, mutant => [ $unreached->id, $survivor->id ] );
+    my %entry = map { $_->{mutant}->id => $_ } $result->entries->@*;
+    is [ map { $entry{ $_->id }{status} } $unreached, $survivor ], [ 'NoCoverage', 'Survived' ],
+      'no test reaches the first mutant, and the test accepts the second';
+    ok defined $result->measurement_digest,              'the original program keeps its known file operand';
+    ok defined $entry{ $survivor->id }{compiled_digest}, 'the survivor gets the code of its compilation';
+    is $entry{ $unreached->id }{compiled_digest}, undef, 'the unreached mutant compiles away from the file';
+};
+
 subtest 'standalone compilation records the external file used by an explicit BEGIN subroutine' => sub {
     my $area = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
     my $root = "$area/project";

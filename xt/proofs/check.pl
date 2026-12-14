@@ -23,7 +23,7 @@ local $ENV{LEAN_PATH} = $work;
 File::Copy::copy( "$inputs/$_", $_ )
   or die "copy $_: $!"
   for
-  qw(Measurement.lean Contracts.lean CacheVerification.lean CacheVerificationContracts.lean ReportCompilerBoundaries.lean ReportCompilerBoundariesContracts.lean SelfMeasurementMemory.lean SelfMeasurementMemoryContracts.lean BoundedProcessCapture.lean BoundedProcessCaptureContracts.lean BoundedWindowsProcessCapture.lean BoundedWindowsProcessCaptureContracts.lean PublicationRules.lean Publication.lean PublicationContracts.lean VerdictCore.lean Verdict.lean VerdictContracts.lean PatternFlagCore.lean PatternFlags.lean PatternFlagsContracts.lean PosixDeadlines.lean PosixDeadlinesContracts.lean CoverageRecord.lean CoverageRecordContracts.lean Outcome.lean OutcomeContracts.lean);
+  qw(Measurement.lean Contracts.lean CacheVerification.lean CacheVerificationContracts.lean ReportCompilerBoundaries.lean ReportCompilerBoundariesContracts.lean SelfMeasurementMemory.lean SelfMeasurementMemoryContracts.lean BoundedProcessCapture.lean BoundedProcessCaptureContracts.lean BoundedWindowsProcessCapture.lean BoundedWindowsProcessCaptureContracts.lean PublicationRules.lean Publication.lean PublicationContracts.lean VerdictCore.lean Verdict.lean VerdictContracts.lean PatternFlagCore.lean PatternFlags.lean PatternFlagsContracts.lean PosixDeadlines.lean PosixDeadlinesContracts.lean CoverageRecord.lean CoverageRecordContracts.lean Outcome.lean OutcomeContracts.lean JobProgress.lean JobProgressContracts.lean);
 
 sub run_lean ($module) {
     my $started = elapsed_ticks();
@@ -139,6 +139,12 @@ sub coverage_record_rules ($variant) {
     return;
 }
 
+sub job_progress_rules ($variant) {
+    File::Copy::copy( "$inputs/$variant.lean", 'JobProgressRules.lean' ) or die "copy $variant: $!";
+    checked('JobProgressRules');
+    return;
+}
+
 my %allowed_axiom = map { $_ => 1 } qw(propext Classical.choice Quot.sound);
 
 sub verify_axioms ( $module, $namespace, @obligations ) {
@@ -217,6 +223,11 @@ checked('Outcome');
 verify_axioms( 'OutcomeContracts', 'Outcome',
     qw(gateDecides passingRunHasNoEarlierOutcome passedGateMeetsLowerBound failedGateMissesUpperBound undecidedGateStraddlesThreshold mergeKeepsEveryGate requestedFloorTakesPrecedence mergeDecidesAsWhole earlyOutcomesAreSourceBound earlyOutcomeBranchesAreSourceBound unfinishedRunsAreSourceBound boundDenominatorIsSourceBound lowerBoundIsSourceBound upperBoundIsSourceBound failureGateIsSourceBound undecidedGateIsSourceBound mergeFloorIsSourceBound productionOutcomeRulesAreSourceBound)
 );
+job_progress_rules('JobProgressRules');
+checked('JobProgress');
+verify_axioms( 'JobProgressContracts', 'JobProgress',
+    qw(stepDecreases runsBounded tasksOfEveryJobAreBounded firstResultMayAskForTheRetry noJobIssuesTasksForever fixedPointRunsForever everyRuleIsNeeded idleQueueStartsATask poolStopsOnlyWhenIdle decliningCheckpointStaysPending idlePoolWaitsOnlyForATask isolatedRepeatRunsOnceIsSourceBound controlRepeatRunsOnceIsSourceBound readCheckRunsOnceIsSourceBound syntaxChecksRunOnceIsSourceBound recordAdvancesTheIndexIsSourceBound confirmationRunsOnceIsSourceBound discardDropsTheDetectorIsSourceBound codeComparisonRunsOnceIsSourceBound compilerRetryRunsOnceIsSourceBound isolatedRepeatSkipsTheWaitIsSourceBound retryingCountsIsolatedRepeatsIsSourceBound finishedTestLeavesTheActiveSetIsSourceBound everyTaskReachesThePoolIsSourceBound poolStopsWhenIdleIsSourceBound flushWaitsWhenNoTaskRunsIsSourceBound checkpointPublishesWhenItMayWaitIsSourceBound jobEdgesAreKnownIsSourceBound resultFollowsItsTaskIsSourceBound subroutinesKeepTheirReviewedTextIsSourceBound)
+);
 replayed(
     qw(Rules Measurement Contracts BoundedProcessCaptureRules BoundedProcessCapture BoundedProcessCaptureContracts)) ==
   0
@@ -241,6 +252,8 @@ replayed(qw(CoverageRecordRules CoverageRecord CoverageRecordContracts)) == 0
   or die "coverage record kernel replay failed: $?";
 replayed(qw(Rules Measurement OutcomeRules Outcome OutcomeContracts)) == 0
   or die "outcome kernel replay failed: $?";
+replayed(qw(JobProgressRules JobProgress JobProgressContracts)) == 0
+  or die "job progress kernel replay failed: $?";
 
 sub declarations ($path) {
     open my $model, '<', $path or die "read $path: $!";
@@ -1200,6 +1213,88 @@ for my $case (
 {
     my ( $variant, @obligations ) = @$case;
     rejects_at( $variant, 'CoverageRecord', \&coverage_record_rules, $coverage_record_declaration, \@obligations );
+}
+my $job_progress_declaration = declarations('JobProgress.lean');
+for my $case (
+    [ IsolatedRepeatUnmarked     => 'tasksOfEveryJobAreBounded', 'isolatedRepeatRunsOnceIsSourceBound' ],
+    [ ControlRepeatsAlways       => 'tasksOfEveryJobAreBounded', 'controlRepeatRunsOnceIsSourceBound' ],
+    [ ReadCheckUnmarked          => 'tasksOfEveryJobAreBounded', 'readCheckRunsOnceIsSourceBound' ],
+    [ SyntaxNeverSettles         => 'tasksOfEveryJobAreBounded', 'syntaxChecksRunOnceIsSourceBound' ],
+    [ IndexStaysPut              => 'tasksOfEveryJobAreBounded', 'recordAdvancesTheIndexIsSourceBound' ],
+    [ ConfirmationUnmarked       => 'tasksOfEveryJobAreBounded', 'confirmationRunsOnceIsSourceBound' ],
+    [ DiscardKeepsDetector       => 'tasksOfEveryJobAreBounded', 'discardDropsTheDetectorIsSourceBound' ],
+    [ CodeNeverSettles           => 'tasksOfEveryJobAreBounded', 'codeComparisonRunsOnceIsSourceBound' ],
+    [ RetryWithImports           => 'tasksOfEveryJobAreBounded', 'compilerRetryRunsOnceIsSourceBound' ],
+    [ IsolatedRepeatWaits        => 'idleQueueStartsATask',      'isolatedRepeatSkipsTheWaitIsSourceBound' ],
+    [ IsolatedRepeatUncounted    => 'idleQueueStartsATask',      'retryingCountsIsolatedRepeatsIsSourceBound' ],
+    [ StopWithPendingCheckpoints => 'poolStopsOnlyWhenIdle',     'poolStopsWhenIdleIsSourceBound' ],
+    [
+        CheckpointDeclinesWhenItMayWait => 'poolStopsOnlyWhenIdle',
+        'idlePoolWaitsOnlyForATask', 'checkpointPublishesWhenItMayWaitIsSourceBound'
+    ],
+    [ UncheckedReadRepeat    => 'tasksOfEveryJobAreBounded', 'jobEdgesAreKnownIsSourceBound' ],
+    [ DiscardWithoutDetector => 'tasksOfEveryJobAreBounded', 'discardDropsTheDetectorIsSourceBound' ],
+    [
+        ObservationDeclinesWithoutKey => 'poolStopsOnlyWhenIdle',
+        'idlePoolWaitsOnlyForATask', 'checkpointPublishesWhenItMayWaitIsSourceBound'
+    ],
+    [ ConfirmationForgetsFirst         => 'tasksOfEveryJobAreBounded', 'confirmationRunsOnceIsSourceBound' ],
+    [ RetryWithoutMissingOperands      => 'tasksOfEveryJobAreBounded', 'compilerRetryRunsOnceIsSourceBound' ],
+    [ SyntaxCheckRepeatsTheMutant      => 'tasksOfEveryJobAreBounded', 'syntaxChecksRunOnceIsSourceBound' ],
+    [ CodeMutantNamedOriginal          => 'tasksOfEveryJobAreBounded', 'codeComparisonRunsOnceIsSourceBound' ],
+    [ CodeSettlesTheOriginalAlone      => 'tasksOfEveryJobAreBounded', 'codeComparisonRunsOnceIsSourceBound' ],
+    [ OriginalCompileUnnamed           => 'tasksOfEveryJobAreBounded', 'resultFollowsItsTaskIsSourceBound' ],
+    [ CodeResultReadAsSyntax           => 'tasksOfEveryJobAreBounded', 'resultFollowsItsTaskIsSourceBound' ],
+    [ ControlReadsAnotherTest          => 'tasksOfEveryJobAreBounded', 'controlRepeatRunsOnceIsSourceBound' ],
+    [ ReadCheckForgottenByIsolation    => 'tasksOfEveryJobAreBounded', 'readCheckRunsOnceIsSourceBound' ],
+    [ ReadOperandKindZero              => 'tasksOfEveryJobAreBounded', 'compilerRetryRunsOnceIsSourceBound' ],
+    [ CompilationWithoutCause          => 'tasksOfEveryJobAreBounded', 'syntaxChecksRunOnceIsSourceBound' ],
+    [ FinishedTestStaysActive          => 'idleQueueStartsATask',      'finishedTestLeavesTheActiveSetIsSourceBound' ],
+    [ FinishedTestKeepsItsEntry        => 'idleQueueStartsATask',      'finishedTestLeavesTheActiveSetIsSourceBound' ],
+    [ PreparedTaskDropped              => 'idleQueueStartsATask',      'everyTaskReachesThePoolIsSourceBound' ],
+    [ PublishedJobStaysUnfinished      => 'idleQueueStartsATask',      'everyTaskReachesThePoolIsSourceBound' ],
+    [ IndexAdvancesInDeadCode          => 'tasksOfEveryJobAreBounded', 'recordAdvancesTheIndexIsSourceBound' ],
+    [ AnotherTestReachesTheTask        => 'tasksOfEveryJobAreBounded', 'resultFollowsItsTaskIsSourceBound' ],
+    [ KindChoosesTheSwitchOfAnOriginal => 'tasksOfEveryJobAreBounded', 'resultFollowsItsTaskIsSourceBound' ],
+    [ OriginalCompilesWhereItsJobDoes  => 'tasksOfEveryJobAreBounded', 'resultFollowsItsTaskIsSourceBound' ],
+    [
+        FileCheckpointReturnsBeforeItsSave => 'poolStopsOnlyWhenIdle',
+        'idlePoolWaitsOnlyForATask', 'checkpointPublishesWhenItMayWaitIsSourceBound'
+    ],
+    [
+        DatabaseCheckpointReturnsBeforeItsWrite => 'poolStopsOnlyWhenIdle',
+        'idlePoolWaitsOnlyForATask', 'checkpointPublishesWhenItMayWaitIsSourceBound'
+    ],
+    [
+        FlushNeverLetsACheckpointWait => 'decliningCheckpointStaysPending',
+        'idlePoolWaitsOnlyForATask', 'flushWaitsWhenNoTaskRunsIsSourceBound'
+    ],
+    [
+        FlushRemovesACheckpointThatDeclined => 'decliningCheckpointStaysPending',
+        'idlePoolWaitsOnlyForATask', 'flushWaitsWhenNoTaskRunsIsSourceBound'
+    ],
+    [
+        TurnCountsItsCheckpointsBeforeTheFlush => 'decliningCheckpointStaysPending',
+        'idlePoolWaitsOnlyForATask', 'flushWaitsWhenNoTaskRunsIsSourceBound'
+    ],
+    [
+        StartForgetsTheOtherTasks => 'decliningCheckpointStaysPending',
+        'idlePoolWaitsOnlyForATask', 'flushWaitsWhenNoTaskRunsIsSourceBound'
+    ],
+    [ KindRewrittenBeforeItsStep       => 'subroutinesKeepTheirReviewedTextIsSourceBound' ],
+    [ JobCopiedBeforeItsRecord         => 'subroutinesKeepTheirReviewedTextIsSourceBound' ],
+    [ SaveSwapsItsArguments            => 'subroutinesKeepTheirReviewedTextIsSourceBound' ],
+    [ InterruptionLeavesItsCheckpoints => 'subroutinesKeepTheirReviewedTextIsSourceBound' ],
+    [ WaitingTaskDropped               => 'subroutinesKeepTheirReviewedTextIsSourceBound' ],
+    [ PoolLeavesAfterItsFirstTask      => 'subroutinesKeepTheirReviewedTextIsSourceBound' ],
+    [ ReturnJoinedToItsValue           => 'subroutinesKeepTheirReviewedTextIsSourceBound' ],
+  )
+{
+    my ( $variant, @obligations ) = @$case;
+
+    # Every counterexample edits a reviewed subroutine, so each one also fails the theorem of the reviewed text.
+    my %required = map { $_ => 1 } @obligations, 'subroutinesKeepTheirReviewedTextIsSourceBound';
+    rejects_at( $variant, 'JobProgress', \&job_progress_rules, $job_progress_declaration, [ sort keys %required ] );
 }
 
 # The container receives two processors, so two workers share the counterexamples.
