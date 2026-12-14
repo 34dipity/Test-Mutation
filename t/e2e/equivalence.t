@@ -19,8 +19,8 @@ subtest 'a mutant that compiles to the code of the original is ignored' => sub {
         'lib/Fold.pm:8 removed the body of label'               => 'Killed',
         'lib/Fold.pm:10 removed the return value'               => 'Survived',
         'lib/Fold.pm:10 replaced if with unless'                => 'Survived',
-        'lib/Fold.pm:10 removed !'                              => 'Ignored',
-        'lib/Fold.pm:11 removed the return value'               => 'Killed',
+        'lib/Fold.pm:11 removed !'                              => 'Ignored',
+        'lib/Fold.pm:12 removed the return value'               => 'Killed',
       },
       'statuses';
     my %reason = map { $_->{mutant}->description => [ $_->@{qw(reason detail)} ] } $result->entries->@*;
@@ -60,6 +60,9 @@ subtest 'a file that does not compile on its own keeps its survivors and warns' 
 
 subtest 'a mutant that no test reaches is compared too' => sub {
     my $project = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
+
+    # The generator leaves out a negation on the line of its keyword, as in plain.
+    # A negation below its keyword stays a mutant, and the comparison of code ignores it.
     write_file(
         "$project/lib/Idle.pm",
         join "\n",
@@ -70,12 +73,18 @@ subtest 'a mutant that no test reaches is compared too' => sub {
         'sub hour { return 60 * 60 }',
         'sub used { return $_[0] }',
         'sub label {',
-        q{    return 'none' if !$_[0];},
+        q{    return 'none' if},
+        q{      !$_[0];},
         q{    return 'some';},
         '}',
         'sub other {',
-        q{    return 'zero' if !$_[1];},
+        q{    return 'zero' if},
+        q{      !$_[1];},
         q{    return 'more';},
+        '}',
+        'sub plain {',
+        q{    return 'nil' if !$_[2];},
+        q{    return 'any';},
         '}',
         '1;',
         q{},
@@ -97,23 +106,27 @@ subtest 'a mutant that no test reaches is compared too' => sub {
         'lib/Idle.pm:7 removed the body of label'               => 'NoCoverage',
         'lib/Idle.pm:8 removed the return value'                => 'NoCoverage',
         'lib/Idle.pm:8 replaced if with unless'                 => 'NoCoverage',
-        'lib/Idle.pm:8 removed !'                               => 'Ignored',
-        'lib/Idle.pm:9 removed the return value'                => 'NoCoverage',
-        'lib/Idle.pm:11 removed the body of other'              => 'NoCoverage',
-        'lib/Idle.pm:12 removed the return value'               => 'NoCoverage',
-        'lib/Idle.pm:12 replaced if with unless'                => 'NoCoverage',
-        'lib/Idle.pm:12 removed !'                              => 'Ignored',
+        'lib/Idle.pm:9 removed !'                               => 'Ignored',
+        'lib/Idle.pm:10 removed the return value'               => 'NoCoverage',
+        'lib/Idle.pm:12 removed the body of other'              => 'NoCoverage',
         'lib/Idle.pm:13 removed the return value'               => 'NoCoverage',
+        'lib/Idle.pm:13 replaced if with unless'                => 'NoCoverage',
+        'lib/Idle.pm:14 removed !'                              => 'Ignored',
+        'lib/Idle.pm:15 removed the return value'               => 'NoCoverage',
+        'lib/Idle.pm:17 removed the body of plain'              => 'NoCoverage',
+        'lib/Idle.pm:18 removed the return value'               => 'NoCoverage',
+        'lib/Idle.pm:18 replaced if with unless'                => 'NoCoverage',
+        'lib/Idle.pm:19 removed the return value'               => 'NoCoverage',
       },
       'a change without effect leaves the score, and a real change stays uncovered';
-    for my $line ( 8, 12 ) {
-        my %entry =
-          map { $_->{mutant}->description => $_ } grep { $_->{mutant}->from->[0] == $line } $result->entries->@*;
-        is $entry{'removed !'}{detail},
-          'compiles to the same code as mutant ' . $entry{'replaced if with unless'}{mutant}->id,
-          "the repeated change on line $line names the mutant that stays";
+    my %entry = map { join( q{ }, $_->{mutant}->from->[0], $_->{mutant}->description ) => $_ } $result->entries->@*;
+    for my $line ( 8, 13 ) {
+        my $below = $line + 1;
+        is $entry{"$below removed !"}{detail},
+          'compiles to the same code as mutant ' . $entry{"$line replaced if with unless"}{mutant}->id,
+          "the repeated change below line $line names the mutant that stays";
     }
-    is $result->tally->{score}, 2 / 16 * 100, 'the four ignored mutants leave the score';
+    is $result->tally->{score}, 2 / 20 * 100, 'the four ignored mutants leave the score';
 };
 
 subtest 'the comparison can be turned off' => sub {

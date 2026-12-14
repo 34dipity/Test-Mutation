@@ -1398,6 +1398,7 @@ sub _condition_site ( $context, $keyword, @expression ) {
     return if !defined $start;
     my $scope    = _scope( $context, $first ) or return;
     my $declares = _declares_for_later( $first->parent, [ map { $_->tokens } @expression ] );
+    my $twin     = _twin( $context, $keyword, @expression );
     _add(
         $context,
         kind  => 'condition',
@@ -1407,10 +1408,118 @@ sub _condition_site ( $context, $keyword, @expression ) {
         facts => {
             keyword => $keyword ? $keyword->content : q{},
             _anchors( $context, $keyword ),
-            $declares ? ( declares => 1 ) : ()
+            $declares ? ( declares => 1 )     : (),
+            $twin     ? ( twin     => $twin ) : ()
         },
     );
     return;
+}
+
+# perl folds a negation of the whole condition into the keyword when no code reads the value of the statement.
+# The token that negates the condition then gives the code of the swapped keyword, so its mutant repeats the swap.
+my %SWAPPED       = map { $_ => 1 } qw(if unless);
+my %NEGATING_WORD = map { $_ => 1 } qw(defined exists CORE::defined CORE::exists);
+my %LONE_TEST     = map { $_ => 1 } qw(wantarray CORE::wantarray);
+
+sub _twin ( $context, $keyword, @expression ) {
+    return if !_is_word( $keyword, \%SWAPPED );
+    my $statement = $keyword->parent;
+    my @parts     = @expression;
+    if ( $expression[0]->isa('PPI::Structure::Condition') ) {
+
+        # A term after the parentheses makes them the first operand of the condition.
+        return if @expression != 1;
+        return if grep { _is_word( $_, { elsif => 1, else => 1 } ) } $statement->schildren;
+
+        # An empty condition makes no site, so the parentheses hold a statement.
+        # Before a second statement the first ends in a semicolon, which no operand of its root reaches.
+        my ($inner) = $expression[0]->schildren;
+        @parts = $inner->schildren;
+    }
+    return if !@parts || !_unread($statement) || _compiling($statement);
+    my $root = _negating_root( $context, @parts ) or return;
+    return [ _span( $context, $root, $root ) ];
+}
+
+# perl runs a use statement and these blocks while it compiles the file, so a change of their code can end the compilation.
+my %COMPILING = map { $_ => 1 } qw(BEGIN UNITCHECK CHECK);
+
+sub _compiling ($statement) {
+    my $node = $statement;
+    while ($node) {
+        return 1 if $node->isa('PPI::Statement::Include');
+        return 1 if $node->isa('PPI::Statement::Scheduled') && $COMPILING{ $node->type };
+        $node = $node->parent;
+    }
+    return 0;
+}
+
+# The operator or test whose operands make up the whole condition, when its mutant negates the condition.
+# The keyword or the parenthesis ends what stands before the first part, so a record of its unit is that of a prefix.
+sub _negating_root ( $context, @parts ) {
+    my $place = _place( $context, $parts[0] );
+    my ( $first, $last ) = map { $place->{index}{ refaddr $_ } } @parts[ 0, -1 ];
+    my $head = $place->{units}[$first]{elements}[0];
+    return $head                                     if $first == $last && _is_word( $head, \%LONE_TEST );
+    return _negating_prefix( $place, $first, $last ) if $place->{records}[$first];
+    return _negated_match( $place, $first, $last );
+}
+
+# A negation, a file test, or a test of definedness or existence whose operand runs to the end of the condition.
+# perl compiles the swap apart from the removal of the first of two negations, so a second negation keeps both mutants.
+sub _negating_prefix ( $place, $first, $last ) {
+    my $units = $place->{units};
+    my $after = $place->{records}[$first]{after};
+    return if !$after || $after->[1] != $last + 1;
+    return if _holds_negation( map { $_->{elements}->@* } $units->@[ $after->[0] .. $last ] );
+    my $head = $units->[$first]{elements}[0];
+    my $test = $head->isa('PPI::Token::Operator') && $head->content =~ /\A(?:!|not|-[[:alpha:]])\z/;
+    return $test || _is_word( $head, \%NEGATING_WORD ) ? $head : undef;
+}
+
+# Whether a negation stands among the elements or behind the parentheses of one of them.
+# perl reads through parentheses and drops a constant term, so each of these negations can be the first of the operand.
+sub _holds_negation (@elements) {
+    for my $element (@elements) {
+        return 1 if _is_operator( $element, q{!}, 'not', q{!~} );
+        return 1
+          if $element->isa('PPI::Structure::List') && _holds_negation( map { $_->schildren } $element->schildren );
+    }
+    return 0;
+}
+
+# A pattern match whose two operands make up the whole condition.
+sub _negated_match ( $place, $first, $last ) {
+    my ($root) = grep {
+        my ( $before, $after ) = $place->{records}[$_] ? $place->{records}[$_]->@{qw(before after)} : ();
+        $before && $after && $before->[0] == $first && $after->[1] == $last + 1
+    } $first .. $last;
+    return if !defined $root;
+    my $operator = $place->{units}[$root]{elements}[0];
+    return _is_operator( $operator, '=~', '!~' ) ? $operator : undef;
+}
+
+# perl gives a block the value of its last statement, so a statement that another follows runs in void context.
+# So does the last statement of a loop body, and the last statement of a branch of a statement in void context.
+my @IDLE_STATEMENT = map { "PPI::Statement::$_" } qw(Null Sub Package Include Data End Unknown UnmatchedBrace);
+my %LOOP           = map { $_ => 1 } qw(while for foreach);
+
+sub _unread ($statement) {
+    return 1 if _followed($statement);
+    my $block = $statement->parent;
+    my $owner = $block->isa('PPI::Structure::Block') ? $block->parent : undef;
+    return 0 if !$owner || !$owner->isa('PPI::Statement::Compound');
+    my $type   = $owner->type || q{};
+    my ($body) = grep { $_->isa('PPI::Structure::Block') } $owner->schildren;
+    return refaddr($body) == refaddr($block) ? 1               : 0 if $LOOP{$type};
+    return $type eq 'if'                     ? _unread($owner) : 0;
+}
+
+sub _followed ($node) {
+    for ( my $later = $node->snext_sibling ; $later ; $later = $later->snext_sibling ) {
+        return 1 if $later->isa('PPI::Statement') && !grep { $later->isa($_) } @IDLE_STATEMENT;
+    }
+    return 0;
 }
 
 sub _body_site ( $context, $segment ) {

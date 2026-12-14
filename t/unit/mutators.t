@@ -308,7 +308,8 @@ subtest 'operator families' => sub {
     is $in_module->( '$a += 1; $b .= "x"; $c //= 2; $d = 3;', 'assignment' ),
       [ [ '+=', '-=' ], [ '.=', '=' ], [ '//=', '||=' ] ],
       'assignment';
-    is $in_module->( 'f() if !$a; g() unless not $b;', 'negation' ), [ [ '!', q{} ], [ 'not', q{} ] ], 'negation';
+    is $in_module->( 'f() if !$a; g() unless not $b;', 'negation', disable => ['condition-negation'] ),
+      [ [ '!', q{} ], [ 'not', q{} ] ], 'negation, where no swapped keyword repeats it';
     is $in_module->( '$a =~ /x/; $b !~ /y/; $c =~ s/x/y/; $d =~ tr/a/b/;', 'match' ),
       [ [ '=~', '!~' ], [ '!~', '=~' ] ],
       'match negation skips substitution and transliteration';

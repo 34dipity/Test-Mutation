@@ -341,6 +341,103 @@ subtest 'the refusal oracle rejects a change that the generator refuses without 
     $checked += @real + @false;
 };
 
+subtest 'the refusal oracle rejects a change refused for its code that compiles apart from its line' => sub {
+    my $unit =
+      Oracle::text_source( 'lib/Twins.pm', "sub f {\n    my (\$x) = \@_;\n    g() if !\$x;\n    return 2;\n}\n1;\n" );
+    my $made = Oracle::generated($unit);
+    my @real = Oracle::candidates( $unit, $made )->@*;
+    is scalar(@real), $made->{mutants}->@* + $made->{rejected}->@*, 'the replay gives every mutant and every refusal';
+    is [ map { $_->{rule} } grep { defined $_->{rule} } @real ], [ 'same-code', 'final-value' ],
+      'the generator refuses the negation of the whole condition for its code, and the value of the file';
+    is classes( Oracle::unjustified( $unit, \@real ) ), [], 'the oracle of the text leaves that refusal to perl';
+    my @asked  = Oracle::refusals_for_code( $unit, \@real );
+    my @mates  = grep { $_->from->[0] == 3 } $made->{mutants}->@*;
+    my $judged = Oracle::judgement( $unit, [ @mates, @asked ], wants => ['deparse'] );
+    is classes( Oracle::apart_from_mutants( $judged, \@asked ) ), [], 'and perl compiles it to the code of the swap';
+
+    # The sub returns the value of its last statement, so there the negation compiles apart from the swap.
+    my $valued = Oracle::text_source( 'lib/Valued.pm', "sub f {\n    my (\$x) = \@_;\n    g() if !\$x;\n}\n1;\n" );
+    my @false  = Oracle::by_hand( $valued, q{!}, q{}, description => 'same-code' );
+    my @swaps  = grep { $_->mutator eq 'condition-negation' } Oracle::generated($valued)->{mutants}->@*;
+    my $apart  = Oracle::judgement( $valued, [ @swaps, @false ], wants => ['deparse'] );
+    is classes( Oracle::apart_from_mutants( $apart, \@false ) ),
+      ['by-hand has a change refused under same-code that compiles apart from its line'],
+      'a refusal for code without a cause shows';
+
+    # A pragma keeps a reference in %^H, and B::Deparse prints the address that each compilation gives it.
+    my $named = Oracle::text_source( 'lib/Named.pm',
+        "use charnames ':full';\nsub f {\n    my (\$x) = \@_;\n    g() if !\$x;\n    return \"\\N{DIGIT ONE}\";\n}\n1;\n"
+    );
+    my $names  = Oracle::generated($named);
+    my @hinted = Oracle::refusals_for_code( $named, Oracle::candidates( $named, $names ) );
+    is scalar(@hinted), 1, 'under such a pragma the generator refuses the same negation';
+    my @beside = grep { $_->from->[0] == 4 } $names->{mutants}->@*;
+    my $pragma = Oracle::judgement( $named, [ @beside, @hinted ], wants => ['deparse'] );
+    like Oracle::stable_code( $pragma->{original}{deparse} ),
+      qr/^ \s* \$\^H\{'charnames'\} [ ] = [ ] 'CODE\(0x[*]\)'; $/mx,
+      'the oracle reads the code without the address that B::Deparse prints';
+    is classes( Oracle::apart_from_mutants( $pragma, \@hinted ) ), [], 'so the negation keeps the code of the swap';
+    $checked += @real + @false + @hinted;
+};
+
+subtest 'the refusal oracle rejects no change for a number that a module takes from its process' => sub {
+
+    # IO::Socket::SSL names an error by the address of a reference, and perl folds that number into the code of a caller.
+    # The module below takes the number of its process, which differs between any two processes that load it.
+    my $directory = File::Temp->newdir;
+    written( $directory, 'OfProcess.pm', "package OfProcess;\nuse constant NUMBER => \$\$;\n1;\n" );
+    my @reach = ( include => ["$directory"] );
+    my $unit  = Oracle::text_source( 'lib/Folded.pm',
+        "use OfProcess;\nsub f {\n    my (\$x) = \@_;\n    g() if !\$x;\n    return OfProcess::NUMBER;\n}\n1;\n" );
+    my $made  = Oracle::generated($unit);
+    my @asked = Oracle::refusals_for_code( $unit, Oracle::candidates( $unit, $made ) );
+    is [ map { $_->from->[0] } @asked ], [4], 'the generator refuses the negation of the whole condition for its code';
+    my @records = Oracle::code_records( $unit, $made, \@asked, @reach );
+    is [ of_kind( 'problem', @records ), of_kind( 'finding', @records ) ], [ [], [] ],
+      'one server holds the module, so the negation and the swap fold the same number';
+
+    # Beside its own modules this unit names a call without a definition, so each child has to load them itself.
+    my $alone = Oracle::text_source( 'lib/Alone.pm',
+            "BEGIN { *helper = sub { 1 } unless \$INC{'OfProcess.pm'} }\nuse OfProcess;\n"
+          . "sub f {\n    my (\$x) = \@_;\n    helper() if !\$x;\n}\n1;\n" );
+    my @false = Oracle::by_hand( $alone, q{!}, q{}, description => 'same-code' );
+    my @swaps =
+      grep { $_->mutator eq 'condition-negation' && $_->from->[0] == 5 } Oracle::generated($alone)->{mutants}->@*;
+    is Oracle::judgement( $alone, \@swaps, wants => ['deparse'], @reach )->{problem},
+      'the modules that the judge holds change the original', 'a unit that compiles otherwise beside its modules';
+    @records = Oracle::code_records( $alone, Oracle::made_of(@swaps), \@false, @reach );
+    is [ of_kind( 'problem', @records ), map { $_->[1] } of_kind( 'finding', @records )->@* ],
+      [ [], 'by-hand has a change refused under same-code that compiles apart from its line' ],
+      'still has its refusals judged, in children that load the modules';
+    $checked += @asked + @false;
+};
+
+subtest 'the refusal oracle rejects no change of a unit that prints another code in each process' => sub {
+    my $directory = File::Temp->newdir;
+    written( $directory, 'OfProcess.pm', "package OfProcess;\nuse constant NUMBER => \$\$;\n1;\n" );
+
+    # Each child of the server compiles the first unit with its own number, whatever the server holds.
+    # The children of the second unit load the module themselves, so each one folds the number of its own process.
+    my %unit = (
+        'a unit that takes the number of its process' =>
+          "use constant NUMBER => \$\$;\nsub f {\n    my (\$x) = \@_;\n    g() if !\$x;\n    return NUMBER;\n}\n1;\n",
+        'a unit whose children load the module that takes the number' =>
+          "BEGIN { *helper = sub { 1 } unless \$INC{'OfProcess.pm'} }\nuse OfProcess;\n"
+          . "sub f {\n    my (\$x) = \@_;\n    helper() if !\$x;\n    return OfProcess::NUMBER;\n}\n1;\n",
+    );
+    for my $name ( sort keys %unit ) {
+        my $numbered = Oracle::text_source( 'lib/Numbered.pm', $unit{$name} );
+        my $made     = Oracle::generated($numbered);
+        my @asked    = Oracle::refusals_for_code( $numbered, Oracle::candidates( $numbered, $made ) );
+        is scalar(@asked), 1, "$name holds one negation that the generator refuses for its code";
+        my @records = Oracle::code_records( $numbered, $made, \@asked, include => ["$directory"] );
+        is [ of_kind( 'problem', @records ), of_kind( 'finding', @records ) ],
+          [ [ [ 'judge', 'two compilations of the original print two codes' ] ], [] ],
+          'and the oracle names it as a unit without an answer';
+        $checked += @asked;
+    }
+};
+
 subtest 'the refusal oracle rejects a declaration that never reaches the code after the change' => sub {
     my $text =
         "sub run {\n    my \$n = 1;\n    each_item( sub { my \$n = shift; return \$n } );\n    return \$n;\n}\n"
@@ -489,6 +586,23 @@ subtest 'the code oracle rejects a mutant that compiles to the code of the origi
     %count = ();
     $count{ $_->[2] } += $_->[3] for grep { $_->[0] eq 'count' } Oracle::judged_records( $unit, $judgement, 'deparse' );
     is \%count, { judged => 4, compared => 3, equivalent => 1, apart => 1 }, 'and it leaves the compared mutants';
+
+    # Two compilations of one text print two addresses for a reference that a pragma keeps in %^H.
+    my $hints = join q{}, map { "    \$^H{'$_->[0]'} = '$_->[1]';\n" } [ charnames => 'CODE(0x%s)' ],
+      [ plugin => 'My::Hint=HASH(0x%s)' ], [ level => '%s' ];
+    my @printed = map { sprintf "BEGIN {\n$hints}\nprint 'CODE(0x%s)';\n", @$_ } [qw(7c86dc59d8 7c86c19ca8 1 1f)],
+      [qw(7c868099c0 7c86c19c90 1 1f)], [qw(7c869209d8 7c86c19d20 1 1f)],
+      [qw(7c86dc59d8 7c86c19ca8 2 1f)], [qw(7c86dc59d8 7c86c19ca8 1 2f)];
+    my $first = { calls => [], deparse => shift @printed };
+    no warnings 'redefine';
+    local *Judge::compiled = sub ( $judge, $bytes, @wants ) {
+        return { compiled => 1, calls => [], deparse => shift @printed };
+    };
+    my @hinted = Oracle::judged_by( undef, $unit, \@comparisons, $first, 'deparse' )->{verdicts}->@*;
+    is [ map { $_->{same_code} } @hinted ], [ 1, 1, 0, 0 ],
+      'the address of a reference in the hints differs in no code, and a hint or an address in the code does';
+    is [ map { $_->{code} eq $hinted[0]{code} ? 1 : 0 } @hinted ], [ 1, 1, 0, 0 ],
+      'and two mutants with the same code have one digest whatever the addresses';
 };
 
 subtest 'the tally rejects a table that hides a column' => sub {
