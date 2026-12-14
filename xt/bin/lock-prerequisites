@@ -1,0 +1,15 @@
+#!perl
+use v5.36;
+use lib 'xt/lib';
+use LockedPrerequisites ();
+
+# Rewrites cpanfile.snapshot from cpanfile, and keeps what another platform or Perl series still installs.
+# Carton installs what this machine lacks and then records every distribution that the machine holds.
+LockedPrerequisites::rewrite(
+    'cpanfile.snapshot',
+    'cpanfile',
+    sub {
+        system( 'carton', 'install' ) == 0 or die "carton install failed\n";
+        return;
+    }
+);

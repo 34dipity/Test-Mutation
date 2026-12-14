@@ -14,12 +14,13 @@ RUN base-apt-snapshot /etc/apt/sources.list.d/debian.sources \
 FROM hosted-gate-tools AS tool
 
 # cpm reads cpanfile.snapshot through Carton::Snapshot.
+# The snapshot is the only resolver of each install, so a module that it lacks fails the build instead of coming from MetaCPAN.
 # Both directories stay outside the module search path, so no test of a distribution loads a module of the tool.
 RUN cpanm --quiet --notest --local-lib-contained /opt/carton \
     https://cpan.metacpan.org/authors/id/M/MI/MIYAGAWA/Carton-v1.0.35.tar.gz
 WORKDIR /opt/mutation
 COPY cpanfile cpanfile.snapshot ./
-RUN PERL5LIB=/opt/carton/lib/perl5 cpm install --local-lib-contained /opt/mutation --top-level-phase runtime \
+RUN PERL5LIB=/opt/carton/lib/perl5 cpm install --resolver snapshot --no-default-resolvers --local-lib-contained /opt/mutation --top-level-phase runtime \
     && rm -rf /root/.perl-cpm /root/.cpanm
 
 # Resolve the locked install and test dependencies while the image build has network access.
@@ -33,7 +34,7 @@ ENV TEST_MUTATION_CPAN_MIRROR=file:///opt/release/vendor/cache
 
 FROM tool AS measure-self
 RUN --mount=type=cache,target=/root/.perl-cpm \
-    PERL5LIB=/opt/carton/lib/perl5 cpm install --workers 2 --local-lib-contained /opt/mutation \
+    PERL5LIB=/opt/carton/lib/perl5 cpm install --resolver snapshot --no-default-resolvers --workers 2 --local-lib-contained /opt/mutation \
     --top-level-phase configure,build,test,runtime,develop
 ENV PERL5LIB=/opt/mutation/lib/perl5 HOME=/work/home TMPDIR=/work/tmp
 WORKDIR /work
@@ -107,7 +108,7 @@ COPY --from=tool /usr/local/bin/cpm /usr/local/bin/cpm
 WORKDIR /opt/deps
 COPY cpanfile cpanfile.snapshot ./
 RUN --mount=type=cache,target=/root/.perl-cpm \
-    PERL5LIB=/opt/carton/lib/perl5 cpm install --workers 2 --local-lib-contained /opt/deps --top-level-phase configure,build,test,runtime
+    PERL5LIB=/opt/carton/lib/perl5 cpm install --resolver snapshot --no-default-resolvers --workers 2 --local-lib-contained /opt/deps --top-level-phase configure,build,test,runtime
 ENV PERL5LIB=/opt/deps/lib/perl5 TEST_MUTATION_SECOND_PERL=/usr/local/bin/perl5.10.1
 USER 1000:1000
 
