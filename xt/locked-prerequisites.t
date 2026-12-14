@@ -180,8 +180,50 @@ subtest 'the rules reject two ranges of a module that no version meets' => sub {
     }
     is LockedPrerequisites::unmet( targets($asked), $locked ), \@clash,
       'a clash names its platform, its series, and each range with the one that asks for it';
-    is names( LockedPrerequisites::merged( targets($asked), $locked, [ $newer, $locked->@* ] ) ),
-      [ sort map { $_->name } $locked->@* ], 'no distribution of the machine closes a clash';
+    my $machine = [ $newer, grep { $_->name ne 'Helper-Thing-0.5' } $locked->@* ];
+    is names( LockedPrerequisites::merged( targets($asked), $locked, $machine ) ),
+      [ sort map { $_->name } $locked->@* ],
+      'the clash stays while this machine holds the distribution that refuses';
+};
+
+subtest 'a lock replaces a kept distribution whose range refuses what cpanfile now asks for' => sub {
+    my $asked   = $DECLARED . "requires 'Another::Thing', '1.0';\nrequires 'Helper::Thing', '0.6';\n";
+    my $bound   = distribution( 'Runtime-Thing-1.0', { 'Runtime::Thing' => '1.0' }, { 'Helper::Thing' => '< 0.6' } );
+    my $other   = distribution( 'Another-Thing-1.0', { 'Another::Thing' => '1.0' }, { 'Helper::Thing' => '0.5' } );
+    my $runtime = distribution( 'Runtime-Thing-1.1', { 'Runtime::Thing' => '1.1' }, { 'Helper::Thing' => '0.6' } );
+    my $another = distribution( 'Another-Thing-1.1', { 'Another::Thing' => '1.1' }, { 'Helper::Thing' => '0.5' } );
+    my $helper  = distribution( 'Helper-Thing-0.6', { 'Helper::Thing' => '0.6' } );
+    my $old     = [ $bound, $other, without('runtime')->@* ];
+    my $locked  = LockedPrerequisites::merged( targets($asked), $old, [ $another, $runtime, $helper, $LOCKED{tool} ] );
+    is names($locked),
+      [ sort 'Another-Thing-1.0', 'Runtime-Thing-1.1', 'Helper-Thing-0.6',
+        names( without( 'runtime', 'helper' ) )->@* ],
+      'the distribution of this machine stands in for the one that refuses, and the one that accepts stays';
+    is LockedPrerequisites::unmet( targets($asked), $locked ), [], 'the lock is complete';
+};
+
+subtest 'a lock replaces a kept distribution whose range refuses the version that this machine uses' => sub {
+    my $asked   = $DECLARED . "requires 'Helper::Thing', '0.6';\n";
+    my $bound   = distribution( 'Runtime-Thing-1.0', { 'Runtime::Thing' => '1.0' }, { 'Helper::Thing' => '<= 0.65' } );
+    my $runtime = distribution( 'Runtime-Thing-1.1', { 'Runtime::Thing' => '1.1' }, { 'Helper::Thing' => '0.6' } );
+    my $helper  = distribution( 'Helper-Thing-0.7', { 'Helper::Thing' => '0.7' } );
+    my $old     = [ $bound, without('runtime')->@* ];
+    my $locked  = LockedPrerequisites::merged( targets($asked), $old, [ $runtime, $helper, $LOCKED{tool} ] );
+    is names($locked), [ sort 'Runtime-Thing-1.1', 'Helper-Thing-0.7', names( without( 'runtime', 'helper' ) )->@* ],
+      'a range that leaves a gap without a clash gives way as well';
+    is LockedPrerequisites::unmet( targets($asked), $locked ), [], 'the lock is complete';
+};
+
+subtest 'a lock replaces a kept distribution whose range refuses the core of this Perl' => sub {
+    my $asked   = $DECLARED . "requires 'strict', '1.0';\n";
+    my %needs   = ( 'Helper::Thing' => '0.5' );
+    my $bound   = distribution( 'Runtime-Thing-1.0', { 'Runtime::Thing' => '1.0' }, { %needs, strict => '< 1.0' } );
+    my $runtime = distribution( 'Runtime-Thing-1.1', { 'Runtime::Thing' => '1.1' }, { %needs, strict => '1.0' } );
+    my $old     = [ $bound, without('runtime')->@* ];
+    my $locked  = LockedPrerequisites::merged( targets($asked), $old, [ $runtime, without('runtime')->@* ] );
+    is names($locked), [ sort 'Runtime-Thing-1.1', names( without('runtime') )->@* ],
+      'the core stands for the version in use where this machine holds no distribution of the module';
+    is LockedPrerequisites::unmet( targets($asked), $locked ), [], 'the lock is complete';
 };
 
 subtest 'the rules reject two locked distributions that ask for more than the other one holds' => sub {

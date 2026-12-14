@@ -139,9 +139,15 @@ sub _gaps ( $target, $provider ) {
         my $passed       = $distribution && $through->{ $distribution->name };
         my $met = $passed ? _serves( $distribution, $module, $asked, $target ) : _in_core( $core, $module, $asked );
         next if $met && !$clash->{$module};
-        my $askers = $clash->{$module} ? $found->{askers}{$module} : undef;
-        my $why    = _too_new( $distribution, $target );
-        push @gaps, { target => $target, module => $module, asked => $asked, askers => $askers, why => $why };
+        push @gaps,
+          {
+            target => $target,
+            module => $module,
+            asked  => $asked,
+            askers => $found->{askers}{$module},
+            clash  => $clash->{$module},
+            why    => _too_new( $distribution, $target ),
+          };
     }
     return @gaps;
 }
@@ -149,7 +155,8 @@ sub _gaps ( $target, $provider ) {
 sub _named ($gap) {
     my ( $target, $module, $askers ) = $gap->@{qw(target module askers)};
     my $where = "$target->{platform} on Perl 5." . _minor( $target->{perl} );
-    return "$where has no locked $module " . $gap->{asked}->requirements_for_module($module) . $gap->{why} if !$askers;
+    return "$where has no locked $module " . $gap->{asked}->requirements_for_module($module) . $gap->{why}
+      if !$gap->{clash};
     return "$where asks for versions of $module that exclude each other: " . join ', ',
       map { "$askers->{$_} from $_" } sort keys $askers->%*;
 }
@@ -174,24 +181,58 @@ sub _shares_a_module ( $one, $other ) {
     return scalar grep { exists $other->provides->{$_} } keys $one->provides->%*;
 }
 
-# The first distribution of the new installs that closes a gap of the kept ones, each of them at most once.
-# No version of a module closes a clash, which stays for the check of the finished lock.
+# The new distributions that hold the module of a gap in a version that its target takes.
+# No version of a module closes a clash.
+sub _closing ( $gap, $new ) {
+    return if $gap->{clash};
+    my ( $module, $asked, $target ) = $gap->@{qw(module asked target)};
+    return grep { exists $_->provides->{$module} && _serves( $_, $module, $asked, $target ) } $new->@*;
+}
+
+# The version of a module that the installs of this machine use, where a distribution comes before the core of this Perl.
+sub _used_here ( $module, $new ) {
+    my $holder = _providers($new)->{$module};
+    return _version( $holder, $module ) if $holder;
+    my $core = _core( { perl => sprintf '5.%03d000', _minor($]) } );
+    return exists $core->{$module} ? _held( $core->{$module} ) : undef;
+}
+
+sub _refuses ( $range, $module, $version ) {
+    return !CPAN::Meta::Requirements->from_string_hash( { $module => $range } )->accepts_module( $module, $version );
+}
+
+# The installs of this machine use a version of each module that their own askers accept together.
+# A kept distribution whose range refuses that version stands in its way, so the new distributions with its modules replace it.
+sub _replacing ( $gap, $kept, $new ) {
+    my ( $module, $askers ) = $gap->@{qw(module askers)};
+    my $version = _used_here( $module, $new );
+    return if !defined $version;
+    my @refusing = grep { _refuses( $askers->{ $_->name }, $module, $version ) }
+      grep { exists $askers->{ $_->name } } $kept->@*;
+    return grep {
+        my $offered = $_;
+        grep { _shares_a_module( $_, $offered ) } @refusing
+    } $new->@*;
+}
+
+# The first distribution of the new installs that closes a gap of the kept ones or replaces what holds it open.
+# Each new distribution comes at most once.
 sub _next_taken ( $targets, $kept, $new, $tried ) {
     my $provider = _providers($kept);
-    for my $gap ( grep { !$_->{askers} } map { _gaps( $_, $provider ) } $targets->@* ) {
-        my ( $module, $asked, $target ) = $gap->@{qw(module asked target)};
-        for my $offered ( sort { $a->name cmp $b->name } grep { exists $_->provides->{$module} } $new->@* ) {
-            next if $tried->{ $offered->name };
-            next unless _serves( $offered, $module, $asked, $target );
-            $tried->{ $offered->name } = 1;
-            return $offered;
+    for my $gap ( map { _gaps( $_, $provider ) } $targets->@* ) {
+        for my $offered ( [ _closing( $gap, $new ) ], [ _replacing( $gap, $kept, $new ) ] ) {
+            my ($taken) = sort { $a->name cmp $b->name } grep { !$tried->{ $_->name } } $offered->@*;
+            next if !$taken;
+            $tried->{ $taken->name } = 1;
+            return $taken;
         }
     }
     return;
 }
 
 # Carton records what one machine holds, so its snapshot loses the distributions of the other platforms and series.
-# The lock keeps each old distribution while every target accepts it, and takes a new one only for a gap of the kept ones.
+# The lock keeps each old distribution while every target accepts it.
+# It takes a new one for a gap of the kept ones, or in place of a kept one whose range refuses what this machine uses.
 # A lock therefore changes what cpanfile asks to change, and drops what no target passes through any longer.
 sub merged ( $targets, $old, $new ) {
     my @kept  = $old->@*;
