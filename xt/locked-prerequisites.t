@@ -57,10 +57,10 @@ sub names ($distributions) {
     return [ map { $_->name } $distributions->@* ];
 }
 
-sub gaps ( $module, $platforms, $series ) {
+sub gaps ( $module, $platforms, $series, $why = q{} ) {
     my @gaps;
     for my $platform ( $platforms->@* ) {
-        push @gaps, map { "$platform on Perl $_ has no locked $module" } $series->@*;
+        push @gaps, map { "$platform on Perl $_ has no locked $module$why" } $series->@*;
     }
     return \@gaps;
 }
@@ -111,7 +111,7 @@ subtest 'the rules reject a missing prerequisite of a locked distribution' => su
 subtest 'the rules reject a locked version below the asked one' => sub {
     my $old = distribution( 'Runtime-Thing-0.9', { 'Runtime::Thing' => '0.9' }, { 'Helper::Thing' => '0.5' } );
     is LockedPrerequisites::unmet( targets($DECLARED), [ $old, without('runtime')->@* ] ),
-      gaps( 'Runtime::Thing 1.0', \@PLATFORMS, \@SERIES ), 'the distribution of the snapshot comes before the core';
+      gaps( 'Runtime::Thing 1.0', \@PLATFORMS, \@SERIES ), 'no distribution and no core holds the asked version';
 };
 
 subtest 'the rules reject a distribution that no install passes through' => sub {
@@ -150,9 +150,85 @@ subtest 'a lock drops what no install passes through any longer' => sub {
 subtest 'a lock rejects a version that this machine leaves unlocked' => sub {
     my $asked  = $DECLARED =~ s/'2[.]0'/'2.1'/r;
     my $locked = LockedPrerequisites::merged( targets($asked), without(), without( 'suite', 'windows' ) );
-    is names($locked), names( without() ), 'the old distributions stay';
+    is names($locked), names( without('windows') ), 'the distribution below the asked version leaves the lock';
     is LockedPrerequisites::unmet( targets($asked), $locked ), gaps( 'Windows::Thing 2.1', ['MSWin32'], \@SERIES ),
       'the lock names the platform and each series that would leave the snapshot';
+};
+
+subtest 'a lock replaces a distribution whose own prerequisite the new cpanfile excludes' => sub {
+    my $asked   = ( $DECLARED =~ s/'1[.]0'/'1.1'/r ) . "requires 'Helper::Thing', '0.6';\n";
+    my $bound   = distribution( 'Runtime-Thing-1.0', { 'Runtime::Thing' => '1.0' }, { 'Helper::Thing' => '< 0.6' } );
+    my $runtime = distribution( 'Runtime-Thing-1.1', { 'Runtime::Thing' => '1.1' }, { 'Helper::Thing' => '0.6' } );
+    my $helper  = distribution( 'Helper-Thing-0.6', { 'Helper::Thing' => '0.6' } );
+    my $old     = [ $bound, without('runtime')->@* ];
+    my $locked  = LockedPrerequisites::merged( targets($asked), $old, [ $runtime, $helper, $LOCKED{tool} ] );
+    is names($locked), [ sort 'Runtime-Thing-1.1', 'Helper-Thing-0.6', names( without( 'runtime', 'helper' ) )->@* ],
+      'the range of the replaced distribution holds back no replacement';
+    is LockedPrerequisites::unmet( targets($asked), $locked ), [], 'the lock is complete';
+};
+
+subtest 'the rules reject two ranges of a module that no version meets' => sub {
+    my $asked  = $DECLARED . "requires 'Helper::Thing', '0.5';\n";
+    my $bound  = distribution( 'Runtime-Thing-1.0', { 'Runtime::Thing' => '1.0' }, { 'Helper::Thing' => '< 0.5' } );
+    my $newer  = distribution( 'Helper-Thing-0.6', { 'Helper::Thing' => '0.6' } );
+    my $locked = [ $bound, without('runtime')->@* ];
+    my $ranges = '< 0.5 from Runtime-Thing-1.0, 0.5 from cpanfile';
+    my @clash;
+    for my $platform (@PLATFORMS) {
+        push @clash,
+          map { "$platform on Perl $_ asks for versions of Helper::Thing that exclude each other: $ranges" } @SERIES;
+    }
+    is LockedPrerequisites::unmet( targets($asked), $locked ), \@clash,
+      'a clash names its platform, its series, and each range with the one that asks for it';
+    is names( LockedPrerequisites::merged( targets($asked), $locked, [ $newer, $locked->@* ] ) ),
+      [ sort map { $_->name } $locked->@* ], 'no distribution of the machine closes a clash';
+};
+
+subtest 'the rules reject two locked distributions that ask for more than the other one holds' => sub {
+    my $asked   = $DECLARED . "requires 'Helper::Thing', '0.5';\n";
+    my $runtime = distribution( 'Runtime-Thing-1.0', { 'Runtime::Thing' => '1.0' }, { 'Helper::Thing'  => '0.6' } );
+    my $helper  = distribution( 'Helper-Thing-0.5',  { 'Helper::Thing'  => '0.5' }, { 'Runtime::Thing' => '1.1' } );
+    my @unmet;
+    for my $platform (@PLATFORMS) {
+        for my $series (@SERIES) {
+            push @unmet, map { "$platform on Perl $series has no locked $_" } 'Helper::Thing 0.6', 'Runtime::Thing 1.1';
+        }
+    }
+    is LockedPrerequisites::unmet( targets($asked), [ $runtime, $helper, without( 'runtime', 'helper' )->@* ] ),
+      \@unmet, 'each install passes through both of them and meets both ranges';
+};
+
+subtest 'the rules reject a distribution that asks for a newer Perl than a series' => sub {
+    my $young = distribution( 'Helper-Thing-0.5', { 'Helper::Thing' => '0.5' }, { perl => '5.040' } );
+    is LockedPrerequisites::unmet( targets($DECLARED), [ $young, without('helper')->@* ] ),
+      gaps( 'Helper::Thing 0.5', \@PLATFORMS, [ '5.36', '5.38' ], ', and Helper-Thing-0.5 asks for perl 5.040' ),
+      'the series before Perl 5.40 cannot install the distribution';
+};
+
+subtest 'the rules leave a distribution aside where the core of every series serves' => sub {
+    my $shadow = distribution( 'strict-0.01', { strict => '0.01' } );
+    my $locked = [ $shadow, without()->@* ];
+    is LockedPrerequisites::unmet( targets($DECLARED), $locked ), [], 'every series holds the module in its core';
+    is LockedPrerequisites::unreached( targets($DECLARED), $locked ), ['strict-0.01'],
+      'no install passes through the distribution';
+};
+
+subtest 'the rules reject a core module that a passed distribution holds below the asked version' => sub {
+    my $runtime =
+      distribution( 'Runtime-Thing-1.0', { 'Runtime::Thing' => '1.0' }, { 'Helper::Thing' => '0.5', strict => '1.0' } );
+    my $helper = distribution( 'Helper-Thing-0.5', { 'Helper::Thing' => '0.5', strict => '0.01' } );
+    is LockedPrerequisites::unmet( targets($DECLARED), [ $runtime, $helper, without( 'runtime', 'helper' )->@* ] ),
+      gaps( 'strict 1.0', \@PLATFORMS, \@SERIES ), 'the local library comes before the core';
+};
+
+subtest 'a lock rejects a new distribution for a series whose Perl it refuses' => sub {
+    my $asked = $DECLARED =~ s/'1[.]0'/'1.1'/r;
+    my $young =
+      distribution( 'Runtime-Thing-1.1', { 'Runtime::Thing' => '1.1' }, { 'Helper::Thing' => '0.5', perl => '5.040' } );
+    my $locked = LockedPrerequisites::merged( targets($asked), without(), [ $young, without('runtime')->@* ] );
+    is LockedPrerequisites::unmet( targets($asked), $locked ),
+      gaps( 'Runtime::Thing 1.1', \@PLATFORMS, [ '5.36', '5.38' ], ', and Runtime-Thing-1.1 asks for perl 5.040' ),
+      'the lock names each series that the new distribution leaves out';
 };
 
 # A project whose snapshot holds the given distributions, and an install that records what one machine would hold.

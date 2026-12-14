@@ -61,22 +61,6 @@ sub _providers ($distributions) {
     return \%provider;
 }
 
-# What the installs of a target ask for in the end, and the distributions that they pass through.
-sub _closure ( $target, $provider ) {
-    my $asked = CPAN::Meta::Requirements->new;
-    my ( %through, @pending );
-    push @pending, $target->{wanted};
-    while ( my $requirements = shift @pending ) {
-        $asked->add_requirements($requirements);
-        for my $module ( $requirements->required_modules ) {
-            my $distribution = $provider->{$module} or next;
-            next if $through{ $distribution->name }++;
-            push @pending, $distribution->requirements;
-        }
-    }
-    return ( $asked, \%through );
-}
-
 # A snapshot writes a module without a version as the word undef, and the core list leaves such a version undefined.
 sub _held ($version) {
     return defined $version && $version ne 'undef' ? $version : 0;
@@ -86,27 +70,88 @@ sub _version ( $distribution, $module ) {
     return _held( $distribution->provides->{$module}{version} );
 }
 
-# The modules that a target asks for and gets in an accepted version from no distribution and from no core of its series.
-sub _gaps ( $target, $provider ) {
-    my ($asked) = _closure( $target, $provider );
+# An install takes a distribution for a request on a Perl that the distribution accepts and in a version that the request accepts.
+sub _serves ( $distribution, $module, $requirements, $target ) {
+    return 0 if !$distribution->requirements->accepts_module( 'perl', $target->{perl} );
+    return $requirements->accepts_module( $module, _version( $distribution, $module ) ) ? 1 : 0;
+}
+
+sub _core ($target) {
     my $core = Module::CoreList::find_version( $target->{perl} )
       or die "Module::CoreList knows no Perl $target->{perl}\n";
+    return $core;
+}
+
+# The core of a series meets a request for a module that it holds in an accepted version.
+sub _in_core ( $core, $module, $requirements ) {
+    return 0 if !exists $core->{$module};
+    return $requirements->accepts_module( $module, _held( $core->{$module} ) ) ? 1 : 0;
+}
+
+# The ranges of a module join into one, and two ranges that no version meets leave a clash.
+sub _ask ( $found, $asker, $requirements ) {
+    for my $module ( grep { $_ ne 'perl' } $requirements->required_modules ) {
+        my $range = $requirements->requirements_for_module($module);
+        $found->{askers}{$module}{$asker} = $range;
+        eval { $found->{asked}->add_string_requirement( $module, $range ); 1 } or $found->{clash}{$module} = 1;
+    }
+    return;
+}
+
+# What the installs of a target ask for in the end, who asks for it, and the distributions that the installs pass through.
+# cpm resolves each request on its own: the core of the series meets it, or the distribution of the snapshot has to.
+# A distribution that serves no request adds none of its own prerequisites, and the result depends on no order.
+sub _closure ( $target, $provider ) {
+    my $core    = _core($target);
+    my %found   = ( asked => CPAN::Meta::Requirements->new, askers => {}, clash => {}, through => {} );
+    my @pending = ( [ 'cpanfile', $target->{wanted} ] );
+    while ( my $next = shift @pending ) {
+        my ( $asker, $requirements ) = $next->@*;
+        _ask( \%found, $asker, $requirements );
+        for my $module ( grep { $_ ne 'perl' } $requirements->required_modules ) {
+            my $distribution = $provider->{$module} or next;
+            my $name         = $distribution->name;
+            next if $found{through}{$name} || _in_core( $core, $module, $requirements );
+            next if !_serves( $distribution, $module, $requirements, $target );
+            $found{through}{$name} = 1;
+            push @pending, [ $name, $distribution->requirements ];
+        }
+    }
+    return \%found;
+}
+
+# A locked distribution that the Perl of a target cannot run explains the gap of its module.
+sub _too_new ( $distribution, $target ) {
+    return q{} if !$distribution || $distribution->requirements->accepts_module( 'perl', $target->{perl} );
+    my $range = $distribution->requirements->requirements_for_module('perl');
+    return ', and ' . $distribution->name . " asks for perl $range";
+}
+
+# The modules that a target asks for in ranges that exclude each other, or in a range that its installs leave unmet.
+# The local library comes before the core, so a distribution that an install passes through answers for each of its modules.
+sub _gaps ( $target, $provider ) {
+    my $found = _closure( $target, $provider );
+    my $core  = _core($target);
+    my ( $asked, $clash, $through ) = $found->@{qw(asked clash through)};
     my @gaps;
-    for my $module ( sort grep { $_ ne 'perl' } $asked->required_modules ) {
+    for my $module ( sort $asked->required_modules ) {
         my $distribution = $provider->{$module};
-        next if $distribution && $asked->accepts_module( $module, _version( $distribution, $module ) );
-        next
-          if !$distribution && exists $core->{$module} && $asked->accepts_module( $module, _held( $core->{$module} ) );
-        push @gaps, { target => $target, module => $module, asked => $asked };
+        my $passed       = $distribution && $through->{ $distribution->name };
+        my $met = $passed ? _serves( $distribution, $module, $asked, $target ) : _in_core( $core, $module, $asked );
+        next if $met && !$clash->{$module};
+        my $askers = $clash->{$module} ? $found->{askers}{$module} : undef;
+        my $why    = _too_new( $distribution, $target );
+        push @gaps, { target => $target, module => $module, asked => $asked, askers => $askers, why => $why };
     }
     return @gaps;
 }
 
 sub _named ($gap) {
-    my ( $target, $module ) = $gap->@{qw(target module)};
-    my $series = '5.' . _minor( $target->{perl} );
-    return "$target->{platform} on Perl $series has no locked $module "
-      . $gap->{asked}->requirements_for_module($module);
+    my ( $target, $module, $askers ) = $gap->@{qw(target module askers)};
+    my $where = "$target->{platform} on Perl 5." . _minor( $target->{perl} );
+    return "$where has no locked $module " . $gap->{asked}->requirements_for_module($module) . $gap->{why} if !$askers;
+    return "$where asks for versions of $module that exclude each other: " . join ', ',
+      map { "$askers->{$_} from $_" } sort keys $askers->%*;
 }
 
 # Each prerequisite that some target would take from outside the snapshot.
@@ -120,8 +165,7 @@ sub unreached ( $targets, $distributions ) {
     my $provider = _providers($distributions);
     my %through;
     for my $target ( $targets->@* ) {
-        my ( undef, $passed ) = _closure( $target, $provider );
-        @through{ keys $passed->%* } = ();
+        @through{ keys _closure( $target, $provider )->{through}->%* } = ();
     }
     return [ sort grep { !exists $through{$_} } map { $_->name } $distributions->@* ];
 }
@@ -131,13 +175,14 @@ sub _shares_a_module ( $one, $other ) {
 }
 
 # The first distribution of the new installs that closes a gap of the kept ones, each of them at most once.
+# No version of a module closes a clash, which stays for the check of the finished lock.
 sub _next_taken ( $targets, $kept, $new, $tried ) {
     my $provider = _providers($kept);
-    for my $gap ( map { _gaps( $_, $provider ) } $targets->@* ) {
-        my $module = $gap->{module};
+    for my $gap ( grep { !$_->{askers} } map { _gaps( $_, $provider ) } $targets->@* ) {
+        my ( $module, $asked, $target ) = $gap->@{qw(module asked target)};
         for my $offered ( sort { $a->name cmp $b->name } grep { exists $_->provides->{$module} } $new->@* ) {
             next if $tried->{ $offered->name };
-            next unless $gap->{asked}->accepts_module( $module, _version( $offered, $module ) );
+            next unless _serves( $offered, $module, $asked, $target );
             $tried->{ $offered->name } = 1;
             return $offered;
         }
@@ -175,7 +220,7 @@ sub _restore ( $path, $bytes ) {
 sub _complete ( $targets, $locked ) {
     my $unmet = unmet( $targets, $locked );
     die join "\n", 'No distribution of this machine closes these gaps:', ( map { "  $_" } $unmet->@* ),
-      "Lock once more on that platform or with a Perl of that series.\n"
+      "Lock once more on a platform or with a Perl of a series that lacks its distribution.\n"
       if $unmet->@*;
     return $locked;
 }
