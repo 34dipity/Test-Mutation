@@ -4,6 +4,7 @@ use File::Temp  ();
 use Time::HiRes ();
 use lib 't/lib';
 use Bounded;
+use BoundedCommandCapture qw(capture_command);
 use Capability;
 use Gate;
 
@@ -114,7 +115,7 @@ subtest 'every call of a sub runs under the bound' => sub {
 # A stop that dies would end inside that code, so the process ends only when the stop leaves it.
 # The held sub puts the waiting one into its glob at the first call, and the second call still meets the bound.
 subtest 'code that catches every error ends with its process at any call' => sub {
-    Capability::has( 'posix-processes', $^O ne 'MSWin32', 'the case waits on a pipe for a process that a signal ends' )
+    Capability::has( 'posix-processes', $^O ne 'MSWin32', 'an alarm of Windows never ends code that waits in select' )
       or return;
     my $directory = File::Temp::tempdir( CLEANUP => 1 );
     my $script    = "$directory/held.pl";
@@ -123,7 +124,6 @@ subtest 'code that catches every error ends with its process at any call' => sub
 use v5.36;
 use lib 't/lib';
 use Bounded;
-open STDERR, '>&', \*STDOUT or die "join the streams: $!";
 $| = 1;
 my $calls = 0;
 
@@ -145,12 +145,15 @@ held();
 print "the second call returned\n";
 PERL
     close $source or die "close $script: $!";
-    my $pid = open my $held, q{-|}, $^X, $script or die "run $script: $!";
-    my ( $ended, $output ) = Bounded::ended( 5, sub { local $/ = undef; return scalar readline $held } );
-    kill 'KILL', $pid if !$ended;
-    close $held and die "the held code ended with success\n";
-    is [ $? >> 8, $? & 127, $output ],
-      [ 1, 0, "the first call returned\na call of main::held did not return within 0.3 s\n" ],
+    my $held = capture_command( command => [ $^X, $script ], output_limit => 1024, timeout => 5 );
+    is { $held->%{qw(exit signal timed_out stdout stderr)} },
+      {
+        exit      => 1,
+        signal    => 0,
+        timed_out => 0,
+        stdout    => "the first call returned\n",
+        stderr    => "a call of main::held did not return within 0.3 s\n",
+      },
       'the bound ends the process with a failing status and names the code';
 };
 

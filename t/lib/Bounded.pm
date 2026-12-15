@@ -38,6 +38,7 @@ sub stopped ($error) {
 # The stop therefore writes its cause and leaves the process without the cleanup of Perl.
 # The code sees the context of the caller, and a death of the code passes through.
 # An alarm of the caller starts again with the time that it had left, which only a POSIX alarm reports.
+# On Windows the alarm ends busy code and a core sleep, but no code that loops over select or a sleep of Time::HiRes.
 sub or_exit ( $seconds, $what, $code ) {
     my $cause = "$what did not return within $seconds s\n";
     my $list  = wantarray;
