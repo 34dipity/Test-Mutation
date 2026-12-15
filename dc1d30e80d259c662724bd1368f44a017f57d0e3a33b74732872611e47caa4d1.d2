@@ -1,0 +1,66 @@
+vars: {
+  d2-config: {
+    layout-engine: elk
+    pad: 40
+    theme-overrides: {
+      N1: "#000000"
+      N2: "#000000"
+      N3: "#000000"
+      N4: "#FFFFFF"
+      N5: "#FFFFFF"
+      N6: "#FFFFFF"
+      N7: "#FFFFFF"
+      B1: "#000000"
+      B2: "#000000"
+      B3: "#FFFFFF"
+      B4: "#FFFFFF"
+      B5: "#FFFFFF"
+      B6: "#FFFFFF"
+      AA2: "#000000"
+      AA4: "#FFFFFF"
+      AA5: "#FFFFFF"
+      AB4: "#FFFFFF"
+      AB5: "#FFFFFF"
+    }
+  }
+}
+
+direction: down
+
+title: "Flow of one measured test\nA mutant of Test::Mutation::Pool::Posix withholds a frame" {
+  shape: text
+  near: top-center
+  style.font-size: 28
+}
+
+key: {
+  shape: text
+  near: bottom-center
+  label: "Key\nBoxes name the parts of one measurement of one mutant.\nArrows name what one part does to the next.\nContainers separate the test before and after the change."
+}
+
+before: {
+  label: "Before the change"
+  direction: down
+  measurement: "Release measurement\nEnds a test at its time limit of 10 s"
+  test: "t/unit/posix-startup.t\nWaits 10 s to 30 s for a frame"
+  pool: "Pool::Posix with the mutant\nWithholds the frame of a session"
+  verdict: "Verdict Timeout\nNo check failed"
+  measurement -> test: Starts the test
+  test -> pool: Starts a session and waits for its frame
+  pool -> test: Sends no frame
+  measurement -> verdict: Ends the waiting test at the limit
+}
+
+after: {
+  label: "After the change"
+  direction: down
+  measurement: "Release measurement\nEnds a test at its time limit of 10 s"
+  test: "t/unit/posix-startup.t\nChecks without a process first\nGives up a later wait after 5 s"
+  pool: "Pool::Posix with the mutant\nWithholds the frame of a session"
+  verdict: "Verdict Killed\nThe first check failed"
+  measurement -> test: Starts the test
+  test -> pool: Calls the changed function without a process
+  pool -> test: Returns the wrong result
+  measurement -> verdict: Reads the failed check in less than 1 s
+}
