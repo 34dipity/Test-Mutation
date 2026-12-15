@@ -5,6 +5,7 @@ use IO::Select  ();
 use Time::HiRes ();
 use lib 't/lib';
 use Bounded;
+use Capability;
 use Gate;
 
 # A harness that walks a corpus must end, whatever one input does.
@@ -94,6 +95,8 @@ subtest 'every call of a sub runs under the bound' => sub {
 # The held code catches every error, as a pool that starts a command again does.
 # A stop that dies would end inside that code, so the process ends only when the stop leaves it.
 subtest 'code that catches every error ends with its process' => sub {
+    Capability::has( 'posix-processes', $^O ne 'MSWin32', 'the case waits on a pipe for a process that a signal ends' )
+      or return;
     my $directory = File::Temp::tempdir( CLEANUP => 1 );
     my $script    = "$directory/held.pl";
     open my $source, '>', $script or die "open $script: $!";
