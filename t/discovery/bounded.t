@@ -73,6 +73,8 @@ subtest 'code under the bound that ends the process gives its values and its dea
     } or Time::HiRes::sleep(0.6);
     is $rang, 0, 'and no alarm is left behind';
 
+    Capability::has( 'posix-processes', $^O ne 'MSWin32', 'only a POSIX alarm reports the time that it had left' )
+      or return;
     alarm 1;
     is Bounded::or_exit( 5, 'the code', sub { return 'inside' } ), 'inside', 'code runs under a bound inside an alarm';
     Time::HiRes::sleep(1.5) if !$rang;

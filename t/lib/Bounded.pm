@@ -37,7 +37,7 @@ sub stopped ($error) {
 # A stop that dies ends inside code that catches every error, and the end of a pool can wait on a clock that stands still.
 # The stop therefore writes its cause and leaves the process without the cleanup of Perl.
 # The code sees the context of the caller, and a death of the code passes through.
-# An alarm of the caller starts again with the time that it had left.
+# An alarm of the caller starts again with the time that it had left, which only a POSIX alarm reports.
 sub or_exit ( $seconds, $what, $code ) {
     my $cause = "$what did not return within $seconds s\n";
     my $list  = wantarray;
