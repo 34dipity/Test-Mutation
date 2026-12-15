@@ -6,7 +6,6 @@ use POSIX ();
 use lib 't/lib';
 use Bounded;
 use Capability;
-use Patience;
 use FixtureProcess qw(deliver_signal);
 
 our $interrupt_at_birth;    ## no critic (Variables::ProhibitPackageVars)
@@ -74,8 +73,9 @@ subtest 'failed signal setup never runs the command' => sub {
 
     # The supervisor reports the failure before READY, so a driver that missed it would wait for a command that never starts.
     # A driver that starts the command again catches every error, so the bound ends the file instead of raising one.
+    # A driver answers within milliseconds, and the bound leaves the file most of the smallest time limit of a mutation run.
     my $error = Bounded::or_exit(
-        Patience::seconds(),
+        3,
         'the driver after the failed signal setup',
         sub {
             return dies { capture() }
