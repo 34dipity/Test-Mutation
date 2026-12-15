@@ -1,7 +1,6 @@
 use v5.36;
 use Test2::V0;
 use File::Temp  ();
-use IO::Select  ();
 use Time::HiRes ();
 use lib 't/lib';
 use Bounded;
@@ -87,16 +86,34 @@ sub sum_of (@numbers) {
     return wantarray ? ( $sum, scalar @numbers ) : $sum;
 }
 
+sub counted (@numbers) {
+    return scalar @numbers;
+}
+
+# A signature check that compiles at the first call puts the compiled sub into the glob, as the late sub does here.
+sub late (@numbers) {
+    no warnings 'redefine';
+    *late = \&counted;
+    return counted(@numbers);
+}
+
 subtest 'every call of a sub runs under the bound' => sub {
-    Bounded::each_call( \*sum_of, 5 );
+    my $bounded = Bounded::each_call( \*sum_of, 5 );
     is [ sum_of( 2, 3 ) ],       [ 5, 2 ], 'a call gives its list';
     is scalar sum_of( 2, 3, 4 ), 9,        'and its value in the context of its caller';
+    ref_is \&sum_of, $bounded, 'the glob holds the bounded sub';
     like dies { Bounded::each_call( \*STDIN, 5 ) }, qr/\Athe glob holds no sub$/, 'a glob without a sub is refused';
+
+    my $late = Bounded::each_call( \*late, 5 );
+    is late( 2, 3 ), 2, 'a sub that puts another one into its glob gives the value of the other';
+    is late( 2, 3, 4 ), 3, 'and so does a later call';
+    ref_is \&late, $late, 'while the glob holds the bounded sub again after each call';
 };
 
 # The held code catches every error, as a pool that starts a command again does.
 # A stop that dies would end inside that code, so the process ends only when the stop leaves it.
-subtest 'code that catches every error ends with its process' => sub {
+# The held sub puts the waiting one into its glob at the first call, and the second call still meets the bound.
+subtest 'code that catches every error ends with its process at any call' => sub {
     Capability::has( 'posix-processes', $^O ne 'MSWin32', 'the case waits on a pipe for a process that a signal ends' )
       or return;
     my $directory = File::Temp::tempdir( CLEANUP => 1 );
@@ -107,21 +124,33 @@ use v5.36;
 use lib 't/lib';
 use Bounded;
 open STDERR, '>&', \*STDOUT or die "join the streams: $!";
+$| = 1;
+my $calls = 0;
 
-sub held () {
+sub waits () {
+    return if !$calls++;
     eval { select undef, undef, undef, 0.01; 1 } while 1;
     return;
 }
+
+sub held () {
+    no warnings 'redefine';
+    *held = \&waits;
+    return waits();
+}
 Bounded::each_call( \*held, 0.3 );
 held();
-print "returned\n";
+print "the first call returned\n";
+held();
+print "the second call returned\n";
 PERL
     close $source or die "close $script: $!";
     my $pid = open my $held, q{-|}, $^X, $script or die "run $script: $!";
-    kill 'KILL', $pid if !IO::Select->new($held)->can_read(5);
-    my $output = do { local $/ = undef; readline $held };
+    my ( $ended, $output ) = Bounded::ended( 5, sub { local $/ = undef; return scalar readline $held } );
+    kill 'KILL', $pid if !$ended;
     close $held and die "the held code ended with success\n";
-    is [ $? >> 8, $? & 127, $output ], [ 1, 0, "a call of main::held did not return within 0.3 s\n" ],
+    is [ $? >> 8, $? & 127, $output ],
+      [ 1, 0, "the first call returned\na call of main::held did not return within 0.3 s\n" ],
       'the bound ends the process with a failing status and names the code';
 };
 

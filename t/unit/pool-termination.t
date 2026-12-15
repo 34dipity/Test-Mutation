@@ -16,7 +16,7 @@ use Test::Mutation::Pool;
 
 # Every pool of this file runs under the bound, the pools that a case starts by itself included.
 # The cleanup of a pool that never ends would wait on a clock that stands still, so the bound ends the whole file.
-Bounded::each_call( \*Test::Mutation::Pool::run, 3 );
+my $bounded = Bounded::each_call( \*Test::Mutation::Pool::run, 3 );
 
 my $dir = File::Temp::tempdir( CLEANUP => 1 );
 
@@ -189,5 +189,9 @@ subtest 'a signal kills a test that ignores the request to end and reaps its sup
     is $clock->untaken,                                           0,      'the grace for the request to end passed';
     is waitpid( -1, POSIX::WNOHANG() ), -1, 'the pool reaped the supervisor of the killed test';
 };
+
+# The pool puts its compiled signature check into its glob at the first call.
+# A bound that such a call removed would leave every later pool of the file without a limit.
+ref_is \&Test::Mutation::Pool::run, $bounded, 'the glob of the pool holds the bounded sub after every case';
 
 done_testing;

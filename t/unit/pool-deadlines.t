@@ -54,7 +54,7 @@ sub task ( $path, %fields ) {
 # A pool that never ends would hold the test, and its cleanup would wait on a clock that stands still.
 # Every pool of this file therefore runs under a bound that ends the whole file, the pools that a case starts by itself included.
 # The bound fails the file long before a time limit of a mutation run.
-Bounded::each_call( \*Test::Mutation::Pool::run, Patience::seconds() );
+my $bounded = Bounded::each_call( \*Test::Mutation::Pool::run, Patience::seconds() );
 
 # The `after` hook of a payload runs when the pool reports its task.
 sub pooled ( $clock, @tasks ) {
@@ -627,5 +627,9 @@ subtest 'the end of the pool waits for the frame of a forced test while its sess
       'after the force the pool waits up to the force time for the frame';
     ok ended($stubborn), 'the forced command has exited';
 };
+
+# The pool puts its compiled signature check into its glob at the first call.
+# A bound that such a call removed would leave every later pool of the file without a limit.
+ref_is \&Test::Mutation::Pool::run, $bounded, 'the glob of the pool holds the bounded sub after every case';
 
 done_testing;

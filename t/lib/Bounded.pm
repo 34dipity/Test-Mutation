@@ -54,15 +54,19 @@ sub or_exit ( $seconds, $what, $code ) {
     return $list ? @values : $values[0];
 }
 
-# Replaces the sub of a glob by one that runs every call under the bound that ends the process.
+# Replaces the sub of a glob by one that runs every call under the bound that ends the process, and returns the new sub.
+# A sub can put another one into its glob at its first call, as a signature check that compiles late does.
+# The glob therefore holds the first sub during a call alone, and the bounded sub again once the call ends.
 sub each_call ( $glob, $seconds ) {
-    my $code = *{$glob}{CODE} or die "the glob holds no sub\n";
-    my $what = sprintf 'a call of %s::%s', *{$glob}{PACKAGE}, *{$glob}{NAME};
-    no warnings 'redefine';
-    *{$glob} = sub (@arguments) {
+    my $code    = *{$glob}{CODE} or die "the glob holds no sub\n";
+    my $what    = sprintf 'a call of %s::%s', *{$glob}{PACKAGE}, *{$glob}{NAME};
+    my $bounded = sub (@arguments) {
+        local *{$glob} = $code;
         return or_exit( $seconds, $what, sub { return $code->(@arguments) } );
     };
-    return;
+    no warnings 'redefine';
+    *{$glob} = $bounded;
+    return $bounded;
 }
 
 1;
