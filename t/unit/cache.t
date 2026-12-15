@@ -664,6 +664,40 @@ PERL
         is [ map { $_->{reason} } @$fresh ], ['suppressed'], 'a suppressed change keeps its reason';
     }
 
+    # Only a whole run holds the inventory that decides which of two mutants with the same code stays.
+    for my $case (
+        [ 'a whole run',           {},                 0, 'Ignored' ],
+        [ 'a part of a run',       { shard => '1/1' }, 0, 'Survived' ],
+        [ 'a verification sample', {},                 1, 'Survived' ],
+      )
+    {
+        my ( $label, $selection, $sampling, $repeated ) = @$case;
+        my $config = Test::Mutation::Settings::of_call( { root => $project, cache => 0, %$selection } );
+        my %code   = map { $_ => 'ab' x 32 } $detected_id, $other_id;
+        my $run    = { config => $config, jobs => 1, stats => {}, code_of_mutant => \%code };
+        no warnings 'redefine';
+        ## no critic (Variables::ProtectPrivateVars, Subroutines::ProtectPrivateSubs)
+        local *Test::Mutation::Runner::_execute_jobs = sub ( $run, $baseline, $next_job, $entries, $cache ) {
+            for my $mutant ( $detected, $other ) {
+                $entries->{ $mutant->id } = {
+                    mutant     => $mutant,
+                    status     => 'Survived',
+                    reason     => undef,
+                    detail     => undef,
+                    by         => undef,
+                    covered_by => ['t/detect.t'],
+                    tests_run  => 1,
+                    duration   => 0,
+                };
+            }
+            return;
+        };
+        my $measured = Test::Mutation::Runner::_mutants( $run, [ $detected, $other ], $baseline, $sampling );
+        ## use critic
+        is [ map { $_->{status} } @$measured ], [ 'Survived', $repeated ],
+          "$label reports the second of two mutants with the same code as $repeated";
+    }
+
     {
         my %cached = (
             $detected_id => { mutant => $detected, status => 'Killed', reason => undef, by => 't/detect.t' },

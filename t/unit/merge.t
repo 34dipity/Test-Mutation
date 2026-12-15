@@ -263,6 +263,18 @@ subtest 'an empty shard cannot hide conflicting inputs from two measured sibling
     }
 };
 
+subtest 'the whole run keeps the dependency evidence of its measured parts' => sub {
+    my $unmeasured = sub ( $shard, $entries ) {
+        return part( $shard, $entries, tests => [], dependency_digest => undef );
+    };
+    is merged( part( '1/2', \@first ), part( '2/2', \@rest ) )->dependency_digest, 'ef' x 32,
+      'parts with the same evidence pass it on';
+    is merged( $unmeasured->( '1/2', \@first ), part( '2/2', \@rest ) )->dependency_digest, 'ef' x 32,
+      'a part that ran no test leaves the evidence to a later part';
+    is merged( $unmeasured->( '1/2', \@first ), $unmeasured->( '2/2', \@rest ) )->dependency_digest, undef,
+      'parts that ran no test leave the whole run without evidence';
+};
+
 subtest 'shards agree on the contents of each shared compiler input' => sub {
     my ( $shared, $extra, $seven, $five ) = map { Digest::SHA::sha256_hex($_) } qw(shared.cfg extra.cfg seven five);
     my $first = part( '1/2', \@first, compiler_inputs => { $shared => $seven } );

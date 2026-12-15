@@ -10,6 +10,7 @@ use Time::HiRes  ();
 use lib 't/lib';
 use Capability;
 use ManualClock;
+use Patience;
 use Test::Mutation::Pool::Posix;
 
 Capability::need( 'posix-processes', $^O ne 'MSWin32', 'the POSIX startup protocol uses fork and local sockets' );
@@ -249,6 +250,43 @@ subtest 'closing a running controller stops the command before its supervisor' =
     ok $reaped, 'the custodian exited after stopping the command';
 };
 
+# A startup below waits out the patience of the tests when a deadline or a frame goes missing.
+# The checks of one wait and of one expiry stand first, so either fault fails here at once.
+subtest 'a queued START wins at its deadline' => sub {
+    socketpair my $driver, my $custodian, Socket::AF_UNIX(), Socket::SOCK_STREAM(), 0
+      or die "create queued START controller: $!";
+    syswrite( $driver, 'S' ) == 1 or die "queue START at deadline: $!";
+
+    is Test::Mutation::Pool::Posix->can('_message_before')->( $custodian, Local::ExpiredStartClock->new, 1, 1 ), 'S',
+      'a scheduling delay cannot discard an already received START';
+
+    close $custodian or die "close queued START custodian: $!";
+    close $driver    or die "close queued START driver: $!";
+};
+
+subtest 'expiry before READY reports a timeout and releases exact session custody' => sub {
+    for my $case ( [ { kind => 'reaped', status => 0 }, 0 ], [ { kind => 'failed', error => Errno::ECHILD() }, 127 ] ) {
+        my ( $stopped, $expected ) = @$case;
+        socketpair my $driver, my $control, Socket::AF_UNIX(), Socket::SOCK_STREAM(), 0 or die "create controller: $!";
+        socketpair my $guard,  my $session, Socket::AF_UNIX(), Socket::SOCK_STREAM(), 0 or die "create session: $!";
+        syswrite( $driver, 'R' ) == 1 or die "release timed-out session: $!";
+        my @stops;
+        no warnings 'redefine';
+        local *Test::Mutation::Pool::Posix::_stop_session_supervisor = sub ($pid) {    ## no critic (Variables::ProtectPrivateVars)
+            push @stops, $pid;
+            return $stopped;
+        };
+        my $outcome = Test::Mutation::Pool::Posix->can('_guard_startup_frame')
+          ->( $control, $guard, 42, Local::ExpiredStartClock->new );
+        is $outcome, { kind => 'done', status => $expected }, 'the release status records whether cleanup had custody';
+        is \@stops, [42], 'the timeout applies to one session';
+        my ( $size, $frame ) = ( 0, q{} );
+        $size = sysread( $driver, $frame, 6 ) if IO::Select->new($driver)->can_read(0);
+        is [ $size, [ unpack 'CCN', $frame ] ], [ 6, [ 0, 0, Errno::ETIMEDOUT() ] ],
+          'the driver receives a complete startup timeout frame';
+    }
+};
+
 # Starts a command that marks its run, and records each frame that the driver reads and each abort that it sends.
 sub observed_startup ( $clock, $ran ) {
     my $frame = Test::Mutation::Pool::Posix->can('_frame_before');
@@ -306,14 +344,19 @@ subtest 'the timeout frame of the custodian decides a startup that its session n
 
 subtest 'only the deadline of the driver ends a startup whose custodian sends nothing' => sub {
     my $ran     = "$directory/silent-command";
+    my $unasked = "$directory/silent-custodian-unasked";
     my $timeout = do { local $! = Errno::ETIMEDOUT(); "$!" };
     my $stop    = Test::Mutation::Pool::Posix->can('_stop_session_supervisor');
     my $clock   = ManualClock->new( steps => [ sub ( $clock, @ ) { return $clock->move(2) } ], limit => 2 );
     no warnings 'redefine';
 
     # The custodian holds its frame until the driver aborts, and then stops its session.
+    # A custodian that no abort reaches marks its wait, so a driver that misses its deadline fails the test.
     local *Test::Mutation::Pool::Posix::_guard_startup_frame = sub ( $control, $session, $pid, $custodian_clock ) {    ## no critic (Variables::ProtectPrivateVars)
-        IO::Select->new($control)->can_read(10);
+        if ( !IO::Select->new($control)->can_read( Patience::seconds() ) ) {
+            open my $mark, '>', $unasked or die "mark the wait without an abort: $!";
+            close $mark or die "close the mark of the wait: $!";
+        }
         return { kind => 'done', status => $stop->($pid)->{kind} eq 'reaped' ? 0 : 127 };
     };
     my $seen = observed_startup( $clock, $ran );
@@ -323,42 +366,8 @@ subtest 'only the deadline of the driver ends a startup whose custodian sends no
     is $seen->{error}, object { call id => 'process-unstartable'; call message => match qr/\Q$timeout\E/ },
       'the deadline of the driver names the timeout';
     is $seen->{aborts}, 1, 'the failed startup aborts the exact supervisor once';
-    ok !-e $ran, 'the silent supervisor started no command';
-};
-
-subtest 'a queued START wins at its deadline' => sub {
-    socketpair my $driver, my $custodian, Socket::AF_UNIX(), Socket::SOCK_STREAM(), 0
-      or die "create queued START controller: $!";
-    syswrite( $driver, 'S' ) == 1 or die "queue START at deadline: $!";
-
-    is Test::Mutation::Pool::Posix->can('_message_before')->( $custodian, Local::ExpiredStartClock->new, 1, 1 ), 'S',
-      'a scheduling delay cannot discard an already received START';
-
-    close $custodian or die "close queued START custodian: $!";
-    close $driver    or die "close queued START driver: $!";
-};
-
-subtest 'expiry before READY reports a timeout and releases exact session custody' => sub {
-    for my $case ( [ { kind => 'reaped', status => 0 }, 0 ], [ { kind => 'failed', error => Errno::ECHILD() }, 127 ] ) {
-        my ( $stopped, $expected ) = @$case;
-        socketpair my $driver, my $control, Socket::AF_UNIX(), Socket::SOCK_STREAM(), 0 or die "create controller: $!";
-        socketpair my $guard,  my $session, Socket::AF_UNIX(), Socket::SOCK_STREAM(), 0 or die "create session: $!";
-        syswrite( $driver, 'R' ) == 1 or die "release timed-out session: $!";
-        my @stops;
-        no warnings 'redefine';
-        local *Test::Mutation::Pool::Posix::_stop_session_supervisor = sub ($pid) {    ## no critic (Variables::ProtectPrivateVars)
-            push @stops, $pid;
-            return $stopped;
-        };
-        my $outcome = Test::Mutation::Pool::Posix->can('_guard_startup_frame')
-          ->( $control, $guard, 42, Local::ExpiredStartClock->new );
-        is $outcome, { kind => 'done', status => $expected }, 'the release status records whether cleanup had custody';
-        is \@stops, [42], 'the timeout applies to one session';
-        my ( $size, $frame ) = ( 0, q{} );
-        $size = sysread( $driver, $frame, 6 ) if IO::Select->new($driver)->can_read(0);
-        is [ $size, [ unpack 'CCN', $frame ] ], [ 6, [ 0, 0, Errno::ETIMEDOUT() ] ],
-          'the driver receives a complete startup timeout frame';
-    }
+    ok !-e $ran,     'the silent supervisor started no command';
+    ok !-e $unasked, 'the abort of the driver ends the wait of the custodian';
 };
 
 subtest 'requests before READY stop the exact session' => sub {
@@ -516,7 +525,7 @@ subtest 'a START that misses its deadline after READY reaches the driver as a st
 
     # The START waits for the timeout frame, so the custodian sees it only after its deadline.
     local *Test::Mutation::Pool::Posix::_send = sub ( $channel, $message ) {    ## no critic (Variables::ProtectPrivateVars)
-        IO::Select->new($channel)->can_read(10) || die "no startup timeout frame\n"
+        IO::Select->new($channel)->can_read( Patience::seconds() ) || die "no startup timeout frame\n"
           if $$ == $driver && $message eq 'S';
         return $send->( $channel, $message );
     };
