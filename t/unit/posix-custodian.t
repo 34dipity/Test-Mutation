@@ -4,8 +4,10 @@ use Errno        ();
 use File::Temp   ();
 use POSIX        ();
 use Scalar::Util ();
+use Socket       ();
 use lib 't/lib';
 use Capability;
+use Patience;
 use TerminalFrame;
 use Test::Mutation::Pool::Posix;
 
@@ -15,6 +17,41 @@ sub complete_command () {
     my $process = Test::Mutation::Pool::Posix::start( sub { POSIX::_exit(0) }, [] );
     return Test::Mutation::Pool::Posix::finish( TerminalFrame::arrived($process) );
 }
+
+# The last subtest waits out the patience of the tests when the custodian reports no session failure.
+# The check of the read that ends a session stands first, so a custodian that takes another read for the end fails here at once.
+subtest 'only the end of the session counts as an exit without a frame' => sub {
+    socketpair my $driver, my $custodian, Socket::AF_UNIX(), Socket::SOCK_STREAM(), 0
+      or die "create ended-session driver socket: $!";
+    socketpair my $guard, my $session, Socket::AF_UNIX(), Socket::SOCK_STREAM(), 0
+      or die "create ended-session session socket: $!";
+    syswrite( $session, q{.} ) == 1 or die "make ended session readable: $!";
+    my @kinds = qw(retry eof);
+    my ( $status, @exits );
+    no warnings 'redefine';
+    local *Test::Mutation::Pool::Posix::_read = sub {    ## no critic (Variables::ProtectPrivateVars)
+        die "the custodian read past the end of the session\n" unless @kinds;
+        return { kind => shift @kinds };
+    };
+    local *Test::Mutation::Pool::Posix::_guard_unreported_session_exit = sub ( $handle, $pid ) {    ## no critic (Variables::ProtectPrivateVars)
+        push @exits, $pid;
+        return 23;
+    };
+
+    # The session stays readable, so a custodian that waits without a read would hold the test.
+    local $SIG{ALRM} = sub { die "the custodian kept waiting after the end of the session\n" };
+    alarm Patience::seconds();
+    my $error = dies { $status = Test::Mutation::Pool::Posix->can('_guard_running')->( $custodian, $guard, 42 ) };
+    alarm 0;
+    is [ $error, $status ], [ undef, 23 ], 'the end of the session ends the custodian';
+    is \@kinds,             [],            'a read that would block returns to the wait';
+    is \@exits,             [42],          'the end of the session reports the exact session once';
+
+    close $session   or die "close ended session: $!";
+    close $guard     or die "close ended-session guard: $!";
+    close $custodian or die "close ended-session custodian: $!";
+    close $driver    or die "close ended-session driver: $!";
+};
 
 subtest 'the private custodian normalizes inherited child actions' => sub {
     {
