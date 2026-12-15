@@ -33,4 +33,36 @@ sub stopped ($error) {
     return $error eq $STOPPED ? 1 : 0;
 }
 
+# Runs the code under a limit of seconds, and ends the whole process with a failing status once the limit passes.
+# A stop that dies ends inside code that catches every error, and the end of a pool can wait on a clock that stands still.
+# The stop therefore writes its cause and leaves the process without the cleanup of Perl.
+# The code sees the context of the caller, and a death of the code passes through.
+# An alarm of the caller starts again with the time that it had left.
+sub or_exit ( $seconds, $what, $code ) {
+    my $cause = "$what did not return within $seconds s\n";
+    my $list  = wantarray;
+    my ( $outer, $returned, $reason, @values );
+    {
+        local $SIG{ALRM} = sub { POSIX::write( 2, $cause, length $cause ); POSIX::_exit(1) };
+        $outer    = $alarm->($seconds);
+        $returned = eval { @values = $list ? $code->() : scalar $code->(); 1 };
+        $reason   = $@;
+        $alarm->(0);
+    }
+    $alarm->($outer) if $outer;
+    die $reason      if !$returned;
+    return $list ? @values : $values[0];
+}
+
+# Replaces the sub of a glob by one that runs every call under the bound that ends the process.
+sub each_call ( $glob, $seconds ) {
+    my $code = *{$glob}{CODE} or die "the glob holds no sub\n";
+    my $what = sprintf 'a call of %s::%s', *{$glob}{PACKAGE}, *{$glob}{NAME};
+    no warnings 'redefine';
+    *{$glob} = sub (@arguments) {
+        return or_exit( $seconds, $what, sub { return $code->(@arguments) } );
+    };
+    return;
+}
+
 1;

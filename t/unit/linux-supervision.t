@@ -8,6 +8,7 @@ use POSIX      ();
 use Socket     ();
 use lib 't/lib';
 use Capability;
+use Patience;
 use TerminalFrame;
 use FixtureProcess qw(deliver_signal);
 use Test::Mutation::Pool;
@@ -112,7 +113,7 @@ for my $shape (qw(group daemon)) {
                         return shift @queue if @queue;
                         return              if $ready;
                         close $child_end or die "release the driver's copy of the fixture socket: $!";
-                        IO::Select->new($observer)->can_read(10) or die "fixture did not start";
+                        IO::Select->new($observer)->can_read( Patience::seconds() ) or die "fixture did not start";
                         my $count = sysread $observer, my $ack, 1;
                         die "fixture did not become ready" unless defined $count && $count == 1 && $ack eq 'R';
                         $ready = 1;

@@ -3,6 +3,7 @@ use Test2::V0;
 use File::Temp ();
 use POSIX      ();
 use lib 't/lib';
+use Bounded;
 use Capability;
 use ManualClock;
 use FixtureProcess qw(deliver_signal release_script);
@@ -10,8 +11,12 @@ use Test::Mutation::Pool;
 
 # Every way through the loop of the pool ends by itself, and the pool counts the commands that it started.
 # The clock moves by hand, so no case waits for a deadline, and the cases together take less than a second.
-# A pool that never ends meets the limit of the waits of the clock or the alarm, and either ends this file at once.
+# A pool that never ends meets the limit of the waits of the clock or the bound, and either ends this file at once.
 # A pool that loops forever therefore fails here long before the time limit of a mutation run would call it a timeout.
+
+# Every pool of this file runs under the bound, the pools that a case starts by itself included.
+# The cleanup of a pool that never ends would wait on a clock that stands still, so the bound ends the whole file.
+Bounded::each_call( \*Test::Mutation::Pool::run, 3 );
 
 my $dir = File::Temp::tempdir( CLEANUP => 1 );
 
@@ -39,12 +44,9 @@ sub task ( $path, %fields ) {
 }
 
 # The pool under a clock that moves by hand, with the work that it counted.
-# The cleanup of a pool that never ends would wait on a clock that stands still, so the alarm ends the whole file.
 sub pooled ( $clock, $jobs, $tasks, $done = sub (@) { return } ) {
     my ( %result, %work );
     my @queue = $tasks->@*;
-    local $SIG{ALRM} = sub { POSIX::write( 2, "the pool did not end\n", 21 ); POSIX::_exit(1) };
-    alarm 3;
     my $count = eval {
         Test::Mutation::Pool::run(
             jobs  => $jobs,
@@ -55,7 +57,6 @@ sub pooled ( $clock, $jobs, $tasks, $done = sub (@) { return } ) {
         );
     };
     my $error = $@;
-    alarm 0;
     bail_out("the pool did not end: $error") if $error =~ /waited (?:more than|for no time)/;
     die $error                               if !defined $count;
     return { count => $count, results => \%result, work => \%work };

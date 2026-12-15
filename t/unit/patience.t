@@ -1,8 +1,9 @@
 use v5.36;
 use Test2::V0;
-use File::Temp ();
-use IO::Select ();
-use Socket     ();
+use File::Temp  ();
+use IO::Select  ();
+use Socket      ();
+use Time::HiRes ();
 use lib 't/lib';
 use ManualClock;
 use Patience;
@@ -34,6 +35,23 @@ subtest 'a step that waits for a test process gives up with the patience' => sub
     print {$mark} 'ready' or die "write the mark: $!";
     close $mark           or die "close the mark: $!";
     is $step->(), 1, 'the step runs once the mark has content';
+};
+
+# The wait that runs out below spends the patience of this process, so no later case of this file may wait.
+subtest 'a file waits once at most for a state that a broken pool never reaches' => sub {
+    my $looks = 0;
+    ok Patience::reached( sub { return ++$looks >= 3 } ), 'the wait ends once the state holds';
+    is $looks, 3, 'at the third look';
+
+    my $started = Time::HiRes::time();
+    ok !Patience::reached( sub { return 0 }, 0.2 ), 'a state that never holds ends the wait';
+    my $waited = Time::HiRes::time() - $started;
+    ok $waited >= 0.2 && $waited < Patience::seconds(), 'after the patience of the wait, and no later';
+
+    $looks = 0;
+    ok !Patience::reached( sub { return ++$looks >= 2 } ), 'a later wait of the file gives up';
+    is $looks, 1, 'after one look';
+    ok Patience::reached( sub { return 1 } ), 'and a state that holds at that look still counts';
 };
 
 done_testing;
