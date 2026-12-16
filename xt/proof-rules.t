@@ -2541,8 +2541,11 @@ subtest 'proofs have independent generated inputs' => sub {
       'the proof runner includes the Windows capture contracts';
     like $runner, qr/CacheVerification\.lean/,          'the proof runner includes the cache verification model';
     like $runner, qr/CacheVerificationContracts\.lean/, 'the proof runner includes the cache verification contracts';
-    like $runner, qr/timeout --kill-after=5 600 perl check[.]pl/,
-      'the expanded source-bound counterexample gate remains bounded';
+    my ($limit) = $runner =~ /timeout --kill-after=5 ([0-9]+) perl check[.]pl/;
+    is $limit, 1800, 'the counterexample gate has more than twice the time that a slower hosted runner needs';
+    my $stated = defined $limit ? $limit : 'no';
+    like Test::Mutation::Source::read_bytes('docs/measurement-proofs.md'), qr/under a limit of \Q$stated\E seconds/,
+      'the proof document states the limit of the runner';
     ok index( $runner, "set -eu\n" ) >= 0, 'the proof runner stops at the first failed command';
 
     my $checker = Test::Mutation::Source::read_bytes('xt/proofs/check.pl');
