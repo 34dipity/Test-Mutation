@@ -18,6 +18,14 @@ use Test::Mutation::Pool;
 # The cleanup of a pool that never ends would wait on a clock that stands still, so the bound ends the whole file.
 my $bounded = Bounded::each_call( \*Test::Mutation::Pool::run, 3 );
 
+# A pool that loops can repeat a warning without end, and that output reaches the output limit of a mutation run before the bound.
+# The first warning of a process of this file therefore ends that process with a failing status.
+local $SIG{__WARN__} = sub (@message) {
+    my $warning = join q{}, @message;
+    POSIX::write( 2, $warning, length $warning );
+    POSIX::_exit(1);
+};
+
 my $dir = File::Temp::tempdir( CLEANUP => 1 );
 
 sub script ( $name, $code ) {
@@ -77,6 +85,21 @@ subtest 'an idle pool saves ready checkpoints before requesting work' => sub {
     );
     is $count,  0,               'no child process ran';
     is \@calls, [qw(save next)], 'the saved result is available before the next work request';
+};
+
+# The child signal reports the end of a command to its supervisor, and the command starts with the mask of that supervisor.
+# With the signal blocked, a supervisor on Linux detects the end only at its next poll, a second later, so every pool of a suite slows down.
+# No bound ends a pool that still returns, while the command reports the blocked signal at once.
+subtest 'a command starts with the child signal deliverable' => sub {
+    Capability::has( 'posix-processes', $^O ne 'MSWin32', 'a POSIX command inherits a signal mask' ) or return;
+    my $masked = script( 'masked.t', <<'PERL' );
+use POSIX ();
+my $mask = POSIX::SigSet->new;
+defined POSIX::sigprocmask( POSIX::SIG_BLOCK(), POSIX::SigSet->new, $mask ) or die "read the signal mask: $!";
+print $mask->ismember( POSIX::SIGCHLD() );
+PERL
+    is pooled( ManualClock->new, 1, [ task($masked) ] )->{results}{$masked}{output}, '0',
+      'the supervisor left the signal of its child unblocked';
 };
 
 subtest 'tasks, follow-up tasks, and an empty queue end' => sub {
