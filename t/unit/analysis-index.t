@@ -138,7 +138,7 @@ subtest 'an unfiltered catalog decodes candidates as it reads them' => sub {
         push @events, 'decode';
         return $construct->(@arguments);
     };
-    my $file = Test::Mutation::Store::Analysis::read_file( $db, $analysis, [] );
+    my $file = Test::Mutation::Store::Analysis::read_files( $db, [$analysis], [] )->{$analysis};
     cmp_ok scalar $file->{mutants}->@*, '>', 1, 'the file contains multiple candidates';
     is [ @events[ 0 .. 3 ] ], [qw(read decode read decode)],
       'the cursor releases each encoded row before fetching another';
@@ -151,8 +151,8 @@ subtest 'invalid catalog operations fail at the requested interface' => sub {
       'incomplete analysis facts are rejected';
     ok !-e $path, 'an invalid batch creates no database';
     my $db = Test::Mutation::Store::database($path);
-    isa_ok dies { Test::Mutation::Store::Analysis::read_file( $db, 'source' ) }, ['Error::TypeTiny'],
-      'a single-file lookup requires a prefix filter';
+    isa_ok dies { Test::Mutation::Store::Analysis::read_files( $db, ['source'] ) }, ['Error::TypeTiny'],
+      'a lookup requires a prefix filter';
     isa_ok dies { Test::Mutation::Store::Analysis::read_files( undef, [], [] ) }, ['Error::TypeTiny'],
       'an empty batch still requires an open database';
 };
