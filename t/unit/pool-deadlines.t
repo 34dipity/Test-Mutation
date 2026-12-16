@@ -2,12 +2,13 @@ use v5.36;
 use Test2::V0;
 use File::Temp  ();
 use IO::Select  ();
-use POSIX       ();
 use Socket      ();
 use Time::HiRes ();
 use lib 't/lib';
+use Bounded;
 use Capability;
 use ManualClock;
+use Patience;
 use FixtureProcess qw(has_exited read_pid release_script);
 use Test::Mutation::Pool;
 
@@ -51,28 +52,24 @@ sub task ( $path, %fields ) {
 }
 
 # A pool that never ends would hold the test, and its cleanup would wait on a clock that stands still.
-# The alarm therefore ends the whole file at once, which fails it long before a time limit of a mutation run.
+# Every pool of this file therefore runs under a bound that ends the whole file, the pools that a case starts by itself included.
+# The bound fails the file long before a time limit of a mutation run.
+my $bounded = Bounded::each_call( \*Test::Mutation::Pool::run, Patience::seconds() );
+
 # The `after` hook of a payload runs when the pool reports its task.
 sub pooled ( $clock, @tasks ) {
     my %result;
     my $jobs = @tasks;
-    local $SIG{ALRM} = sub { POSIX::write( 2, "the pool did not end\n", 21 ); POSIX::_exit(1) };
-    alarm 5;
-    my $ended = eval {
-        Test::Mutation::Pool::run(
-            jobs  => $jobs,
-            clock => $clock,
-            next  => sub { shift @tasks },
-            done  => sub ( $task, $got ) {
-                $result{ $task->{command}[1] } = $got;
-                $task->{payload}{after}->() if $task->{payload};
-                return;
-            },
-        );
-        1;
-    };
-    alarm 0;
-    die $@ if !$ended;
+    Test::Mutation::Pool::run(
+        jobs  => $jobs,
+        clock => $clock,
+        next  => sub { shift @tasks },
+        done  => sub ( $task, $got ) {
+            $result{ $task->{command}[1] } = $got;
+            $task->{payload}{after}->() if $task->{payload};
+            return;
+        },
+    );
     return \%result;
 }
 
@@ -81,20 +78,13 @@ sub move_by ($seconds) {
 }
 
 # The supervisor owns the command, whose exit can be observed from outside the pool.
+# Only a broken pool leaves a process running, so the file waits once at most for the patience of the tests.
 sub ended ($path) {
-    for ( 1 .. 500 ) {
-        return 1 if -s "$path.pid" && has_exited( read_pid("$path.pid") );
-        Time::HiRes::sleep(0.01);
-    }
-    return 0;
+    return Patience::reached( sub { return -s "$path.pid" && has_exited( read_pid("$path.pid") ) } );
 }
 
 sub exited_soon ($pid) {
-    for ( 1 .. 500 ) {
-        return 1 if has_exited($pid);
-        Time::HiRes::sleep(0.01);
-    }
-    return 0;
+    return Patience::reached( sub { return has_exited($pid) } );
 }
 
 my $NOTED = qq{open my \$noted, '>', "\$0.pid";\nprint {\$noted} \$\$;\nclose \$noted;\n};
@@ -637,5 +627,9 @@ subtest 'the end of the pool waits for the frame of a forced test while its sess
       'after the force the pool waits up to the force time for the frame';
     ok ended($stubborn), 'the forced command has exited';
 };
+
+# The pool puts its compiled signature check into its glob at the first call.
+# A bound that such a call removed would leave every later pool of the file without a limit.
+ref_is \&Test::Mutation::Pool::run, $bounded, 'the glob of the pool holds the bounded sub after every case';
 
 done_testing;

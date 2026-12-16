@@ -3,6 +3,7 @@ use Test2::V0;
 use File::Temp ();
 use POSIX      ();
 use lib 't/lib';
+use Bounded;
 use Capability;
 use ManualClock;
 use FixtureProcess qw(deliver_signal release_script);
@@ -10,8 +11,25 @@ use Test::Mutation::Pool;
 
 # Every way through the loop of the pool ends by itself, and the pool counts the commands that it started.
 # The clock moves by hand, so no case waits for a deadline, and the cases together take less than a second.
-# A pool that never ends meets the limit of the waits of the clock or the alarm, and either ends this file at once.
+# A pool that never ends meets the limit of the waits of the clock or the bound, and either ends this file at once.
 # A pool that loops forever therefore fails here long before the time limit of a mutation run would call it a timeout.
+
+# Every pool of this file runs under the bound, the pools that a case starts by itself included.
+# The cleanup of a pool that never ends would wait on a clock that stands still, so the bound ends the whole file.
+my $bounded = Bounded::each_call( \*Test::Mutation::Pool::run, 3 );
+
+# A pool that loops can repeat a warning without end, and that output reaches the output limit of a mutation run before the bound.
+# No pool that ends warns a thousand times, so the thousandth warning of a process of this file ends that process with a failing status.
+# Each earlier warning goes on to the handler that the file found, or to the error stream, as it would without this handler.
+my $FLOOD    = 1000;
+my $warnings = 0;
+my $earlier  = $SIG{__WARN__};
+local $SIG{__WARN__} = sub (@message) {
+    POSIX::_exit(1)             if ++$warnings >= $FLOOD;
+    return $earlier->(@message) if ref $earlier eq 'CODE';
+    print {*STDERR} @message;
+    return;
+};
 
 my $dir = File::Temp::tempdir( CLEANUP => 1 );
 
@@ -39,12 +57,9 @@ sub task ( $path, %fields ) {
 }
 
 # The pool under a clock that moves by hand, with the work that it counted.
-# The cleanup of a pool that never ends would wait on a clock that stands still, so the alarm ends the whole file.
 sub pooled ( $clock, $jobs, $tasks, $done = sub (@) { return } ) {
     my ( %result, %work );
     my @queue = $tasks->@*;
-    local $SIG{ALRM} = sub { POSIX::write( 2, "the pool did not end\n", 21 ); POSIX::_exit(1) };
-    alarm 3;
     my $count = eval {
         Test::Mutation::Pool::run(
             jobs  => $jobs,
@@ -55,7 +70,6 @@ sub pooled ( $clock, $jobs, $tasks, $done = sub (@) { return } ) {
         );
     };
     my $error = $@;
-    alarm 0;
     bail_out("the pool did not end: $error") if $error =~ /waited (?:more than|for no time)/;
     die $error                               if !defined $count;
     return { count => $count, results => \%result, work => \%work };
@@ -76,6 +90,21 @@ subtest 'an idle pool saves ready checkpoints before requesting work' => sub {
     );
     is $count,  0,               'no child process ran';
     is \@calls, [qw(save next)], 'the saved result is available before the next work request';
+};
+
+# The child signal reports the end of a command to its supervisor, and the command starts with the mask of that supervisor.
+# With the signal blocked, a supervisor on Linux detects the end only at its next poll, a second later, so every pool of a suite slows down.
+# No bound ends a pool that still returns, while the command reports the blocked signal at once.
+subtest 'a command starts with the child signal deliverable' => sub {
+    Capability::has( 'posix-processes', $^O ne 'MSWin32', 'a POSIX command inherits a signal mask' ) or return;
+    my $masked = script( 'masked.t', <<'PERL' );
+use POSIX ();
+my $mask = POSIX::SigSet->new;
+defined POSIX::sigprocmask( POSIX::SIG_BLOCK(), POSIX::SigSet->new, $mask ) or die "read the signal mask: $!";
+print $mask->ismember( POSIX::SIGCHLD() );
+PERL
+    is pooled( ManualClock->new, 1, [ task($masked) ] )->{results}{$masked}{output}, '0',
+      'the supervisor left the signal of its child unblocked';
 };
 
 subtest 'tasks, follow-up tasks, and an empty queue end' => sub {
@@ -188,5 +217,9 @@ subtest 'a signal kills a test that ignores the request to end and reaps its sup
     is $clock->untaken,                                           0,      'the grace for the request to end passed';
     is waitpid( -1, POSIX::WNOHANG() ), -1, 'the pool reaped the supervisor of the killed test';
 };
+
+# The pool puts its compiled signature check into its glob at the first call.
+# A bound that such a call removed would leave every later pool of the file without a limit.
+ref_is \&Test::Mutation::Pool::run, $bounded, 'the glob of the pool holds the bounded sub after every case';
 
 done_testing;

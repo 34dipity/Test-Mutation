@@ -6,12 +6,18 @@ use POSIX        ();
 use Scalar::Util ();
 use Socket       ();
 use lib 't/lib';
+use Bounded;
 use Capability;
 use Patience;
 use TerminalFrame;
 use Test::Mutation::Pool::Posix;
 
 Capability::need( 'posix-processes', $^O ne 'MSWin32', 'the POSIX custodian uses fork and local sockets' );
+
+# A driver waits for the end of its custodian until a deadline, and a driver whose deadline never comes would hold this file.
+# One start of the file waits a second for that deadline, so every start and finish runs under the patience as a bound that ends the file.
+my $start  = Bounded::each_call( \*Test::Mutation::Pool::Posix::start,  Patience::seconds() );
+my $finish = Bounded::each_call( \*Test::Mutation::Pool::Posix::finish, Patience::seconds() );
 
 sub complete_command () {
     my $process = Test::Mutation::Pool::Posix::start( sub { POSIX::_exit(0) }, [] );
@@ -114,5 +120,10 @@ subtest 'a session failure after START reaches the driver as a terminal result' 
         call message => match qr/\Q$reason\E/;
     }, 'the exact inner reap becomes a typed terminal failure';
 };
+
+# Each of the two subs puts its compiled signature check into its glob at the first call.
+# A bound that such a call removed would leave every later call of the file without a limit.
+ref_is \&Test::Mutation::Pool::Posix::start,  $start,  'the glob of the start holds the bounded sub after every case';
+ref_is \&Test::Mutation::Pool::Posix::finish, $finish, 'the glob of the finish holds the bounded sub after every case';
 
 done_testing;

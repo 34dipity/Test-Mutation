@@ -4,6 +4,7 @@ use File::Temp  ();
 use POSIX       ();
 use Time::HiRes ();
 use lib 't/lib';
+use Bounded;
 use Capability;
 use FixtureProcess qw(has_exited read_pid release_script);
 use Test::Mutation::Pool;
@@ -104,13 +105,13 @@ $SIG{TERM} = 'IGNORE';
 print "1..1\n# changed group\n";
 sleep 30;
 PERL
-    my $result = do {
-        local $SIG{ALRM} = sub { die "the pool did not end the test\n" };
-        alarm 15;
-        my $got = run_all( 1, task( $path, timeout => 1 ) )->{$path};
-        alarm 0;
-        $got;
-    };
+
+    # A pool that starts a command again catches every error, so the bound ends the file instead of raising one.
+    my $result = Bounded::or_exit(
+        15,
+        'the pool of the test that left the group of its supervisor',
+        sub { return run_all( 1, task( $path, timeout => 1 ) )->{$path} }
+    );
     is [ $result->@{qw(timed_out passed signal errors)} ], [ 1, 0, 9, q{} ],
       'the supervisor can still kill its own unreaped child';
     like $result->{output}, qr/# changed group/, 'the child changed its group inside the session';

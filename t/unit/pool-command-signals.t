@@ -4,6 +4,7 @@ use Cwd   ();
 use Errno ();
 use POSIX ();
 use lib 't/lib';
+use Bounded;
 use Capability;
 use FixtureProcess qw(deliver_signal);
 
@@ -69,15 +70,17 @@ subtest 'failed signal setup never runs the command' => sub {
         return;
     };
     my $reason = do { local $! = Errno::EINVAL(); "$!" };
-    my $error  = do {
 
-        # The supervisor reports the failure before READY, so a driver that missed it would wait for a command that never starts.
-        local $SIG{ALRM} = sub { die "the driver kept waiting after the failed signal setup\n" };
-        alarm 1;
-        my $caught = dies { capture() };
-        alarm 0;
-        $caught;
-    };
+    # The supervisor reports the failure before READY, so a driver that missed it would wait for a command that never starts.
+    # A driver that starts the command again catches every error, so the bound ends the file instead of raising one.
+    # A driver answers within milliseconds, and the bound leaves the file most of the smallest time limit of a mutation run.
+    my $error = Bounded::or_exit(
+        3,
+        'the driver after the failed signal setup',
+        sub {
+            return dies { capture() }
+        }
+    );
     like $error, qr/\Acannot start a process: \Q$reason\E/,
       'the supervisor reports the reason when it cannot block termination';
     $fail = POSIX::SIG_SETMASK();

@@ -6,6 +6,7 @@ use POSIX        ();
 use Scalar::Util ();
 use Socket       ();
 use lib 't/lib';
+use Bounded;
 use Capability;
 use Test::Mutation::Clock;
 use Test::Mutation::Pool::Posix;
@@ -126,7 +127,13 @@ for my $case ( [ empty => q{} ], [ partial => q{..} ] ) {
             return $status;
         };
 
-        $outcome = Test::Mutation::Pool::Posix->can('_guard_running')->( $custodian, $guard, $pid );
+        # A custodian that misses the end of the session never returns, so the bound ends the file.
+        # A custodian answers within milliseconds, and the bound leaves the file most of the smallest time limit of a mutation run.
+        $outcome = Bounded::or_exit(
+            3,
+            "the custodian after the $name terminal EOF",
+            sub { return Test::Mutation::Pool::Posix->can('_guard_running')->( $custodian, $guard, $pid ) }
+        );
         my $reaped = reap_fixture($pid);
         my $count  = sysread $driver, my $frame, 6;
 
