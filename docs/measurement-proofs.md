@@ -286,14 +286,20 @@ A counterexample for each table and each guard breaks the theorem that depends o
 
 ## Time budget
 
-`mise run proofs` runs the checker under a limit of 600 seconds in a container with two processors.
+`mise run proofs` runs the checker under a limit of 1800 seconds in a container with two processors.
 The checker compiles the models and replays their kernels first, then two workers share the counterexamples in private copies of the models and their compiled modules.
 At the end it prints the Lean time of each module, summed over the workers, and the wall time of the whole check.
 
-Before the workers, the hosted release gate of 2026-12-11 spent 390 seconds on the step, image build included, with every counterexample on one processor.
-With the workers, a local run on two arm64 processors took 153 seconds of wall time for 286 seconds of Lean time.
-The counterexamples of the report and compiler model and of the two capture models take most of that time.
-The limit stops a check that exceeds the budget, and the printed times name the module to shrink.
+The hosted release gate of 2026-12-16 took 477 seconds of wall time for 905 seconds of Lean time.
+Two local runs on two arm64 processors took 367 and 379 seconds beside other work.
+The counterexamples of the report and compiler model take 285 of the 905 seconds, and the cache verification model and the two capture models take 272 more.
+
+Hosted runners differ in speed.
+Across eight runs of the pull request checks, the longest run of a job took 1.6 to 1.7 times as long as its shortest run.
+By that ratio the check needs about 810 seconds on a slower runner, and the limit is more than twice that estimate.
+Only the hosted release gate measures the time, since no pull request check runs the proofs.
+The limit stops a check that never ends.
+When a hosted run passes 900 seconds, the printed times name the module to shrink before a slower runner reaches the limit.
 
 ## Coverage records
 

@@ -204,9 +204,10 @@ for my $runner (@runners) {
     my $value = defined $field ? $runner->{$field} : $timeout;
     $minutes{ $runner->{task} } = defined $value && $value =~ /\A[0-9]+\z/ ? 0 + $value : 0;
 }
-cmp_ok $minutes{e2e},                   '>=', 30, 'the end-to-end job on pinned Perl has at least thirty minutes';
-cmp_ok $minutes{'check-hosted-policy'}, '>=', 30, 'the hosted policy gate has runtime headroom';
-is $minutes{'check-discovery-oracles'}, 20, 'the hosted discovery gate has twenty minutes';
+cmp_ok $minutes{e2e},                       '>=', 30, 'the end-to-end job on pinned Perl has at least thirty minutes';
+cmp_ok $minutes{'check-hosted-policy'},     '>=', 30, 'the hosted policy gate has runtime headroom';
+cmp_ok $minutes{'check-discovery-oracles'}, '>=', 30, 'the hosted discovery gate has room for a slower runner';
+cmp_ok $workflow->{jobs}{driver}{'timeout-minutes'} || 0, '>=', 45, 'each driver job has room for a slower runner';
 my ($run_group) =
   grep { defined $_->{env}{CHECK_TASK} && $_->{env}{CHECK_TASK} eq '${{ matrix.task }}' } $gate_job->{steps}->@*;
 is $run_group && $run_group->{run}, 'mise run "$CHECK_TASK"', 'each hosted job passes its assigned task as an argument';
