@@ -36,7 +36,7 @@ To shorten the measurement, set `TEST_MUTATION_DETECTOR_DIR` to a directory outs
 The current measurement runs every original test and checks every mutant.
 An earlier detection can only suggest which covering test to try first.
 A suggested test that fails ends its mutant as `Killed` before the other covering tests run.
-Without the suggestion, two covering tests that exceed their time limits end the same mutant as `Timeout`, so a verdict can depend on the directory.
+Without the suggestion, two covering tests that exceed a time limit or an output limit end the same mutant as `Timeout`, so a verdict can depend on the directory.
 The gate prefers an exact mutant ID.
 If an edit moves a mutant, the gate matches its span, mutator, and replacement within unchanged source lines.
 The matching text includes up to two lines on each side and must occur once in each version of the same file.
