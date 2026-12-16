@@ -94,6 +94,7 @@ use lib 't/lib', 't/contract/lib', 't/e2e/lib';
 use Capability;
 use Fixture qw(write_file);
 use Samples;
+use Wrapped;
 use Test::Mutation::CLI;
 use Test::Mutation::Report::Publication;
 use Test::Mutation::Settings;
@@ -234,7 +235,7 @@ subtest 'a staging failure releases the lock and retains a release failure' => s
 
 subtest 'losing the publication result leaves the public generation indeterminate' => sub {
     seed();
-    my $publish = \&Test::Mutation::Report::Publication::publish;
+    my $publish = Wrapped::inner( \*Test::Mutation::Report::Publication::publish );
     my $primary = "the publisher lost its result\n";
     my $committed;
     no warnings 'redefine';
