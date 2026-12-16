@@ -54,8 +54,14 @@ subtest 'a file that does not compile on its own keeps its survivors and warns' 
     my ($result) = run_fixture( $project, enable => ['comparison-boundary'] );
     is statuses($result)->{'lib/Bound.pm:5 replaced > with >='}, 'Survived', 'the mutant survives';
     is $result->warnings,
-      ['lib/Bound.pm does not pass a standalone syntax check, so its load failures count as compile errors'],
-      'one warning names the file';
+      [
+        'compiler inputs are unknown, so the affected sources get no stored verdict and no code comparison, '
+          . 'and no merge accepts the report',
+        'lib/Bound.pm does not pass a standalone syntax check, so its load failures count as compile errors'
+      ],
+      'one warning names the lost comparison, and one names the file';
+    is $result->unknown_compiler_inputs, ['lib/Bound.pm'],
+      'the result lists the file among the unknown compiler inputs';
 };
 
 subtest 'a mutant that no test reaches is compared too' => sub {

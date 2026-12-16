@@ -79,6 +79,22 @@ C<HARNESS_RULESFILE> selects the scheduling rules used by C<prove> when tests ne
 C<TEST_MUTATION_ROOT> identifies the current test copy.
 C<TEST_MUTATION_GENERATION> selects its shim when a test starts another measurement.
 
+=head1 COMPILER INPUTS
+
+A run stores the verdicts of a source for a later run and compares its compiled code only when it can name every file that the compilation of the source reads.
+The run names these compiler inputs for a file that holds only package lines, subs, C<class> blocks of fields and methods, C<use> lines, and a statement of one number.
+Each argument of such a C<use> line is a single-quoted string, a C<qw> list, or a number, apart from C<use constant> with one whole number and C<use lib> with C<$ENV{NAME}>.
+A C<BEGIN>, C<UNITCHECK>, or C<CHECK> block keeps them known for a short list of statements, and the run binds a file that such a block opens through a literal path or C<$ENV{NAME}>.
+Any other statement that runs while the file loads leaves the inputs unknown, and C<our $VERSION = '0.01';> is such a statement.
+A sub named C<import>, C<unimport>, C<AUTOLOAD>, or C<DESTROY> leaves them unknown as well.
+The same rule applies to each module outside the core library directories of Perl that the compilation loads, and a source that fails a syntax check of its own has unknown inputs.
+
+A run with unknown compiler inputs prints one warning, and its JSON report lists the sources under C<unknownCompilerInputs> of the C<testMutation> facts.
+A later run measures every mutant of these sources again and tries no recorded detector for them.
+A mutant that compiles to the code of the original counts as a survivor there, because the run compares none of their compiled code.
+The report holds no measurement digest, so C<mutation merge> refuses the report.
+Measure such a project in one run without C<--shard>.
+
 =head1 COMMANDS
 
 =for generated COMMANDS
@@ -1280,6 +1296,11 @@ The original file compiled without deparsed output, so the run skips the equival
 
 C<{path} does not pass a standalone syntax check, so its load failures count as compile errors>
 A source file fails a syntax check of its own, so a mutant that fails to load counts as a compile error.
+
+=item C<compiler-inputs-unknown>
+
+C<compiler inputs are unknown, so the affected sources get no stored verdict and no code comparison, and no merge accepts the report>
+A compilation may read a file that the run cannot name, so the run stores no verdict of the sources that the JSON report lists, compares none of their compiled code, and writes no measurement digest.
 
 =item C<invalid-mutant>
 

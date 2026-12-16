@@ -266,6 +266,18 @@ subtest 'the document carries the facts of the run that the schema has no place 
       'the run facts';
 };
 
+subtest 'the document lists the sources whose compiler inputs the run left unknown' => sub {
+    for my $sources ( [], [ 'lib/Calc.pm', 'lib/Unmutated.pm' ] ) {
+        my $unknown = Test::Mutation::Result->new( $result->%*, unknown_compiler_inputs => $sources );
+        my $text    = Test::Mutation::Report::Json::render( $unknown, high => 80, low => 60 );
+        is JSON::PP->new->decode($text)->{testMutation}{unknownCompilerInputs}, $sources, 'the JSON lists the sources';
+        is Test::Mutation::Report::Json::parse($text)->unknown_compiler_inputs, $sources, 'a reader restores the list';
+    }
+    my $known = Test::Mutation::Report::Json::render( $result, high => 80, low => 60 );
+    is Test::Mutation::Report::Json::parse($known)->unknown_compiler_inputs, undef,
+      'a report of known compiler inputs restores no list';
+};
+
 subtest 'render writes canonical JSON with numbers as numbers' => sub {
     my $text = Test::Mutation::Report::Json::render( $result, high => 80, low => 60 );
     is JSON::PP->new->decode($text), JSON::PP->new->decode( JSON::PP->new->canonical->encode($document) ),

@@ -55,6 +55,7 @@ has catalog_digest => ( is => 'ro', isa => Maybe [Str], default => undef );
 has measurement_digest => ( is => 'ro', isa => Maybe [ StrMatch [qr/\A[0-9a-f]{64}\z/] ],   default => undef );
 has dependency_digest  => ( is => 'ro', isa => Maybe [ StrMatch [qr/\A[0-9a-f]{64}\z/] ],   default => undef );
 has compiler_inputs    => ( is => 'ro', isa => HashRef [ StrMatch [qr/\A[0-9a-f]{64}\z/] ], default => sub { {} } );
+has unknown_compiler_inputs => ( is => 'ro', isa => Maybe [ ArrayRef [Str] ], default => undef );
 has inventory =>
   ( is => 'ro', isa => Maybe [ Dict [ mutants => Int, digest => StrMatch [qr/\A[0-9a-f]{64}\z/] ] ], default => undef );
 has started  => ( is => 'ro', isa => Num, required => 1 );
@@ -194,6 +195,13 @@ The measurement digest identifies the project inputs, selected tests, interprete
 The dependency digest identifies the external libraries observed by the original tests.
 The compiler inputs map external path digests to content digests for libraries used only in standalone compilation.
 Earlier reports lack the evidence needed to merge their shards.
+
+=head2 unknown_compiler_inputs
+
+The paths of the sources whose original compilation left its inputs unknown, in order.
+The list stays undefined for a run that names every compiler input.
+A run with a list holds no measurement digest.
+The list is empty when the compilation of a mutant alone left its inputs unknown.
 
 =head2 compiler_input_protocol, verified_measurement_digest
 

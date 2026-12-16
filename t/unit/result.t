@@ -62,6 +62,16 @@ subtest 'the supported compiler input protocol identifies which digest a reader 
     is $future->verified_measurement_digest, undef,   'unknown compiler rules cannot verify the inputs';
 };
 
+subtest 'a result lists the sources whose compiler inputs the run left unknown' => sub {
+    is result( [] )->unknown_compiler_inputs, undef, 'a run of known compiler inputs holds no list';
+    is result( [], unknown_compiler_inputs => [] )->unknown_compiler_inputs, [],
+      'the compilation of a mutant alone leaves an empty list';
+    is result( [], unknown_compiler_inputs => ['lib/A.pm'] )->unknown_compiler_inputs, ['lib/A.pm'],
+      'the list names each source';
+    isa_ok dies { result( [], unknown_compiler_inputs => 'lib/A.pm' ) }, ['Error::TypeTiny'],
+      'a result takes a list of paths alone';
+};
+
 subtest 'tally' => sub {
     my $tally = result( [qw(Killed Killed Survived Timeout)] )->tally;
     is $tally->{counts}{Killed}, 2, 'killed';

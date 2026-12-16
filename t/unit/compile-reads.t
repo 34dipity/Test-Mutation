@@ -369,4 +369,42 @@ PERL
     is [ $warm->reused, $warm->cache_mismatch ], [ 1, 0 ], 'only the independent verdict is eligible for sampling';
 };
 
+subtest 'a run names the sources whose compiler inputs stay unknown' => sub {
+    my $warning = Test::Mutation::Message::warning('compiler-inputs-unknown');
+    my $root    = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
+    write_file( "$root/lib/Fixed.pm", "package Fixed;\nuse strict;\nsub one { return \$_[0] + 1 }\n1;\n" );
+    write_file( "$root/t/sum.t",      "use Test::More tests => 1; use Fixed; is Fixed::one(1), 2;\n" );
+    my ($known) = run_fixture( $root, cache => 0, jobs => 1 );
+    is $known->unknown_compiler_inputs,                  undef, 'a run of known compiler inputs lists no source';
+    is [ grep { $_ eq $warning } $known->warnings->@* ], [],    'and the run prints no warning for them';
+    ok defined $known->measurement_digest, 'and the run keeps its measurement digest';
+
+    for my $name (qw(Versioned Dated)) {
+        my $module = "package $name;\nuse strict;\nour \$VERSION = '0.01';\nsub two { return \$_[0] + 2 }\n1;\n";
+        write_file( "$root/lib/$name.pm", $module );
+    }
+    write_file( "$root/t/sum.t", <<'PERL' );
+use Test::More tests => 3;
+use Fixed;
+use Versioned;
+use Dated;
+is Fixed::one(1),     2;
+is Versioned::two(1), 3;
+is Dated::two(1),     3;
+PERL
+    my ($unknown) = run_fixture( $root, cache => 0, jobs => 1 );
+    is $unknown->unknown_compiler_inputs, [ 'lib/Dated.pm', 'lib/Versioned.pm' ],
+      'a version line leaves the compiler inputs of its source unknown, and the result lists the sources in order';
+    is [ grep { $_ eq $warning } $unknown->warnings->@* ], [$warning], 'the run prints one warning for both sources';
+    is $unknown->measurement_digest,                       undef,      'and the run drops its measurement digest';
+};
+
+subtest 'the compilation of a mutant alone can leave the compiler inputs unknown' => sub {
+    my $reader   = \&Test::Mutation::Runner::_unknown_compiler_inputs;    ## no critic (Variables::ProtectPrivateVars)
+    my %compiled = ( 'lib/A.pm' => { inputs => {} } );
+    is scalar $reader->( { original_compile => \%compiled } ), undef, 'a run that keeps its digest lists nothing';
+    is $reader->( { original_compile => \%compiled, missing_compiler_inputs => 1 } ), [],
+      'a run that drops its digest for a mutant lists no source';
+};
+
 done_testing;
