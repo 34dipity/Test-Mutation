@@ -19,11 +19,16 @@ use Test::Mutation::Pool;
 my $bounded = Bounded::each_call( \*Test::Mutation::Pool::run, 3 );
 
 # A pool that loops can repeat a warning without end, and that output reaches the output limit of a mutation run before the bound.
-# The first warning of a process of this file therefore ends that process with a failing status.
+# No pool that ends warns a thousand times, so the thousandth warning of a process of this file ends that process with a failing status.
+# Each earlier warning goes on to the handler that the file found, or to the error stream, as it would without this handler.
+my $FLOOD    = 1000;
+my $warnings = 0;
+my $earlier  = $SIG{__WARN__};
 local $SIG{__WARN__} = sub (@message) {
-    my $warning = join q{}, @message;
-    POSIX::write( 2, $warning, length $warning );
-    POSIX::_exit(1);
+    POSIX::_exit(1)             if ++$warnings >= $FLOOD;
+    return $earlier->(@message) if ref $earlier eq 'CODE';
+    print {*STDERR} @message;
+    return;
 };
 
 my $dir = File::Temp::tempdir( CLEANUP => 1 );
