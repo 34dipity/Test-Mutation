@@ -101,15 +101,6 @@ sub exited ($pid) {
     return Test::Mutation::Error::raise( 'process-wait-failed', reason => 'the kernel returned a different child PID' );
 }
 
-signature_for has_children => ( positional => [], returns => Bool );
-
-sub has_children () {
-    my $presence = child_presence();
-    return 1 if $presence->{kind} eq 'present';
-    return 0 if $presence->{kind} eq 'empty';
-    return _wait_error( $presence->{error} );
-}
-
 signature_for child_presence => ( positional => [], returns => $CHILD_PRESENCE );
 
 sub child_presence () {
@@ -158,14 +149,11 @@ Returns true if the specified direct child has exited.
 Leaves the child's exit status available for collection.
 Raises a process wait error if the PID does not identify a child of the supervisor.
 
-=head2 has_children
-
-Returns true while the kernel reports a child of the supervisor, including an exited child awaiting collection.
-Returns false when the kernel reports C<ECHILD>.
-
 =head2 child_presence
 
 Returns a typed observation that distinguishes a present child, an empty supervisor and a failed kernel query.
+A child is present while the kernel reports one, including an exited child awaiting collection.
+The supervisor is empty when the kernel reports C<ECHILD>.
 
 =head2 children
 
