@@ -7,6 +7,7 @@ use lib 't/lib';
 use Bounded;
 use Capability;
 use FixtureProcess qw(has_exited read_pid release_script);
+use ManualClock;
 use Test::Mutation::Pool;
 
 my $dir = File::Temp::tempdir( CLEANUP => 1 );
@@ -35,9 +36,14 @@ sub task ( $path, %fields ) {
 }
 
 sub run_all ( $jobs, @tasks ) {
+    return run_with( { jobs => $jobs }, @tasks );
+}
+
+# The options are those of the pool beside its two callbacks, as the number of its tests at once and its clock.
+sub run_with ( $options, @tasks ) {
     my %result;
     Test::Mutation::Pool::run(
-        jobs => $jobs,
+        $options->%*,
         next => sub { shift @tasks },
         done => sub ( $task, $got ) { $result{ $task->{command}[-1] } = $got; return },
     );
@@ -95,27 +101,43 @@ subtest 'a test stays outside the group of the pool and can leave the group of i
     Capability::has( 'posix-processes', $^O ne 'MSWin32', 'POSIX lets a child choose a group in its own session' )
       or return;
     my $parent_group = getpgrp 0;
-    my $path         = script( 'joined.t', "my \$parent_group = $parent_group;\n" . <<'PERL' );
+
+    # The child needs longer for its start than its time limit lasts, as a child on a busy machine does.
+    my $path = script( 'joined.t', "my \$parent_group = $parent_group;\n" . <<'PERL' );
 $| = 1;
+select undef, undef, undef, 0.5;
 die "joined the driver group\n" if setpgrp 0, $parent_group;
 my $supervisor_group = getpgrp getppid;
 my $other_group = getpgrp(0) == $supervisor_group ? 0 : $supervisor_group;
 setpgrp 0, $other_group or die "cannot change group: $!\n";
 $SIG{TERM} = 'IGNORE';
 print "1..1\n# changed group\n";
+open my $ready, '>', "$0.ready" or die "open $0.ready: $!\n";
+print {$ready} $$ or die "print $0.ready: $!\n";
+close $ready or die "close $0.ready: $!\n";
 sleep 30;
 PERL
+
+    # The clock of the pool stands still until the child ignores the request to end, so the limit never meets a child that still starts.
+    # The first step reaches the time limit, and the second one the end of the grace between the request and the force.
+    my $clock = ManualClock->new(
+        steps => [
+            ManualClock::after_ready( "$path.ready", sub ( $clock, @ ) { return $clock->move(0.25) } ),
+            sub ( $clock, @ ) { return $clock->move(0.5) },
+        ]
+    );
 
     # A pool that starts a command again catches every error, so the bound ends the file instead of raising one.
     my $result = Bounded::or_exit(
         15,
         'the pool of the test that left the group of its supervisor',
-        sub { return run_all( 1, task( $path, timeout => 1 ) )->{$path} }
+        sub { return run_with( { jobs => 1, clock => $clock }, task( $path, timeout => 0.25 ) )->{$path} }
     );
     is [ $result->@{qw(timed_out passed signal errors)} ], [ 1, 0, 9, q{} ],
       'the supervisor can still kill its own unreaped child';
     like $result->{output}, qr/# changed group/, 'the child changed its group inside the session';
-    ok $result->{duration} < 10, 'without a wait for the end of its sleep';
+    is $result->{duration}, 0.75, 'the pool forces the end after the grace, without a wait for the end of the sleep';
+    is $clock->untaken,     0,    'the pool met the time limit and the end of the grace';
 };
 
 subtest 'a test that leaves a child behind does not hide the output of another test' => sub {
