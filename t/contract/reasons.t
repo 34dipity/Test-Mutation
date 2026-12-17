@@ -129,8 +129,11 @@ my $flood = "use Small;\nmy \$next = Small::next_one(2);\ndefined \$next or die 
         $options{next} = sub {
             my $task = $next->() or return;
 
-            # Scale the byte budget so the pipe fills before the independent deadline.
+            # A capture, such as the probe of the interpreter, runs without a byte budget.
             my $bytes = $task->{output_limit};
+            return $task unless defined $bytes;
+
+            # Scale the byte budget so the pipe fills before the independent deadline.
             $task->{output_limit} = int( $bytes / 4096 );
             return $task;
         };
@@ -318,6 +321,9 @@ PERL
     my $pool  = \&Test::Mutation::Pool::run;
     no warnings 'redefine';
     local *Test::Mutation::Pool::run = sub (@arguments) {
+
+        # A capture, such as the probe of the interpreter, measures nothing.
+        return $pool->(@arguments)                               if ( caller 1 )[3] eq 'Test::Mutation::Pool::capture';
         die Test::Mutation::Interrupted->new( signal => 'TERM' ) if ++$calls > 1;
         return $pool->(@arguments);
     };
