@@ -2544,14 +2544,14 @@ sub _compiler_input_digest ( $run, $path ) {
 
 sub _loaded_read_operands ( $run, $file ) {
     return $run->{module_reads}{$file} if exists $run->{module_reads}{$file};
+
+    # A module that `Config` loads from the library of the interpreter belongs to the interpreter, as a core module does.
+    return $run->{module_reads}{$file} = q{}
+      if $run->{interpreter_configuration}{ Test::Mutation::Tree::absolute($file) };
     my $bytes = _available_digest( sub { Test::Mutation::Source::read_bytes($file) } );
     return q{?} unless defined $bytes;
     my $source = Test::Mutation::Source->from_bytes( path => $file, bytes => $bytes );
-    my $reads  = _encode_read_operands( $source, $source->text );
-
-    # A module that `Config` loads from the library of the interpreter belongs to the interpreter, as a core module does.
-    $reads = q{} if $reads eq q{?} && $run->{interpreter_configuration}{ Test::Mutation::Tree::absolute($file) };
-    return $run->{module_reads}{$file} = $reads;
+    return $run->{module_reads}{$file} = _encode_read_operands( $source, $source->text );
 }
 
 # A portable Perl loads its configuration through modules of its own library, and one of them reads a file.

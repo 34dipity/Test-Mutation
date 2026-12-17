@@ -4784,7 +4784,7 @@ my %JOB_REVIEWED = (
         _encode_read_operands           => '70118416fdf30f77eaee8295e468e5de2dd840aca878cb4dbf9eb7d7aed304b7',
         _execute_jobs                   => '50e00bf1e88a95ce2be24fc71729ebc090c3c1fa7d430b9416d963d366b6d94f',
         _fresh_job                      => 'ad490cc8d58accea726debd5cdbfd3acc5954ab47cfff8f87d2abd1b885f8bcb',
-        _loaded_read_operands           => '684701d8d821a6a84d046437322f2f79672de6b0b7a8f8e4487a455341977da4',
+        _loaded_read_operands           => 'ed1cfd93609f268ffd5eb5d7c472aae1e6fd175af0c02b83ac381cd03f3d1f33',
         _measurement_jobs               => '552ac45f555e2e7094795eed5491acce156ff2d5f39a2ce443e63981a9258bf8',
         _new_copy                       => '772fb81bd7602ec8696f9a4799fd488755a5f6ff17c44129550ee6374b0b84a9',
         _next_code                      => '259fb6e77b19a58d5765ee171954d45967b3e1f8ebf97cd3e28891549eac474e',
@@ -5181,16 +5181,16 @@ sub _job_compile_rules ( $all, $body, $other ) {
             # A read operand starts with the first letter of its kind, and the syntax module names each kind by a word.
             # A module whose operands stay unknown has the mark `q` or `?` in their place.
             # The recorded operands are then never the empty text or `0`, which perl reads as no imports.
-            # A module that configures the interpreter drops the mark `?` and adds no operand.
+            # A module that configures the interpreter adds no mark and no operand, as a core module adds none.
             [
                 equals => $body->{_loaded_read_operands},
                 q[{return$run->{module_reads}{$file}ifexists$run->{module_reads}{$file};]
+                  . q[return$run->{module_reads}{$file}=q{}]
+                  . q[if$run->{interpreter_configuration}{Test::Mutation::Tree::absolute($file)};]
                   . q[my$bytes=_available_digest(sub{Test::Mutation::Source::read_bytes($file)});]
                   . q[returnq{?}unlessdefined$bytes;]
                   . q[my$source=Test::Mutation::Source->from_bytes(path=>$file,bytes=>$bytes);]
-                  . q[my$reads=_encode_read_operands($source,$source->text);]
-                  . q[$reads=q{}if$readseqq{?}&&$run->{interpreter_configuration}{Test::Mutation::Tree::absolute($file)};]
-                  . q[return$run->{module_reads}{$file}=$reads;}]
+                  . q[return$run->{module_reads}{$file}=_encode_read_operands($source,$source->text);}]
             ],
             [
                 equals => $body->{_encode_read_operands},
@@ -5198,7 +5198,7 @@ sub _job_compile_rules ( $all, $body, $other ) {
                   . q[returnTest::Mutation::Syntax::PPI::shows_compile_read($text)?q{?}:q{q}unlessdefined$reads;]
                   . q[returnjoinq{,},map{substr($_->[0],0,1).unpack('H*',$source->to_bytes($_->[1]))}@$reads;}]
             ],
-            [ count => $all, q[$run->{module_reads}], 3 ],
+            [ count => $all, q[$run->{module_reads}], 4 ],
             [
                 contains => $other->{known_statement},
                 q[push@$reads,$path=~/\A\$ENV \{ (\w+) \}\z/?[env=>$1]:[file=>substr($path,1,-1)];]

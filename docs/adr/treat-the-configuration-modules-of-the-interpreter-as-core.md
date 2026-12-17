@@ -14,17 +14,17 @@ On portable Strawberry Perl, `Config` loads `Portable` from the vendor library, 
 
 Before the baseline, the driver starts the selected interpreter once and loads `Config`.
 It lists the modules that `Config` adds from the core and vendor libraries.
-The shown read of a listed module leaves the inputs known.
+Like a core module, a listed module adds no read operand and no mark, so the inputs stay known and the code comparable.
 
 ## Alternatives
 
 Loading `Config` in the observer recorded modules that only the observer loaded.
-Keeping the read leaves reuse, same-code exclusion, and shard merges unavailable on a portable Perl.
+Keeping the read or the mark leaves reuse, same-code exclusion, or shard merges unavailable on a portable Perl.
 
 ## Consequences
 
 The run key omits the files that listed modules read, such as `portable.perl`.
-A module that `Config` loads from another directory keeps its read.
+A module that `Config` loads from another directory keeps its read and its mark.
 Each run starts one more interpreter.
 
 ## Confirmation

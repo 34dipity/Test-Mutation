@@ -225,6 +225,15 @@ subtest 'a module of the interpreter configuration keeps its reads outside the i
     is Test::Mutation::Runner::_loaded_read_operands( $run, $other ), q{?},
       'another module that shows a read stays unknown';
     is Test::Mutation::Runner::_loaded_read_operands( $run, $listed ), q{}, 'the configuration module shows no read';
+
+    my $phase        = "package Settings;\nBEGIN { observe() if 2 > 1 }\n1;\n";
+    my $phase_other  = write_file( "$area/other/Settings.pm",  $phase );
+    my $phase_listed = write_file( "$area/listed/Settings.pm", $phase );
+    $run->{interpreter_configuration}{ Test::Mutation::Tree::absolute($phase_listed) } = 1;
+    is Test::Mutation::Runner::_loaded_read_operands( $run, $phase_other ), q{q},
+      'another module with code beyond declarations keeps its mark';
+    is Test::Mutation::Runner::_loaded_read_operands( $run, $phase_listed ), q{},
+      'the configuration module adds no mark, as a core module adds none';
     ## use critic
 };
 
@@ -243,7 +252,7 @@ subtest 'a file opened by the configuration of the interpreter leaves the inputs
 require $ENV{REAL_PERL_CONFIG};
 my %copy = %Config::Config;
 untie %Config::Config;
-%Config::Config = ( %copy, vendorlibexp => $ENV{TEST_INTERPRETER_LIBRARY}, vendorarchexp => q{} );
+%Config::Config = ( %copy, vendorarchexp => $ENV{TEST_INTERPRETER_LIBRARY} );
 require InterpreterDefaults;
 1;
 PERL
