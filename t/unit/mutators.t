@@ -238,7 +238,15 @@ subtest 'a swapped call compiles' => sub {
         close $file                                                                               or die "close: $!";
         my $path = $file->filename;
         my $run  = Test::Mutation::Pool::capture( [ $^X, '-c', $path ], '.' );
-        is $run, { exit => 0, signal => 0, output => q{}, errors => match(qr/\A\Q$path\E syntax OK\r?\n\z/) },
+        is $run,
+          {
+            exit       => 0,
+            signal     => 0,
+            timed_out  => 0,
+            overflowed => 0,
+            output     => q{},
+            errors     => match(qr/\A\Q$path\E syntax OK\r?\n\z/)
+          },
           'perl compiles the file with ' . $mutant->replacement;
     }
 };
