@@ -76,6 +76,11 @@ for my $case ( [ 'Moo', '24aa5ed551a7', 'lib/Moo/_Utils.pm' ],
       [ [ $id, $file, 'CompileError', 'compile-phase' ] ],
       "$name preserves the compile-time exception by ID in any shard";
 }
+my $repeat = $records->{Readonly}{repeat};
+is [ map { $repeat->{$_}{exit} } qw(first second part-1 part-2 merged) ], [ (0) x 5 ],
+  'Readonly completes two runs in one tree, two shards, and their merge';
+is [ map { $repeat->{$_}{reused} } qw(first second) ], [ 0, 227 ], 'the second run reuses each verdict of the first';
+is $repeat->{merged}{statuses}, $repeat->{first}{statuses}, 'the merge of the shards gives the verdicts of one run';
 my $loads = RealWorld::load_counts( $runs, $records );
 note "$_: $loads->{$_}[0] failed loads in $loads->{$_}[1] probes" for sort keys $loads->%*;
 my @defaults = map { $_->name } grep { $_->profile eq 'default' } Test::Mutation::Mutator::Catalog::mutators()->@*;
