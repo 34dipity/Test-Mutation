@@ -63,4 +63,13 @@ subtest 'a capture ends a child that writes past its bound' => sub {
     ok Time::HiRes::time() - $started < 10,                     'without waiting for the child';
 };
 
+subtest 'a capture keeps every byte up to its bound and none past it' => sub {
+    my $kept =
+      sub ($result) { return [ @$result{qw(overflowed timed_out)}, length( $result->{output} . $result->{errors} ) ] };
+    my ($exact) = captured( '$| = 1; print "x" x 600; print STDERR "y" x 400; sleep 1', output_limit => 1000 );
+    is $kept->($exact), [ 0, 0, 1000 ], 'a command that writes exactly the bound and lives on keeps every byte';
+    my ($over) = captured( '$| = 1; print "x" x 600; print STDERR "y" x 401; sleep 30', output_limit => 1000 );
+    is $kept->($over), [ 1, 0, 1000 ], 'a command that writes one byte past the bound keeps the bound';
+};
+
 done_testing;

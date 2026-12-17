@@ -194,7 +194,7 @@ subtest 'the scan rejects a variable of the environment that the code names' => 
       [qw(TEMP TEST_MUTATION_SPEC_Gn TMP TMPDIR)], 'a slice and a numbered shim are closed sets of environment keys';
     is Sources::environment('my %env = ( PATH => 1 );'), ['PATH'],
       'a test-process environment assignment registers its field';
-    is Sources::environment( 'Test::Mutation::Environment::scoped( { PERL5OPT => undef, LANG => q{C} }, $code );'
+    is Sources::environment( 'Test::Mutation::Environment::scoped( { LANG => q{C}, PERL5OPT => undef }, $code );'
           . 'Test::Mutation::Environment::scoped( { map { $_ => undef } qw(TMPDIR TMP) }, $code );' ),
       [qw(LANG PERL5OPT TMP TMPDIR)], 'a scope registers each name that it sets or removes';
     is Sources::environment('my $text = "ENV";'), [], 'unrelated text names no environment key';
