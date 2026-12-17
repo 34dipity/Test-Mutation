@@ -176,6 +176,17 @@ subtest 'a live process retains its completion port cleanup boundary' => sub {
     ok !defined $weak_port, 'process destruction releases the completion port after native cleanup';
 };
 
+subtest 'a terminated job reports without waiting when it holds no process' => sub {
+    my $selector = Test::Mutation::Pool::Windows::selector();
+    my ($process) = $selector->spawn( { command => [ $^X, '-e', 'sleep 30' ], cwd => $dir, env => {} } )->@*;
+    ok !$process->drained, 'a job with a running root holds a process';
+    $process->terminate_job;
+    my $until = Time::HiRes::time() + 30;
+    Time::HiRes::sleep(0.01) while !$process->drained && Time::HiRes::time() <= $until;
+    ok $process->drained, 'the terminated job comes to hold no process';
+    is $process->exit_code, 1, 'the termination gives the root its exit code';
+};
+
 subtest 'Perl interpreter threads own independent selectors' => sub {
     return unless Capability::has( 'perl-threads', $Config{useithreads}, 'Perl interpreter threads are unavailable' );
     require threads;

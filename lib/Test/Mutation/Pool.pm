@@ -35,6 +35,11 @@ my $FORCE_SECONDS    = 5;
 my $STARTUP_ATTEMPTS = 3;
 my $CHECKPOINT_RETRY = 0.05;
 
+# A Windows job that the pool terminated holds its slot until it holds no process, and the pool looks again at this interval.
+# A root or another process that outlives the termination by the bound fails the run.
+my $JOB_LOOK_SECONDS = 0.05;
+my $JOB_STOP_SECONDS = 60;
+
 # Perl runs the handler of a signal after the system call that the signal met.
 # A signal between the last look of a turn and its wait therefore waits with it, and this bound ends such a wait.
 my $LONGEST_WAIT = 5;
@@ -275,9 +280,12 @@ sub _patience ( $pool, $now ) {
 
 # The moment at which the pool acts on a test that sends no news, and a moment passes once.
 sub _deadline ($slot) {
-    return $slot->{ended} + $DRAIN_SECONDS  if defined $slot->{status};
-    return $slot->{killed} + $FORCE_SECONDS if defined $slot->{killed};
-    return $slot->{asked} + $GRACE_SECONDS  if defined $slot->{asked};
+    return $slot->{looked} + $JOB_LOOK_SECONDS if defined $slot->{looked};
+    return $slot->{ended} + $DRAIN_SECONDS     if defined $slot->{status};
+    return $slot->{killed} + $FORCE_SECONDS    if defined $slot->{killed};
+
+    # The end of a Windows root wakes the wait through the completion port, so the wait lasts until the bound.
+    return $slot->{asked} + ( $slot->{job} ? $JOB_STOP_SECONDS : $GRACE_SECONDS ) if defined $slot->{asked};
     return $slot->{deadline};
 }
 
@@ -367,7 +375,11 @@ sub _supervise ( $pool, $slot, $now ) {
       : _overflowed( $slot, $task )                                                     ? 'overflowed'
       :                                                                                   undef;
     _ask_to_end( $pool, $slot, $now, $cause ) if defined $cause && !defined $slot->{asked};
-    return                                    if !defined $slot->{asked} || $now < $slot->{asked} + $GRACE_SECONDS;
+    if ( $slot->{job} ) {
+        _outlived('the root process of a test') if defined $slot->{asked} && $now >= $slot->{asked} + $JOB_STOP_SECONDS;
+        return;
+    }
+    return if !defined $slot->{asked} || $now < $slot->{asked} + $GRACE_SECONDS;
 
     if ( !defined $slot->{killed} ) {
         Test::Mutation::Pool::Posix::request( $slot->{process}, 'K' );
@@ -392,14 +404,12 @@ sub _overlong ( $task, $tap ) {
 }
 
 sub _ask_to_end ( $pool, $slot, $now, $cause ) {
+    $slot->{asked} = $now;
     if ( $slot->{job} ) {
         $slot->{$cause} = 1;
-        $slot->{job}->end_job;
-        $slot->{status} = $slot->{job}->exit_code << 8;
-        $slot->{ended}  = $pool->{clock}->now;
+        $slot->{job}->terminate_job;
         return;
     }
-    $slot->{asked} = $now;
     $slot->{cause} = $cause;
     Test::Mutation::Pool::Posix::request( $slot->{process}, 'T' );
     return;
@@ -411,7 +421,7 @@ sub _reaped ( $slot, $now ) {
     return 0 unless defined $exit;
     $slot->{status} = $exit << 8;
     $slot->{ended}  = $now;
-    $slot->{job}->end_job;
+    $slot->{job}->terminate_job;
     return 1;
 }
 
@@ -427,9 +437,24 @@ sub _collect ( $pool, $slot ) {
 
 # A process that left the group may hold a pipe after the test ended, so the pool reads for a while and then stops.
 sub _finished ( $slot, $now ) {
-    return 0 if !defined $slot->{status};
+    return 0 if !defined $slot->{status} || !_emptied( $slot, $now );
     return 1 if !$slot->{open};
     return $now >= $slot->{ended} + $DRAIN_SECONDS ? 1 : 0;
+}
+
+# A Windows job holds its slot until it holds no process, so no process of one test runs beside the next test of the slot.
+sub _emptied ( $slot, $now ) {
+    if ( !$slot->{job} || $slot->{job}->drained ) {
+        delete $slot->{looked};
+        return 1;
+    }
+    _outlived('a process of a test') if $now >= $slot->{ended} + $JOB_STOP_SECONDS;
+    $slot->{looked} = $now;
+    return 0;
+}
+
+sub _outlived ($process) {
+    return Test::Mutation::Error::raise( 'process-wait-failed', reason => "$process outlived the end of its job" );
 }
 
 sub _close_streams ( $pool, $slot ) {
@@ -451,7 +476,7 @@ sub _close_streams ( $pool, $slot ) {
 sub _end_all ($pool) {
     my @slots = values $pool->{slots}->%*;
     if ( $pool->{windows} ) {
-        $_->{job}->end_job for grep { $_->{job} } @slots;
+        $_->{job}->terminate_job for grep { $_->{job} } @slots;
         _close_streams( $pool, $_ ) for @slots;
         return;
     }
@@ -633,6 +658,9 @@ The supervisor signals that group and kills remaining members before it reaps th
 On supported Linux systems it also reaps descendants that the kernel assigns to it.
 When cleanup cannot establish ownership of a detached descendant, its lease keeps the workspace in place.
 On Windows the job contains the root process and all its descendants until the pool releases them.
+When the root ends or a test reaches a limit, the pool terminates the job without waiting.
+The slot of the test stays in use until the job holds no process.
+A root or another process that outlives the termination by 60 seconds fails the run with C<process-wait-failed>.
 Windows also terminates those processes when the driver exits unexpectedly and its last job handle closes.
 
 =head1 FUNCTIONS
