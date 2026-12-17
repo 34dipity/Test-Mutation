@@ -24,7 +24,8 @@ sub sites ($code) {
     my @locals = grep { $_->content eq 'local' } @{ $document->find('PPI::Token::Word') || [] };
     return [
         map { $_->line_number } grep {
-            grep { $ENVIRONMENT{ $_->symbol } } _targets($_)
+            grep { $ENVIRONMENT{ $_->symbol } }
+              _targets($_)
         } @locals
     ];
 }
