@@ -264,10 +264,13 @@ subtest 'the time limit grows with the duration of the unmodified test' => sub {
 subtest 'the tests inherit the library path and the options of the interpreter' => sub {
     my $separator = $Config{path_sep};
     my $directory = "[^$separator]+";
+
+    # Windows names the project library with backslashes.
+    my $slash = '[/\\\\]';
     my $environment =
         "use Test::More tests => 3;\nuse Small;\nis Small::next_one(2), 3, 'the next one';\n"
       . "like \$ENV{PERL5OPT}, qr{\\A%s-I\\S+/shim -MTest::Mutation::Shim::G\\d+\\z}, 'the options';\n"
-      . "like \$ENV{PERL5LIB}, qr{\\A$directory/lib%s$separator$directory/shim\\z}, 'the library path';\n";
+      . "like \$ENV{PERL5LIB}, qr{\\A$directory${slash}lib%s$separator$directory/shim\\z}, 'the library path';\n";
     my $run = sub ( $options, $library, @expected ) {
         my $root = project( 'lib/Small.pm' => $MODULE, 't/small.t' => sprintf $environment, @expected );
         local $ENV{PERL5OPT} = $options;

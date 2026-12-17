@@ -120,8 +120,11 @@ subtest 'publishing through a relative link preserves the link' => sub {
     chmod oct('640'), $published or die "set report permissions: $!";
     my $permissions = ( stat $published )[2] & oct('777');
     symlink '../published.json', $link or die "link the report: $!";
+
+    # Windows stores the target of the link with a backslash.
+    my $target = readlink $link;
     ran( 0, $project, '--format', 'json', '--jobs', 1, '--mutant', $id );
-    is readlink($link), '../published.json', 'the link keeps its target';
+    is readlink($link), $target, 'the link keeps its target';
     is( ( stat $published )[2] & oct('777'), $permissions, 'the published file keeps its access permissions' );
     is [ map { $_->{mutant}->id } report( 'json', $published )->entries->@* ], [$id],
       'the target receives the completed measurement';
