@@ -91,6 +91,7 @@ A C<method> of a class counts as a statement outside a sub.
 A read is a C<do> of a file, a file test such as C<-e>, an angle operator such as C<< <$handle> >>, a command in backticks, or one of these builtins:
 C<open>, C<sysopen>, C<opendir>, C<dbmopen>, C<read>, C<sysread>, C<readline>, C<readdir>, C<getc>, C<readlink>, C<stat>, C<lstat>, C<glob>, C<readpipe>, C<system>, and C<exec>.
 A call of C<chdir> counts as a read, because it changes the file that a relative path names.
+The variable C<$^C> and the path F<B/Deparse.pm> count as reads too, because a comparison sets the compile mode and loads the deparser.
 The operator C<< <DATA> >> counts as no read, because the file itself holds its data section.
 The inputs stay known when such code names no read in the source and in each loaded module outside the core library directories of Perl.
 A version line, a table, and a call of an imported sub keep them known.

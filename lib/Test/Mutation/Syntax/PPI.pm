@@ -282,6 +282,10 @@ sub _names_read ( $token, $call ) {
     return 0 if $text eq '<DATA>' || $token->isa('PPI::Token::Prototype');
 
     return 1 if $text =~ /\A-[a-zA-Z]\z/ || grep { $token->isa($_) } @READ_TOKEN;
+
+    # A comparison sets the compile mode and loads the deparser, so code that asks for either can differ from a test.
+    return 1 if $text =~ m{\A\$\^C\z|\bB/Deparse\b};
+
     my $code = _embedded_code( $token, $MAY_READ ) or return 1;
     return scalar grep { _shows_read( $_, 1, $call ) } @$code;
 }
@@ -1892,6 +1896,7 @@ The optional true argument also checks the file-scope statements and import hook
 Returns true when code that runs while Perl compiles or loads the text names a read.
 A read is a builtin that reads a file or runs a command, a file test, a readline, or a C<do> of a file.
 The name C<chdir> counts as a read, because the observer of the compilation resolves each path after the last change of the directory.
+The variable C<$^C> and the path F<B/Deparse.pm> count as reads, because a comparison sets the compile mode and loads the deparser.
 The operator C<< <DATA> >> counts as no read, because the text itself holds its data section.
 Such code is each statement outside a sub, each phase block, the arguments of each C<use> and C<no> line, and the bodies of C<import> and C<unimport>.
 A sub of the text joins that code when such code calls it by name, and so does code inside a string or a pattern.

@@ -13,8 +13,8 @@ The run key binds the project, the test libraries, and the environment.
 
 ## Decision
 
-Bind a compilation when compile-time code and the same-file subs that it calls show no reading builtin and no `chdir`.
-Keep the current rule for a compilation that shows one.
+Bind a compilation when compile-time code and the same-file subs that it calls show no reading builtin, `chdir`, `$^C`, or [deparser check](record-compiler-inputs-before-loading-the-deparser.md).
+Keep the current rule for every other compilation.
 Assume that all other code, `AUTOLOAD`, `DESTROY`, and evaluated strings included, reads no unbound file that changes.
 
 ## Alternatives
@@ -31,6 +31,6 @@ A verdict can outlive a change of an unbound file until a sampled recheck disagr
 
 ## Confirmation
 
-Count reused verdicts and merge two corpus shards.
-Keep the tests of embedded phases and redirected reads.
+The corpus gate counts reused verdicts and merges two shards.
+Keep the tests of embedded phases, redirected reads, and deparser checks.
 Revisit when a report shows a stale verdict.

@@ -53,6 +53,14 @@ subtest 'the compiler runs phase blocks, import hooks, and the arguments of an i
     is shows(q{no warnings do { stat 'x' };}),            1, 'the argument of a no line runs during compilation';
 };
 
+subtest 'code that asks for the compile mode or the deparser counts as a read' => sub {
+    is shows($_), 1, "$_ can tell a comparison from a test"
+      for q{our $LIMIT = $^C ? 100 : 7;}, q{use constant LIMIT => exists $INC{'B/Deparse.pm'} ? 100 : 7;},
+      q{BEGIN { $LIMIT = 100 if $INC{"B/Deparse.pm"} }};
+    is shows(q{sub f { return $^C || $INC{'B/Deparse.pm'} }}),    0, 'a sub that runs later';
+    is shows(q{our $NAME = $INC{'Sub/Util.pm'} ? 'util' : q{};}), 0, 'a check for another module';
+};
+
 subtest 'a call through a reference can reach every sub of the file' => sub {
     is shows("my \$size = sub { -s 'x' }; $_"), 1, "$_ calls a code reference"
       for '$size->();', '&$size;', '&{$size}();', 'main->$size;', '$by_name{size}(1);', 'sub { $size->() }->();';
