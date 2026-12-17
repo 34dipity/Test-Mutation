@@ -24,6 +24,15 @@ my $operands      = $ENV{TEST_MUTATION_COMPILER_READS} || q{};
 my $initial_reads = _opened( \%ENV );
 my $recorded;
 my $input_bytes;
+my $configuration = _configuration();
+
+# A portable Perl loads its configuration through modules of its distribution, and one of them reads a file.
+sub _configuration {
+    my %earlier = %INC;
+    require Config;
+    my %configured = map { $_ => 1 } grep { !exists $earlier{$_} } keys %INC;
+    return \%configured;
+}
 
 sub _absolute {
     my ($path) = @_;
@@ -91,9 +100,8 @@ sub _record {
         return if $initial_reads->{$operand} ne $current_reads->{$operand};
         $paths{ $current_reads->{$operand} } = 1;
     }
-    my $modules = _modules( \@libraries, \%paths ) or return;
-    require Config;
-    my $core = _directories( @Config::Config{qw(privlibexp archlibexp)} );    ## no critic (Variables::ProhibitPackageVars)
+    my $modules = _modules( \@libraries, \%paths, $configuration ) or return;
+    my $core    = _directories( @Config::Config{qw(privlibexp archlibexp)} );    ## no critic (Variables::ProhibitPackageVars)
     return unless $core;
     my @lines;
     for my $file ( sort keys %$modules ) {
@@ -105,13 +113,14 @@ sub _record {
 }
 
 sub _modules {
-    my ( $libraries, $paths ) = @_;
+    my ( $libraries, $paths, $configured ) = @_;
     my $observer = join( '/', split /::/, __PACKAGE__ ) . '.pm';
     my %modules;
     for my $name ( keys %INC ) {
         my $loaded = $INC{$name};
         next unless defined $loaded;
         return if ref $loaded;
+        next   if $configured->{$name};
         next   if defined $path_dependency && $name eq $path_dependency;
         my $file = _absolute($loaded);
         return unless defined $file;
@@ -182,6 +191,7 @@ During an equivalence check, the module records the source inputs before calling
 The module records additional library directories and modules loaded outside the initial search path.
 For known read-only C<open> calls, the target interpreter resolves literal paths and named environment variables.
 The driver checks the load-time code of non-core modules before it trusts a file operand read during compilation.
+The modules that C<Config> loads belong to the interpreter, so the record leaves them out even when the program loads C<Config> itself.
 Requiring any selected file also runs its file-scope code, which a standalone syntax check skips.
 The mark C<q> in place of an operand stands for code that shows no read, and it adds no file to the record.
 Such code can change what another operand names, so an operand beside the mark leaves no record.

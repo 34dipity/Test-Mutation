@@ -152,11 +152,43 @@ ok !defined compile_record( $root, 'beside', "q,$named", DIRECT_MODULE => $direc
             my ($at) = grep { $order[$_] eq $dependency } 0 .. $#order;
             last if defined $at && $at < $#order;
         }
-        $observed = Test::Mutation::CompilerInputs::_modules( [], \%paths );
+        $observed = Test::Mutation::CompilerInputs::_modules( [], \%paths, {} );
         ## use critic
     }
     is_deeply [ sort keys %$observed ], [ sort @files ], 'the private path dependency cannot hide later loaded modules';
     is_deeply [ sort keys %paths ],     [ sort @files ], 'every module outside the include roots remains an input';
+}
+
+{
+    my ( $configured, $observed, %paths, @program );
+    my $distribution = "$root/distribution";
+    my $companion    = write_file( "$distribution/ConfigCompanion.pm", "package ConfigCompanion; 1;\n" );
+    my $shadow       = write_file( "$distribution/Config.pm",          "require ConfigCompanion;\n1;\n" );
+    {
+        ## no critic (Subroutines::ProtectPrivateSubs Variables::RequireLocalizedPunctuationVars)
+        local @INC = ( $distribution, @INC );
+        local %INC = %INC;
+        delete $INC{'Config.pm'};
+        $configured = Test::Mutation::CompilerInputs::_configuration();
+
+        # A module of the program follows one of the configuration in the table, so the walk goes on after a skip.
+        %INC = ( 'Config.pm' => $shadow, 'ConfigCompanion.pm' => $companion );
+        for my $number ( 1 .. 128 ) {
+            my $name = "ProgramModule$number.pm";
+            push @program, write_file( "$root/program/$name", "package ProgramModule$number; 1;\n" );
+            $INC{$name} = $program[-1];
+            my @order = keys %INC;
+            my ($at) = grep { $order[$_] =~ /\AConfig/ } 0 .. $#order;
+            last if $at < $#order;
+        }
+        $observed = Test::Mutation::CompilerInputs::_modules( [], \%paths, $configured );
+        ## use critic
+    }
+    is_deeply [ sort keys %$configured ], [ 'Config.pm', 'ConfigCompanion.pm' ],
+      'the configuration names what Config loads';
+    is_deeply [ sort keys %$observed ], [ sort @program ],
+      'the module walk leaves out the modules of the configuration';
+    is_deeply [ sort keys %paths ], [ sort @program ], 'the files of the configuration stay outside the inputs';
 }
 
 my @optional = qw(FirstInput SecondInput);
