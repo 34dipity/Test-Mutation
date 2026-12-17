@@ -153,6 +153,10 @@ my $run = \&Test::Mutation::Runner::run;
 {
     no warnings 'redefine';
     *Test::Mutation::Runner::run = sub ( $config, $listener, @options ) {
+
+        # The signature check of the runner assigns its compiled sub to the glob at a call.
+        # The assignment stays within this call, so the glob holds the listener again once the call ends.
+        local *Test::Mutation::Runner::run = $run;
         return $run->(
             $config,
             sub ( $event, $data ) {

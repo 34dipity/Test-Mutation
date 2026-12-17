@@ -5,6 +5,7 @@ use lib 't/lib', 't/contract/lib', 't/e2e/lib';
 use Capability;
 use Fixture qw(write_file);
 use Samples;
+use Wrapped;
 use Test::Mutation::CLI;
 use Test::Mutation::Report::Json;
 use Test::Mutation::Report::Publication;
@@ -53,7 +54,7 @@ sub replaced_while_locking ($read) {
     close $request_reader or die "close parent request reader: $!";
     close $reply_writer   or die "close parent reply writer: $!";
 
-    my $directory_lock = \&Test::Mutation::Report::Publication::directory_lock;
+    my $directory_lock = Wrapped::inner( \*Test::Mutation::Report::Publication::directory_lock );
     my $failure;
     {
         no warnings 'redefine';

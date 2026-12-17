@@ -6,6 +6,7 @@ use Gate;
 use Invariants;
 use Space;
 use World;
+use Wrapped;
 use Test::Mutation::Exit;
 use Test::Mutation::Pool;
 use Test::Mutation::Tree;
@@ -16,10 +17,11 @@ use Test::Mutation::Tree;
 Capability::need( 'git', length qx{git --version 2>/dev/null}, 'the cases of --since need the git command' );
 
 # A usage error comes before the first copy and the first test, so each case counts both.
-# The first call of a checked subroutine installs its compiled form over the name, so each case wraps the names anew.
+# A checked subroutine installs its compiled form over the name at a call, so each wrapper calls the sub of Wrapped::inner and stays in place.
 sub observed_with_counts ( $argv, $root ) {
     my %started;
-    my ( $copy, $pool ) = ( \&Test::Mutation::Tree::copy, \&Test::Mutation::Pool::run );
+    my ( $copy, $pool ) =
+      ( Wrapped::inner( \*Test::Mutation::Tree::copy ), Wrapped::inner( \*Test::Mutation::Pool::run ) );
     no warnings 'redefine';
     local *Test::Mutation::Tree::copy = sub { $started{copies}++; return $copy->(@_) };
     local *Test::Mutation::Pool::run  = sub (%options) {
