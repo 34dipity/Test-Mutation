@@ -2235,7 +2235,7 @@ sub _verdict_key ( $cache, $mutant, $tests, $status, $killer ) {
 sub _source_read_operands ( $run, $path ) {
     return $run->{source_reads}{$path} if exists $run->{source_reads}{$path};
     my $source = $run->{sources}{$path};
-    return $run->{source_reads}{$path} = _encode_read_operands( $source, $source->text, 1 );
+    return $run->{source_reads}{$path} = _encode_read_operands( $source, $source->text );
 }
 
 sub _may_read_at_compile_time ( $run, $path ) {
@@ -2323,7 +2323,6 @@ sub _next_code ( $run, $job ) {
 
 sub _observe_original_inputs ( $run, $path ) {
     return if $run->{sampling_verdicts};
-    return unless $run->{config}->equivalence || defined $run->{config}->shard || $run->{options}{reports};
     return _may_read_at_compile_time( $run, $path );
 }
 
@@ -2539,7 +2538,7 @@ sub _loaded_read_operands ( $run, $file ) {
     my $bytes = _available_digest( sub { Test::Mutation::Source::read_bytes($file) } );
     return q{?} unless defined $bytes;
     my $source = Test::Mutation::Source->from_bytes( path => $file, bytes => $bytes );
-    return $run->{module_reads}{$file} = _encode_read_operands( $source, $source->text, 1 );
+    return $run->{module_reads}{$file} = _encode_read_operands( $source, $source->text );
 }
 
 sub _compiler_inputs ( $run, $tmp, $result ) {
@@ -2608,9 +2607,13 @@ sub _remember_compiler_inputs ( $run, $job, $task, $result ) {
     }
     else {
         $run->{missing_compiler_inputs} = 1 if $payload->{kind} ne 'code-mutant';
-        $result->{opaque_reads}         = 1 if length $read_operands;
-        $result->{digest}               = q{};
         $job->{unbound_compiler}        = 1;
+    }
+
+    # A setting of a test can change the program of any code beyond plain declarations, so such code keeps no digest.
+    if ( !defined $inputs || $requested{q} ) {
+        $result->{opaque_reads} = 1 if length $read_operands;
+        $result->{digest}       = q{};
     }
     return;
 }
@@ -2625,9 +2628,9 @@ sub _compiler_read_operands ( $run, $job, $original ) {
     return _encode_read_operands( $source, $text );
 }
 
-sub _encode_read_operands ( $source, $text, $check_load = 0 ) {
-    my $reads = Test::Mutation::Syntax::PPI::compile_reads( $text, $check_load );
-    return q{?} unless defined $reads;
+sub _encode_read_operands ( $source, $text ) {
+    my $reads = Test::Mutation::Syntax::PPI::compile_reads( $text, 1 );
+    return Test::Mutation::Syntax::PPI::shows_compile_read($text) ? q{?} : q{q} unless defined $reads;
     return join q{,}, map { substr( $_->[0], 0, 1 ) . unpack( 'H*', $source->to_bytes( $_->[1] ) ) } @$reads;
 }
 

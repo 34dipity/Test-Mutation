@@ -447,10 +447,14 @@ subtest 'finishing a mutant removes its source and both specifications before re
         mutant   => Test::Mutation::Select::resolve( config => $config )->mutants->[0],
         verdict  => Test::Mutation::Verdict::start(),
     };
+
+    # A source that loads nothing asks for no compilation of the original.
+    my $module = $job->{mutant}->path;
     my @events;
     my $run = {
         jobs     => 1,
         stats    => {},
+        sources  => { $module => Test::Mutation::Source->from_bytes( path => $module, bytes => "1;\n" ) },
         config   => $config,
         listener => sub ( $event, $entry ) {
             push @events, [ $event, $entry->{status}, grep { -e } @owned ];

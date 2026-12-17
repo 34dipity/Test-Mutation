@@ -82,6 +82,18 @@ subtest 'an imported module must preserve an environment-derived file operand' =
     is $at_load->(q{package Data; use Settings apply_settings(); 1;}), undef, 'an import argument can execute a helper';
 };
 
+subtest 'a declaration of literal values gives one program under every setting' => sub {
+    my $at_load =
+      sub ($text) { return scalar Test::Mutation::Syntax::PPI::compile_reads( "package Data; $text 1;", 1 ) };
+    is $at_load->($_), [], "$_ holds literal values"
+      for q{our $VERSION = '0.01';}, q{our $VERSION = 0.01;}, q{my $name = "data";}, q{our @ISA = qw(Exporter);},
+      q{our @EXPORT_OK = ( 'size', "name" );}, q{my $table = [ 'size' => 3 ];}, q{our $NAME = q(data);};
+    is $at_load->($_), undef, "$_ holds another value"
+      for q{our $VERSION = "$ENV{VERSION}";}, q{our $LIMIT = $ENV{LIMIT};}, q{our $SIZE = size();},
+      q{our $SIZE = 1 + 2;}, q{our ($SIZE) = 3;}, q{local $ENV{TABLE} = 'other';}, q{our $VERSION;},
+      q{$VERSION = '0.01';}, q{use Settings "$ENV{NAME}";};
+};
+
 subtest 'lexical changes to other features preserve native class declarations' => sub {
     my $reads = sub ($change) {
         my $source = "use experimental 'class'; $change class Model { method value { 7 } } 1;";
@@ -379,22 +391,22 @@ subtest 'a run names the sources whose compiler inputs stay unknown' => sub {
     is [ grep { $_ eq $warning } $known->warnings->@* ], [],    'and the run prints no warning for them';
     ok defined $known->measurement_digest, 'and the run keeps its measurement digest';
 
-    for my $name (qw(Versioned Dated)) {
-        my $module = "package $name;\nuse strict;\nour \$VERSION = '0.01';\nsub two { return \$_[0] + 2 }\n1;\n";
+    for my $name (qw(Sized Measured)) {
+        my $module = "package $name;\nuse strict;\nour \$SIZE = -s __FILE__;\nsub two { return \$_[0] + 2 }\n1;\n";
         write_file( "$root/lib/$name.pm", $module );
     }
     write_file( "$root/t/sum.t", <<'PERL' );
 use Test::More tests => 3;
 use Fixed;
-use Versioned;
-use Dated;
-is Fixed::one(1),     2;
-is Versioned::two(1), 3;
-is Dated::two(1),     3;
+use Sized;
+use Measured;
+is Fixed::one(1),    2;
+is Sized::two(1),    3;
+is Measured::two(1), 3;
 PERL
     my ($unknown) = run_fixture( $root, cache => 0, jobs => 1 );
-    is $unknown->unknown_compiler_inputs, [ 'lib/Dated.pm', 'lib/Versioned.pm' ],
-      'a version line leaves the compiler inputs of its source unknown, and the result lists the sources in order';
+    is $unknown->unknown_compiler_inputs, [ 'lib/Measured.pm', 'lib/Sized.pm' ],
+      'a read that a source shows leaves its compiler inputs unknown, and the result lists the sources in order';
     is [ grep { $_ eq $warning } $unknown->warnings->@* ], [$warning], 'the run prints one warning for both sources';
     is $unknown->measurement_digest,                       undef,      'and the run drops its measurement digest';
 };

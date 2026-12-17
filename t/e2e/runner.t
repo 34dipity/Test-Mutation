@@ -16,11 +16,6 @@ use Test::Mutation::Tree;
 my $MODULE = "package Small;\nuse strict;\nuse warnings;\nsub next_one { return \$_[0] + 1 }\n1;\n";
 my $TEST   = "use Test::More tests => 1;\nuse Small;\nis Small::next_one(2), 3, 'the next one';\n";
 
-# The warning of a run that leaves the compiler inputs of a source unknown.
-my $UNKNOWN_INPUTS =
-    'compiler inputs are unknown, so the affected sources get no stored verdict and no code comparison, '
-  . 'and no merge accepts the report';
-
 # What the helper reports when a run leaves its work directory, for the tests that expect one to stay.
 my $WORK_DIRECTORY = qr/\Amutation-[[:alnum:]]{6} in the temporary directory\z/;
 
@@ -189,7 +184,7 @@ subtest 'a place that the analysis leaves out is reported with its file' => sub 
       . "sub next_one { return \$_[0] + 1 }\r\n1;\r\n";
     my $root = project( 'lib/Small.pm' => $module, 'lib/Whole.pm' => $MODULE =~ s/Small/Whole/r, 't/small.t' => $TEST );
     my ($result) = run_fixture( $root, jobs => 1 );
-    is $result->warnings, [ $UNKNOWN_INPUTS, 'lib/Small.pm: the analysis left out 1 place, which has no mutant' ],
+    is $result->warnings, ['lib/Small.pm: the analysis left out 1 place, which has no mutant'],
       'the file with a string over two lines and carriage returns, and no other file';
     is $result->problems, [], 'the file itself is analyzed';
     is [ sort values statuses($result)->%* ], [ ('Killed') x 3, ('NoCoverage') x 3 ],
@@ -198,7 +193,7 @@ subtest 'a place that the analysis leaves out is reported with its file' => sub 
     my $both =
       project( 'lib/Small.pm' => $module =~ s/1;\r\n\z/my \$MORE = "a\r\nb";\r\n1;\r\n/r, 't/small.t' => $TEST );
     my ($twice) = run_fixture( $both, jobs => 1 );
-    is $twice->warnings, [ $UNKNOWN_INPUTS, 'lib/Small.pm: the analysis left out 2 places, which have no mutant' ],
+    is $twice->warnings, ['lib/Small.pm: the analysis left out 2 places, which have no mutant'],
       'two places in one file';
 };
 
@@ -300,7 +295,8 @@ subtest 'warnings come once each and in the order of their text' => sub {
     is $result->warnings,
       [
         '--in-place uses the module hook, which can miss absolute paths and child processes',
-        $UNKNOWN_INPUTS,
+        'compiler inputs are unknown, so the affected sources get no stored verdict and no code comparison, '
+          . 'and no merge accepts the report',
         'lib/Bound.pm does not pass a standalone syntax check, so its load failures count as compile errors',
         't/first.t loads lib/Small.pm around the hook and cannot detect its mutants',
         't/second.t loads lib/Small.pm around the hook and cannot detect its mutants',

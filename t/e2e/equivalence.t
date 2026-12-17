@@ -64,6 +64,35 @@ subtest 'a file that does not compile on its own keeps its survivors and warns' 
       'the result lists the file among the unknown compiler inputs';
 };
 
+subtest 'a mutant that only a setting of a test brings to life stays a survivor' => sub {
+    my $project = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
+    my $setting = "use constant STRICT => \$ENV{TEST_STRICT_SETTING} ? 1 : 0;\n";
+    write_file( "$project/lib/Setting.pm", "package Setting;\n${setting}1;\n" );
+    write_file( "$project/lib/Own.pm",     <<"PERL" );
+package Own;
+${setting}sub accepts { return STRICT && \$_[0] > 5 ? 0 : 1 }
+1;
+PERL
+    write_file( "$project/lib/Loaded.pm", <<'PERL' );
+package Loaded;
+use Setting ();
+sub accepts { return Setting::STRICT && $_[0] > 5 ? 0 : 1 }
+1;
+PERL
+    my $check = "use Own;\nuse Loaded;\nuse Test::More tests => 2;\n";
+    for my $strict ( 0, 1 ) {
+        my $expected = 1 - $strict;
+        write_file( "$project/t/strict-$strict.t",
+            "BEGIN { \$ENV{TEST_STRICT_SETTING} = $strict }\n${check}is \$_->can('accepts')->(9), $expected for qw(Own Loaded);\n"
+        );
+    }
+    my ($result) = run_fixture( $project, enable => ['comparison-boundary'] );
+    my $statuses = statuses($result);
+    is $result->unknown_compiler_inputs, undef, 'the run names every compiler input';
+    is [ map { $statuses->{"lib/$_.pm:3 replaced > with >="} } qw(Own Loaded) ], [ ('Survived') x 2 ],
+      'the strict test runs the changed comparison, and no test looks at its boundary';
+};
+
 subtest 'a mutant that no test reaches is compared too' => sub {
     my $project = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
 

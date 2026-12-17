@@ -4781,10 +4781,10 @@ my %JOB_REVIEWED = (
         _confirmation_transition        => 'b0418c1c4023f1a8d774b809a9c0fbd9dbd34db67495cf5b707538ad64ed3820',
         _control_copy                   => 'e5249a5923a7bf214353e771bbef0641a33b3fa80c56721b1fe178b42267f51c',
         _discard_detector               => '27f980a957d865871aaf6ccf5d106c4f079e4110060d111e3b4258dde74f1571',
-        _encode_read_operands           => 'efd8726e7ee9482e4108a3d9510d8bcd84d947be208b1d1de04b1d97956f4479',
+        _encode_read_operands           => '70118416fdf30f77eaee8295e468e5de2dd840aca878cb4dbf9eb7d7aed304b7',
         _execute_jobs                   => '50e00bf1e88a95ce2be24fc71729ebc090c3c1fa7d430b9416d963d366b6d94f',
         _fresh_job                      => 'ad490cc8d58accea726debd5cdbfd3acc5954ab47cfff8f87d2abd1b885f8bcb',
-        _loaded_read_operands           => '8bc108196bb533f71b4cbe5a8b93dd4e4bbe02db755248d935b2ae9497058c1d',
+        _loaded_read_operands           => 'fc1c8361bfc837b5a6d3e3977e552a09a02a5fb137bf0e836c082b79104e0a1d',
         _measurement_jobs               => '552ac45f555e2e7094795eed5491acce156ff2d5f39a2ce443e63981a9258bf8',
         _new_copy                       => '772fb81bd7602ec8696f9a4799fd488755a5f6ff17c44129550ee6374b0b84a9',
         _next_code                      => '259fb6e77b19a58d5765ee171954d45967b3e1f8ebf97cd3e28891549eac474e',
@@ -4792,7 +4792,7 @@ my %JOB_REVIEWED = (
         _observation_release_transition => 'aacfda8a3a5a030029383c09160651ae6141717d9904f0ccebadf467fc38d76b',
         _publish_finished               => 'a6f916327c1126fa4f9c51f50eb58896899b50e83b8983362dcda60cd4d82486',
         _record_observation             => '48934dc359f6932d1867af918c67a89661198f908851cd1adf628954ad292fac',
-        _remember_compiler_inputs       => '280396c8fc50024119838224d9db1d19e16d64e0d223cd4231fa3246da63e39a',
+        _remember_compiler_inputs       => '2d58b6c94a1fdad4cec45a18dbad1d1e7cb681c70a5e7297c4cdd2b00bb60e17',
         _save_observation               => '53d33f3e2cba55d4803e22ae2982040728df01849ab5dbe30c1b33062f236d6d',
         _scheduled_result               => 'cddb59b8e701cd26865a06ccdcf02fac9eb69e2172dfd1d038808bc3b7d832d2',
         _start_job                      => '613d53ce4c29a0de858f5f6174cb7151ef9867f1fe689f5fee43aa092d795fbc',
@@ -5179,6 +5179,7 @@ sub _job_compile_rules ( $all, $body, $other ) {
             [ count => $all, q[$result->{module_reads}], 4 ],
 
             # A read operand starts with the first letter of its kind, and the syntax module names each kind by a word.
+            # A module whose operands stay unknown has the mark `q` or `?` in their place.
             # The recorded operands are then never the empty text or `0`, which perl reads as no imports.
             [
                 equals => $body->{_loaded_read_operands},
@@ -5186,11 +5187,12 @@ sub _job_compile_rules ( $all, $body, $other ) {
                   . q[my$bytes=_available_digest(sub{Test::Mutation::Source::read_bytes($file)});]
                   . q[returnq{?}unlessdefined$bytes;]
                   . q[my$source=Test::Mutation::Source->from_bytes(path=>$file,bytes=>$bytes);]
-                  . q[return$run->{module_reads}{$file}=_encode_read_operands($source,$source->text,1);}]
+                  . q[return$run->{module_reads}{$file}=_encode_read_operands($source,$source->text);}]
             ],
             [
                 equals => $body->{_encode_read_operands},
-                q[{my$reads=Test::Mutation::Syntax::PPI::compile_reads($text,$check_load);returnq{?}unlessdefined$reads;]
+                q[{my$reads=Test::Mutation::Syntax::PPI::compile_reads($text,1);]
+                  . q[returnTest::Mutation::Syntax::PPI::shows_compile_read($text)?q{?}:q{q}unlessdefined$reads;]
                   . q[returnjoinq{,},map{substr($_->[0],0,1).unpack('H*',$source->to_bytes($_->[1]))}@$reads;}]
             ],
             [ count => $all, q[$run->{module_reads}], 3 ],

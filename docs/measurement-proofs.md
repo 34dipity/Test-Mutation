@@ -75,6 +75,8 @@ The key covers every input that a test outcome reads.
 `_original_key` refuses a test that loads a path outside the run sources or lacks a digest.
 Reuse compares recorded compiler inputs and refuses a record without them when the mutated file may read at compile time.
 A file that `_may_read_at_compile_time` clears reads no compiler inputs, and the answer depends only on the mutation.
+Code that runs while Perl compiles or loads a file reads a changing file outside the record only where `shows_compile_read` finds the name of a read.
+The premise covers the code that the function leaves out: subs of other files, the callbacks that they call, `AUTOLOAD`, `DESTROY`, and evaluated strings.
 A Killed verdict depends only on the tests through its detector.
 The model's verdict stands for the deterministic record fields, so the reused duration stays outside the claim.
 
@@ -244,6 +246,7 @@ The test still loads nothing of the mutant, and it observes what it observed on 
 `CleanBaseline` asks for a passing baseline run without an anomaly.
 `LoadsButNeverReaches` asks for a complete line trace, a mutant that compiles, and a passing run.
 `sameObservationsSameVerdict` takes equal observations as its premise `sameCode`.
+The run compares compiled code for plain declarations alone, because a setting of a test can give other code another program.
 `detectorWithDeterminism` takes a trial that repeats the observation of the normal order as its premise `determinism`.
 Lean checks each conclusion from its premises, and the premises remain properties of the tests of each project.
 

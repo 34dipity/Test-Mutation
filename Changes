@@ -8,7 +8,7 @@ Revision history for Test-Mutation
     - After a change, try the test that detected a mutant before its other covering tests, unless `--no-detector-trials` is given.
     - Find the detector of a mutant that an edit on an earlier line moved, and try a new or changed test on a survivor first.
     - Reject shard merges when compiler inputs or the driver's parser versions differ.
-    - Warn when a source leaves its compiler inputs unknown, as a version line does, and name the lost reuse, code comparison, and shard merge.
+    - Warn when code that runs while a source compiles or loads shows a read, as a file test does, and name the lost reuse, code comparison, and shard merge.
     - Open a mutant's diff by identifier from the SQLite index and inspect its last measured verdict.
     - Apply the same score threshold to runs, merged shards, and Perl assertions, and pass it only when the score meets it with every timeout counted as undetected.
     - After adding a test, use `mutation run --undetected` to recheck surviving and uncovered mutants.
