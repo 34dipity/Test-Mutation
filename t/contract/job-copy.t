@@ -14,6 +14,12 @@ use Test::Mutation::Source;
 use Test::Mutation::Workspace;
 use Test::Mutation::Workspace::Slot;
 
+# The runner classifies the built copies of a source and then installs the new bytes in the source and its twins.
+sub place ( $tree, $file, $before, $after ) {
+    my $products = Test::Mutation::Workspace::Slot::products( $tree, $file, $before );
+    return Test::Mutation::Workspace::Slot::install( $tree, $file, $after, $products->{twins} );
+}
+
 my $root     = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
 my $original = "package Example;\r\nsub answer { 42 }\r\n1;\r\n";
 my $mutant   = $original =~ s/42/43/r;
@@ -21,7 +27,7 @@ my $path     = 'lib/Example.pm';
 write_file( "$root/$path",      $original );
 write_file( "$root/blib/$path", $original );
 chmod oct '444', "$root/blib/$path" or die "chmod: $!";
-my $placed = Test::Mutation::Workspace::Slot::place( $root, $path, $original, $mutant );
+my $placed = place( $root, $path, $original, $mutant );
 is $placed, [ $path, "blib/$path" ], 'the job receives the mutant in its source and the identical built module';
 is Test::Mutation::Source::read_bytes("$root/$_"), $mutant, "exact new bytes in $_" for $placed->@*;
 is( ( ( stat "$root/blib/$path" )[2] & oct '777' ), oct '444', 'a read-only copy keeps its mode' );
@@ -29,18 +35,18 @@ my $outside = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
 write_file( "$outside/Shared.pm", $original );
 symlink $outside, "$root/shared" or die "link: $!";
 my $bad =
-  Raised::error( sub { Test::Mutation::Workspace::Slot::place( $root, 'shared/Shared.pm', $original, $mutant ) } );
+  Raised::error( sub { place( $root, 'shared/Shared.pm', $original, $mutant ) } );
 is $bad->[1], 'file-unwritable',                                        'a linked parent cannot write outside the job';
 is Test::Mutation::Source::read_bytes("$outside/Shared.pm"), $original, 'the external source keeps its bytes';
 symlink "$outside/Shared.pm", "$root/lib/Shared.pm" or die "link: $!";
-Test::Mutation::Workspace::Slot::place( $root, 'lib/Shared.pm', $original, $mutant );
+place( $root, 'lib/Shared.pm', $original, $mutant );
 ok !-l "$root/lib/Shared.pm", 'an atomic replacement detaches a linked file';
 is Test::Mutation::Source::read_bytes("$outside/Shared.pm"),  $original, 'external bytes remain original';
 is Test::Mutation::Source::read_bytes("$root/lib/Shared.pm"), $mutant,   'the private file has the changed bytes';
 subtest 'invalid replacement bytes are rejected before a file is replaced' => sub {
     my $tree = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
     write_file( "$tree/Target.pm", $original );
-    like dies { Test::Mutation::Workspace::Slot::place( $tree, 'Target.pm', $original, [] ) },
+    like dies { place( $tree, 'Target.pm', $original, [] ) },
       qr/type constraint "Str"/, 'the placement boundary requires source bytes';
     is Test::Mutation::Source::read_bytes("$tree/Target.pm"), $original, 'the private file retains the original bytes';
 };
@@ -59,7 +65,7 @@ subtest 'built commands keep their installation-specific interpreter and source 
         write_file( "$tree/$case->[0]", $case->[1] );
         chmod oct '751', "$tree/$case->[0]" or die $!;
     }
-    is Test::Mutation::Workspace::Slot::place( $tree, 'bin/tool', $source, $changed ),
+    is place( $tree, 'bin/tool', $source, $changed ),
       [qw(bin/tool blib/bin/tool blib/script/tool)], 'all matching executable copies are returned in order';
     is Test::Mutation::Source::read_bytes("$tree/blib/script/tool"),
       "#!/opt/perl\nprint 11;\n", 'only the body changes below an installed shebang';
@@ -71,14 +77,14 @@ subtest 'built commands keep their installation-specific interpreter and source 
         write_file( "$tree/bin/tool",         $source );
         write_file( "$tree/blib/script/tool", $other );
         write_file( "$tree/blib/bin/tool",    $other );
-        is Test::Mutation::Workspace::Slot::place( $tree, 'bin/tool', $source, $changed ), ['bin/tool'],
+        is place( $tree, 'bin/tool', $source, $changed ), ['bin/tool'],
           'a generated command with different content is outside the placement';
         is Test::Mutation::Source::read_bytes("$tree/blib/script/tool"), $other,
           'the unmatched script retains its bytes';
     }
     write_file( "$tree/lib/Installer.pm",      $source );
     write_file( "$tree/blib/lib/Installer.pm", $installed );
-    is Test::Mutation::Workspace::Slot::place( $tree, 'lib/Installer.pm', $source, $changed ),
+    is place( $tree, 'lib/Installer.pm', $source, $changed ),
       ['lib/Installer.pm'], 'interpreter rewriting applies only to executable directories';
 };
 
@@ -178,10 +184,10 @@ subtest 'an installed command without a blib/bin entry receives the changed byte
     my $tree = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
     write_file( "$tree/bin/tool",         $original );
     write_file( "$tree/blib/script/tool", $original );
-    is Test::Mutation::Workspace::Slot::place( $tree, 'bin/tool', $original, $mutant ),
+    is place( $tree, 'bin/tool', $original, $mutant ),
       [qw(bin/tool blib/script/tool)], 'an absent candidate does not hide a later installed command';
     is Test::Mutation::Source::read_bytes("$tree/blib/script/tool"), $mutant, 'the installed command uses the mutant';
-    like dies { Test::Mutation::Workspace::Slot::place( $tree, 'bin/tool', $original, {} ) },
+    like dies { place( $tree, 'bin/tool', $original, {} ) },
       qr/Str|parameter/i, 'a reference cannot be installed as source bytes';
 };
 
@@ -196,7 +202,7 @@ subtest 'a placement writes bytes through a staging handle with a preexisting en
         return $temporary;
     };
     my $bytes = "mutant:\x{ff}\r\n";
-    Test::Mutation::Workspace::Slot::place( $tree, 'Source.pm', $original, $bytes );
+    place( $tree, 'Source.pm', $original, $bytes );
     is Test::Mutation::Source::read_bytes("$tree/Source.pm"), $bytes, 'a staging layer cannot transcode the source';
 };
 
@@ -204,20 +210,19 @@ subtest 'a failed placement leaves a typed error and the original bytes' => sub 
     my $tree = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
     write_file( "$tree/lib/Present.pm", $original );
     my $absent =
-      Raised::error( sub { Test::Mutation::Workspace::Slot::place( $tree, 'lib/Missing.pm', $original, $mutant ) } );
+      Raised::error( sub { place( $tree, 'lib/Missing.pm', $original, $mutant ) } );
     is $absent->[1], 'file-unreadable', 'an absent target is refused before replacement';
     my $target = 'lib/build/generated/Module.pm';
     write_file( "$tree/$target", $original );
     rename "$tree/lib/build", "$tree/lib/moved" or die "move the build directory: $!";
-    my $moved = Raised::error( sub { Test::Mutation::Workspace::Slot::place( $tree, $target, $original, $mutant ) } );
+    my $moved = Raised::error( sub { place( $tree, $target, $original, $mutant ) } );
     is $moved->[1], 'file-unwritable', 'placement fails when the target directory can no longer be resolved';
     is Test::Mutation::Source::read_bytes("$tree/lib/moved/generated/Module.pm"), $original,
       'the relocated source keeps its original bytes';
     {
         no warnings 'redefine';
         local *File::Temp::new = sub { die "storage unavailable\n" };
-        my $failed = Raised::error(
-            sub { Test::Mutation::Workspace::Slot::place( $tree, 'lib/Present.pm', $original, $mutant ) } );
+        my $failed = Raised::error( sub { place( $tree, 'lib/Present.pm', $original, $mutant ) } );
         is $failed->[1], 'file-unwritable', 'a staging-file failure names the operation';
         like $failed->[2], qr/storage unavailable/, 'the storage diagnostic is retained';
     }
@@ -238,21 +243,21 @@ subtest 'a failing write, mode change or rename preserves the existing entry' =>
         my @warnings;
         local $SIG{__WARN__} = sub { push @warnings, @_ };
         my $error =
-          Raised::error( sub { Test::Mutation::Workspace::Slot::place( $tree, 'Module.pm', $original, $mutant ) } );
+          Raised::error( sub { place( $tree, 'Module.pm', $original, $mutant ) } );
         is $error->[1], 'file-unwritable', 'an unwritable staging handle cannot replace the target';
     }
     {
         no warnings 'redefine';
         local *File::Temp::filename = sub { return "$tree/no-such-staging-file" };
         my $error =
-          Raised::error( sub { Test::Mutation::Workspace::Slot::place( $tree, 'Module.pm', $original, $mutant ) } );
+          Raised::error( sub { place( $tree, 'Module.pm', $original, $mutant ) } );
         is $error->[1], 'file-mode-unsettable', 'the install verifies the permission change before rename';
     }
     is Test::Mutation::Source::read_bytes("$tree/Module.pm"), $original,
       'failed writes and mode changes preserve the original source';
     mkdir "$tree/Changed.pm" or die "mkdir: $!";
     my $error =
-      Raised::error( sub { Test::Mutation::Workspace::Slot::place( $tree, 'Changed.pm', $original, $mutant ) } );
+      Raised::error( sub { place( $tree, 'Changed.pm', $original, $mutant ) } );
     is $error->[1], 'file-unrenamable', 'a directory appearing at the target blocks the rename';
     ok -d "$tree/Changed.pm", 'a different filesystem entry remains intact';
 };

@@ -48,13 +48,6 @@ sub twins ( $root, $path, $original ) {
     return _classify_products( $root, $path, $original )->{twins};
 }
 
-signature_for place => ( positional => [ Str, Str, Str, Str ], returns => ArrayRef [Str] );
-
-sub place ( $root, $path, $original, $mutant ) {
-    my $built = _classify_products( $root, $path, $original );
-    return install( $root, $path, $mutant, $built->{twins} );
-}
-
 signature_for install => ( positional => [ Str, Str, Str, HashRef [Str] ], returns => ArrayRef [Str] );
 
 sub install ( $root, $path, $mutant, $headers ) {
@@ -124,11 +117,7 @@ Returns the relative paths of matching built files and any replacement interpret
 
 =head2 install
 
-Installs the new bytes in the source and the matching products listed by C<products>.
-
-=head2 place
-
-Replaces the source and matching built copies with the supplied bytes and returns their relative paths.
+Installs the new bytes in the source and the matching products listed by C<products>, and returns their relative paths.
 The replacement preserves executable and read-only modes.
 On Windows, a read-only destination requires the FileRenameInfoEx operation with C<FILE_RENAME_FLAG_IGNORE_READONLY_ATTRIBUTE>.
 Windows 10 version 1809 and Windows Server 2019 introduced the flag.
