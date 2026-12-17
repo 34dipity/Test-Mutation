@@ -5,6 +5,7 @@ use lib 't/e2e/lib', 't/contract/lib', 't/lib';
 use Fixture        qw(copy_of with_driver_shims write_file);
 use FixtureProcess qw(deliver_signal);
 use World;
+use Wrapped;
 use Test::Mutation;
 use Test::Mutation::Store;
 
@@ -20,10 +21,10 @@ sub traced ($operation) {
         sites         => []
     );
     my $connect = Test::Mutation::Store->can('_connect');
-    my $sites   = Test::Mutation::Store->can('of_paths');
+    my $sites   = Wrapped::inner( \*Test::Mutation::Store::of_paths );
     my $fetch   = DBI::st->can('fetchrow_arrayref');
     my $json    = JSON::PP->new;
-    my $save    = Test::Mutation::Store->can('save');
+    my $save    = Wrapped::inner( \*Test::Mutation::Store::save );
     my $phase   = {};
     no warnings 'redefine';
     local *DBI::st::fetchrow_arrayref = sub ( $statement, @args ) {

@@ -200,7 +200,7 @@ run = "gitleaks dir --no-banner ."
 [tasks.test-release-tools]
 description = "Test release proposals, PAUSE uploads, and GitHub draft recovery"
 tools = { node = "26.15.0", rust = "1.100.1" }
-env = { HARNESS_PERL_SWITCHES = "-Mlib=t/lib -MNoUncapturedWarnings -MNoVanishedSharedTemporaries" }
+env = { HARNESS_PERL_SWITCHES = "-Mlib=t/lib -MNoUncapturedWarnings -MNoVanishedSharedTemporaries -MNoLostWrappers" }
 run = [
   '''
   set -eu
@@ -218,7 +218,7 @@ run = [
 [tasks.test-viewer]
 description = "Compare the score of the bundled report viewer with the score of each report"
 tools = { node = "26.15.0" }
-env = { HARNESS_PERL_SWITCHES = "-Mlib=t/lib -MNoUncapturedWarnings -MNoVanishedSharedTemporaries" }
+env = { HARNESS_PERL_SWITCHES = "-Mlib=t/lib -MNoUncapturedWarnings -MNoVanishedSharedTemporaries -MNoLostWrappers" }
 run = "prove -l xt/viewer"
 
 [tasks.campaign-architectures]

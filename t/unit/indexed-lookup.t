@@ -6,6 +6,7 @@ use lib 't/e2e/lib', 't/contract/lib', 't/lib';
 use BoundedCommandCapture qw(capture_command);
 use Fixture               qw(copy_of write_file);
 use World;
+use Wrapped;
 use Test::Mutation::Mutant::Generator;
 use Test::Mutation::Report::Json;
 use Test::Mutation::Runner;
@@ -36,7 +37,7 @@ subtest 'an updated analysis rule appears in the catalog while previous verdicts
     write_file( "$project/t/values.t",
         "use Test::More tests => 1;\nuse Span;\nis_deeply [Span::values()], [1, 2, 3];\n" );
     my $config   = Test::Mutation::Settings::of_call( { root => $project, profile => 'extended', jobs => 1 } );
-    my $generate = Test::Mutation::Mutant::Generator->can('generate');
+    my $generate = Wrapped::inner( \*Test::Mutation::Mutant::Generator::generate );
     my $prior;
     {
         no warnings 'redefine';

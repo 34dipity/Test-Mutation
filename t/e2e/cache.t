@@ -120,13 +120,9 @@ subtest 'changing whether Perl can compare a mutant invalidates its old equivale
     my ($ignored)  = grep { defined $_->{reason} && $_->{reason} eq 'same-code-as-original' } $before->entries->@*;
     my $id         = $ignored->{mutant}->id;
     my $comparable = Test::Mutation::Mutant->can('comparable');
-    my $sample     = Test::Mutation::Store->can('sample');
     no warnings 'redefine';
     local *Test::Mutation::Mutant::comparable = sub ($mutant) {
         return $mutant->id eq $id ? 0 : $comparable->($mutant);
-    };
-    local *Test::Mutation::Store::sample = sub ( $ids, $seed ) {
-        return $sample->( [ grep { $_ ne $id } @$ids ], $seed );
     };
     my ($fresh)    = run_fixture( $project, cache => 0 );
     my ($warm)     = run_fixture( $project, cache => 1 );

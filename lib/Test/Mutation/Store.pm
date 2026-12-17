@@ -72,16 +72,6 @@ sub format_version () {
     return $FORMAT;
 }
 
-signature_for sample => ( positional => [ ArrayRef [Str], Str ], returns => ArrayRef [Str] );
-
-sub sample ( $ids, $seed ) {
-    my $count   = scalar @$ids;
-    my $take    = List::Util::min( $count, List::Util::max( 3, POSIX::ceil( $count / 50 ) ) );
-    my %rank    = map  { $_ => Test::Mutation::Store::Key::digest( $seed, $_ ) } @$ids;
-    my @ordered = sort { $rank{$a} cmp $rank{$b} || $a cmp $b } @$ids;
-    return [ @ordered[ 0 .. $take - 1 ] ];
-}
-
 sub _rotating_sample ( $ids, $sequence ) {
     my @ordered = sort @$ids;
     my $count   = scalar @ordered;
@@ -611,11 +601,6 @@ With that argument the writer returns true after a commit or false when a busy d
 
 Returns the schema version included in the measurement fingerprint.
 
-=head2 sample
-
-Selects one reusable verdict for every fifty, rounded up, with at least three when available.
-The seed changes the selection between runs.
-
 =head2 verification_snapshot
 
 Returns requested reusable verdicts and their cache content generation from one SQLite transaction snapshot.
@@ -626,6 +611,7 @@ Returns the token, cache content generation, and mutant identifiers of the pendi
 The required third argument is the generation returned by L</verification_snapshot>.
 Returns C<undef> without changing pending state when cache content changed after the snapshot.
 The first call for an inventory records a new sample in the SQLite store.
+A sample holds one reusable verdict for every fifty, rounded up, with at least three when available.
 A later call returns the same sample until L</finish_verification> completes it.
 Consecutive completed samples cover a stable inventory within one rotation while its cache content is unchanged.
 

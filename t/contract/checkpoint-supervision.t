@@ -3,8 +3,9 @@ use Test2::V0;
 use File::Temp  ();
 use POSIX       ();
 use Time::HiRes ();
-use lib 't/e2e/lib';
+use lib 't/e2e/lib', 't/lib';
 use Fixture qw(write_file);
+use Wrapped;
 use Test::Mutation;
 use Test::Mutation::Select;
 use Test::Mutation::Settings;
@@ -69,7 +70,7 @@ sub hold_until_drained ($path) {
 }
 
 my ( $locker, @published );
-my $checkpoints = Test::Mutation::Store->can('checkpoints');
+my $checkpoints = Wrapped::inner( \*Test::Mutation::Store::checkpoints );
 my $result;
 {
     no warnings 'redefine';

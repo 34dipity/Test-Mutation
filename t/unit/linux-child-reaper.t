@@ -165,23 +165,21 @@ subtest 'nonconsuming waits distinguish running, exited and absent children' => 
         {},
         proc_files(q{}),
         sub {
-            ok !Test::Mutation::Pool::Linux::exited(42),     'an interrupted poll retries and observes a live child';
-            ok Test::Mutation::Pool::Linux::exited(42),      'the child exited';
-            ok Test::Mutation::Pool::Linux::exited(42),      'observing an exit preserves its wait status';
-            ok Test::Mutation::Pool::Linux::has_children(),  'a running child remains';
-            ok Test::Mutation::Pool::Linux::has_children(),  'an exited child still needs reaping';
-            ok !Test::Mutation::Pool::Linux::has_children(), 'ECHILD establishes that no children remain';
-            for my $query (
-                sub { Test::Mutation::Pool::Linux::exited(42) },
-                sub { Test::Mutation::Pool::Linux::exited(42) },
-                \&Test::Mutation::Pool::Linux::has_children
-              )
-            {
-                my $error = dies { $query->() };
+            ok !Test::Mutation::Pool::Linux::exited(42), 'an interrupted poll retries and observes a live child';
+            ok Test::Mutation::Pool::Linux::exited(42),  'the child exited';
+            ok Test::Mutation::Pool::Linux::exited(42),  'observing an exit preserves its wait status';
+            is Test::Mutation::Pool::Linux::child_presence(), { kind => 'present' }, 'a running child remains';
+            is Test::Mutation::Pool::Linux::child_presence(), { kind => 'present' },
+              'an exited child still needs reaping';
+            is Test::Mutation::Pool::Linux::child_presence(), { kind => 'empty' },
+              'ECHILD establishes that no children remain';
+            for my $case ( 'a missing child', 'an unexpected PID' ) {
+                my $error = dies { Test::Mutation::Pool::Linux::exited(42) };
                 isa_ok $error, 'Test::Mutation::Error';
-                is $error->id, 'process-wait-failed',
-                  'an unexpected PID, missing child or failed wait has a typed error';
+                is $error->id, 'process-wait-failed', "$case has a typed error";
             }
+            is Test::Mutation::Pool::Linux::child_presence(), { kind => 'failed', error => Errno::EPERM() },
+              'a failed wait keeps the error of the kernel';
             return;
         }
     );
@@ -189,7 +187,7 @@ subtest 'nonconsuming waits distinguish running, exited and absent children' => 
 };
 
 subtest 'observation refuses invalid identifiers and unsupported ABIs before a kernel call' => sub {
-    for my $name (qw(adopt has_children child_presence children child_snapshot)) {
+    for my $name (qw(adopt child_presence children child_snapshot)) {
         my $query = Test::Mutation::Pool::Linux->can($name);
         isa_ok dies { $query->(42) }, ['Error::TypeTiny::WrongNumberOfParameters'], "$name takes no PID";
     }
@@ -198,11 +196,13 @@ subtest 'observation refuses invalid identifiers and unsupported ABIs before a k
             with_linux( {}, proc_files(q{}), sub { Test::Mutation::Pool::Linux::exited($pid) } )
         }, ['Error::TypeTiny::Assertion'], 'a reserved or out-of-range PID has no specific wait';
     }
-    for my $query ( sub { Test::Mutation::Pool::Linux::exited(42) }, \&Test::Mutation::Pool::Linux::has_children ) {
-        my $error = dies { with_linux( { archname => 's390x-linux' }, proc_files(q{}), $query ) };
-        isa_ok $error, 'Test::Mutation::Error';
-        is $error->id, 'process-wait-failed', 'a different ABI cannot issue either wait system call';
-    }
+    my $error = dies {
+        with_linux( { archname => 's390x-linux' }, proc_files(q{}), sub { Test::Mutation::Pool::Linux::exited(42) } )
+    };
+    isa_ok $error, 'Test::Mutation::Error';
+    is $error->id, 'process-wait-failed', 'a different ABI cannot wait for one child';
+    is with_linux( { archname => 's390x-linux' }, proc_files(q{}), \&Test::Mutation::Pool::Linux::child_presence ),
+      { kind => 'failed', error => Errno::ENOSYS() }, 'a different ABI cannot ask for the presence of a child';
 };
 
 subtest 'adoption falls back only after undoing an unconfirmed change' => sub {
