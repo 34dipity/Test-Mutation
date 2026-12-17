@@ -2323,7 +2323,6 @@ sub _next_code ( $run, $job ) {
 
 sub _observe_original_inputs ( $run, $path ) {
     return if $run->{sampling_verdicts};
-    return unless $run->{config}->equivalence || defined $run->{config}->shard || $run->{options}{reports};
     return _may_read_at_compile_time( $run, $path );
 }
 
