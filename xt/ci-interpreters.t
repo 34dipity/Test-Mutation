@@ -28,6 +28,7 @@ is $windows->{'runs-on'}, 'windows-2025', 'the installed Windows driver runs on 
 my @windows_steps = @{ $windows->{steps} || [] };
 ok scalar( grep { ( $_->{with}{distribution} || q{} ) eq 'strawberry' } @windows_steps ),
   'the native build uses Strawberry Perl';
+cmp_ok $windows->{'timeout-minutes'} || 0, '>=', 25, 'the Windows job has room for a slower runner';
 my $smoke = join "\n", map { $_->{run} || q{} } @windows_steps;
 like $smoke, qr/\bgmake install\b/,                      'the Windows smoke installs its compiled driver';
 like $smoke, qr{\bperl xt/bin/check-installed-driver\b}, 'the installed command and API run the consumer example';
@@ -53,10 +54,16 @@ my @maintained = qw(
   t/unit/merge-report-lock.t
   t/unit/windows-publication.t
   t/unit/compiler-input-roots.t
+  t/unit/project.t
+  t/unit/runner-work.t
+  t/unit/signals.t
   t/shim/compiler-absolute-paths.t
   t/shim/compiler-inputs.t
   t/shim/harness.t
   t/shim/load-state.t
+  t/e2e/changed-directory.t
+  t/e2e/cli-errors.t
+  t/e2e/journeys.t
 );
 
 for my $test (@maintained) {

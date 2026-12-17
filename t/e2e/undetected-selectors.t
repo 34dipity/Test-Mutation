@@ -1,5 +1,6 @@
 use v5.36;
 use Test2::V0;
+use File::Spec ();
 use File::Temp ();
 use lib 't/e2e/lib', 't/lib';
 use Capability;
@@ -50,7 +51,8 @@ subtest 'explicit identifiers intersect the historical scope before sharding' =>
     like $unknown->{stderr}, qr/123456789abc/, 'an unknown explicit identifier is diagnosed';
 };
 subtest 'Git line selection intersects the historical scope' => sub {
-    Capability::need( 'git', length qx{git --version 2>/dev/null}, 'the test needs the git command' );
+    my $null = File::Spec->devnull;
+    Capability::need( 'git', length qx{git --version 2>"$null"}, 'the test needs the git command' );
     my @git = (
         'git',                             '-C', $root,            '-c',
         'core.hooksPath=/dev/null',        '-c', 'user.name=Test', '-c',

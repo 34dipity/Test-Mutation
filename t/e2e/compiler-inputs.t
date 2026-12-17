@@ -1,5 +1,6 @@
 use v5.36;
 use Test2::V0;
+use Config;
 use Cwd        ();
 use File::Temp ();
 use lib 't/e2e/lib';
@@ -54,7 +55,7 @@ PERL
 };
 
 subtest 'loading Perl source can read external data at file scope' => sub {
-    local $ENV{PERL5LIB}           = join q{:}, "$area/threshold", grep { defined } $ENV{PERL5LIB};
+    local $ENV{PERL5LIB}           = join $Config{path_sep}, "$area/threshold", grep { defined } $ENV{PERL5LIB};
     local $ENV{TEST_PROJECT_TABLE} = "$area/table";
     my $initializer = <<'PERL';
 my $path = $ENV{TEST_PROJECT_TABLE};

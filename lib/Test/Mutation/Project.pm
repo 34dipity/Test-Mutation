@@ -77,7 +77,7 @@ sub perl_script ($path) {
     return 0 if index( $prefix, "\0" ) >= 0;
     $prefix =~ s/\A\xEF\xBB\xBF//;
     my $environment = qr{(?:\S*/)?env [ \t]+ (?:-S [ \t]+)?}x;
-    my $perl        = qr{(?:\S*/)?perl(?:5(?:[.][0-9]+)*)? (?:\s|\z)}x;
+    my $perl        = qr{(?:\S*[/\\])?perl(?:5(?:[.][0-9]+)*)?(?:[.]exe)? (?:\s|\z)}x;
     my $interpreter = qr{[#]! [ \t]* (?:$environment)? $perl}x;
     return 1 if $prefix =~ /\A$interpreter/;
     return 0 unless $path   =~ /[.]pl\z/;

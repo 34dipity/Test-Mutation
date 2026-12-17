@@ -109,6 +109,9 @@ subtest 'the default script set follows the selected interpreter' => sub {
         [ 'preamble.pl',     "#!/bin/sh\nexec perl -x \"\$0\"\n#!perl\nprint 7;\n",           1 ],
         [ 'readme',          "useful example:\n#!perl\nprint 7;\n",                           0 ],
         [ 'ambiguous',       "#!/opt/perl-helper/bin/sh\n",                                   0 ],
+        [ 'windows',         "#!C:\\strawberry\\perl\\bin\\perl.exe -w\r\nexit;\r\n",         1 ],
+        [ 'windows-shell',   "#!C:\\perl\\bin\\sh.exe\r\nexit 0\r\n",                         0 ],
+        [ 'windows-helper',  "#!C:\\tools\\perl.execute\r\n",                                 0 ],
     );
     for my $script (@scripts) {
         my ( $file, $bytes, $expected ) = @$script;

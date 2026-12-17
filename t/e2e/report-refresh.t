@@ -1,12 +1,15 @@
 use v5.36;
 use Test2::V0;
+use Config;
+use Cwd              ();
 use File::Copy       ();
 use File::Temp       ();
 use IO::Socket::UNIX ();
 use POSIX            ();
 use Socket           ();
 use Test::Mutation::Report::Json;
-use lib 't/e2e/lib';
+use lib 't/e2e/lib', 't/lib';
+use Capability;
 use Fixture qw(ran write_file);
 
 my $project = File::Temp::tempdir( CLEANUP => 1 );
@@ -72,13 +75,20 @@ subtest 'inspection uses the older valid report when the newer file is incomplet
     }
 };
 subtest 'inspection skips a socket at the newer report path' => sub {
-    my $history = File::Temp::tempdir( DIR => '/tmp', CLEANUP => 1 );
+    my $history = File::Temp::tempdir( CLEANUP => 1 );
     my $older   = "$history/mutation.html";
     File::Copy::copy( "$files/mutation.html", $older ) or die "copy the HTML report: $!";
     utime 1, 1, $older or die "date the HTML report: $!";
-    my $path   = "$history/mutation.json";
-    my $socket = IO::Socket::UNIX->new( Type => Socket::SOCK_STREAM(), Local => $path, Listen => 1 )
-      or die "listen at the other report path: $!";
+    my $path = "$history/mutation.json";
+
+    # A Unix socket takes a short path, so the test names the socket from its directory.
+    my $caller = Cwd::getcwd();
+    chdir $history or die "enter the socket directory: $!";
+    my $socket = eval { IO::Socket::UNIX->new( Type => Socket::SOCK_STREAM(), Local => 'mutation.json', Listen => 1 ) };
+    my $reason = $@ || "$!";
+    chdir $caller or die "return from the socket directory: $!";
+    Capability::has( 'unix-domain-sockets', defined $socket, "the fixture cannot listen on a Unix socket ($reason)" )
+      or return;
     my $shown = ran( 0, $project, 'show', $id, '--no-cache', '--report-dir', $history );
     like $shown->{stdout}, qr/^Last result: Survived$/m, 'the regular HTML file supplies the verdict';
     ok -S $path, 'inspection preserves the live socket';
@@ -104,25 +114,37 @@ is [ map { $_->{mutant}->id } report('json')->entries->@* ], [$id],
 
 my $link = "$files/mutation.json";
 unlink $link or die $!;
-my $published = "$project/published.json";
-write_file( $published, "previous publication\n" );
-chmod oct('640'), $published or die "set report permissions: $!";
-symlink '../published.json', $link or die "link the report: $!";
-ran( 0, $project, '--format', 'json', '--jobs', 1, '--mutant', $id );
-is readlink($link), '../published.json', 'publishing through a relative symlink preserves the link';
-is( ( stat $published )[2] & oct('777'), oct('640'), 'the published file retains the existing access permissions' );
-is [ map { $_->{mutant}->id } report( 'json', $published )->entries->@* ], [$id],
-  'the symlink target receives the completed measurement';
+subtest 'publishing through a relative link preserves the link' => sub {
+    Capability::has_file_symlinks() or return;
+    my $published = write_file( "$project/published.json", "previous publication\n" );
+    chmod oct('640'), $published or die "set report permissions: $!";
+    my $permissions = ( stat $published )[2] & oct('777');
+    symlink '../published.json', $link or die "link the report: $!";
 
-unlink $link or die $!;
-symlink $project, $link or die $!;
-my $rejected = ran( 5, $project, '--format', 'json', '--jobs', 1 );
-like $rejected->{stderr}, qr/cannot write .*mutation[.]json/, 'the diagnostic names the report linked to a directory';
-ok -l $link && -d $project, 'a non-file report destination retains its identity';
+    # Windows stores the target of the link with a backslash.
+    my $target = readlink $link;
+    ran( 0, $project, '--format', 'json', '--jobs', 1, '--mutant', $id );
+    is readlink($link), $target, 'the link keeps its target';
+    is( ( stat $published )[2] & oct('777'), $permissions, 'the published file keeps its access permissions' );
+    is [ map { $_->{mutant}->id } report( 'json', $published )->entries->@* ], [$id],
+      'the target receives the completed measurement';
+    unlink $link or die $!;
+};
 
-unlink $link                      or die $!;
-POSIX::mkfifo( $link, oct '600' ) or die $!;
-ran( 5, $project, '--format', 'json', '--jobs', 1 );
-ok -p $link, 'a named pipe is never replaced by a regular report';
+subtest 'a link to a directory is never replaced by a report' => sub {
+    Capability::has_directory_symlinks() or return;
+    symlink $project, $link or die $!;
+    my $rejected = ran( 5, $project, '--format', 'json', '--jobs', 1 );
+    like $rejected->{stderr}, qr/cannot write .*mutation[.]json/, 'the diagnostic names the report';
+    ok -l $link && -d $project, 'the link stays at the path of the report';
+    unlink $link or die $!;
+};
+
+subtest 'a named pipe is never replaced by a report' => sub {
+    Capability::has( 'posix-processes', $Config{d_mkfifo}, 'the platform offers no named pipe' ) or return;
+    my $made = POSIX::mkfifo( $link, oct '600' )                                                 or die $!;
+    ran( 5, $project, '--format', 'json', '--jobs', 1 );
+    ok -p $link, 'the pipe stays at the path of the report';
+};
 
 done_testing;

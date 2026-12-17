@@ -113,6 +113,12 @@ subtest 'each signal ends the watched code at its next check, under its name' =>
     is ended( sub { Test::Mutation::Signals::check(); return } ), 'nothing', 'a check without a watch does nothing';
 };
 
+# Perl on Windows gives QUIT the number of BREAK, so a Ctrl+Break calls the handler of QUIT with the name BREAK.
+subtest 'a Ctrl+Break on Windows ends the watched code as the signal QUIT' => sub {
+    my $interrupted = sub { $SIG{QUIT}->('BREAK'); Test::Mutation::Signals::check(); return 1 };
+    is ended( sub { Test::Mutation::Signals::watch($interrupted) } ), 'QUIT', 'the table of the statuses knows QUIT';
+};
+
 subtest 'a signal under a watch writes a byte to the handle of the code that waits' => sub {
     socketpair my $read, my $write, AF_UNIX, SOCK_STREAM, 0 or die "socketpair: $!";
     my $waiting = IO::Select->new($read);

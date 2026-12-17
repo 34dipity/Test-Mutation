@@ -2,7 +2,8 @@ use v5.36;
 use Test2::V0;
 use File::Temp ();
 use IO::Handle ();
-use lib 't/e2e/lib', 't/contract/lib';
+use lib 't/e2e/lib', 't/contract/lib', 't/lib';
+use Capability;
 use Fixture qw(write_file);
 use World;
 use Test::Mutation::Source;
@@ -55,6 +56,7 @@ subtest 'another writer changes the same regular file while the CLI prepares its
 };
 
 subtest 'a linked progress file keeps its original input through validation' => sub {
+    Capability::has_file_symlinks() or return;
     write_file( $log,            "retained\n" );
     write_file( "$root/t/sum.t", <<'TEST' );
 use Test::More tests => 3;

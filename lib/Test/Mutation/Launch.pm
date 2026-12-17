@@ -85,8 +85,11 @@ sub test_command ($arg) {
     my $tainted   = grep { /\A-[tT]\z/ } @switch;
     my $separator = $Config{path_sep};
     my $inherited = $arg->env;
-    my @prior_lib = grep { defined && length } $inherited->{PERL5LIB};
-    my @prior_opt = grep { defined && length } $inherited->{PERL5OPT};
+
+    # A copy keeps `grep` from creating a missing name in the inherited environment.
+    my ( $prior_lib, $prior_opt ) = $inherited->@{qw(PERL5LIB PERL5OPT)};
+    my @prior_lib = grep { defined && length } $prior_lib;
+    my @prior_opt = grep { defined && length } $prior_opt;
     my %env = ( HARNESS_ACTIVE => 1, HARNESS_VERSION => $harness_version, PWD => $arg->root, TMPDIR => $arg->tmp );
     $env{PERL_DL_NONLAZY} = 1 if grep { Test::Mutation::Build::is_product_library($_) } @lib;
     my ( @extra_lib, @instrument );

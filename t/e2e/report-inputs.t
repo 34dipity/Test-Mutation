@@ -86,8 +86,11 @@ PERL
     ok $cached->reused, 'a published directory hidden from the tests preserves the earlier cached verdicts';
     my ($visible) = run_fixture( $root, %settings, in_place => 1, jobs => 1 );
     is subtraction($visible), 'Killed', 'an in-place test can observe the actual report directory';
-    my ($linked) = run_fixture( $root, %settings, link => ['history'] );
-    is subtraction($linked), 'Killed', 'a directory explicitly linked to the project keeps its published reports';
+    subtest 'a directory explicitly linked to the project keeps its published reports' => sub {
+        Capability::has_directory_symlinks() or return;
+        my ($linked) = run_fixture( $root, %settings, link => ['history'] );
+        is subtraction($linked), 'Killed', 'the test reads its operand through the link';
+    };
     subtest 'an unreadable project link leaves the published report outside an isolated copy' => sub {
         Capability::has( 'unprivileged', $> != 0, 'the project link must be unreadable' ) or return;
         my $private = write_file( "$root/private-input", "unused\n" );
@@ -98,8 +101,10 @@ PERL
         is $uncertified->measurement_digest, undef,      'the unreadable input prevents shard certification';
         is subtraction($uncertified),        'Survived', 'writing a report cannot change the operand in the test copy';
     };
-    symlink 'history/part/mutation.json', "$root/operand.json" or die "link input: $!";
-    write_file( "$root/t/linked.t", <<'PERL' );
+    subtest 'a link to a published report keeps its target in the copy' => sub {
+        Capability::has_file_symlinks() or return;
+        symlink 'history/part/mutation.json', "$root/operand.json" or die "link input: $!";
+        write_file( "$root/t/linked.t", <<'PERL' );
 use Test::More tests => 1;
 use JSON::PP;
 use Calc;
@@ -108,9 +113,10 @@ local $/;
 my $operand = decode_json( readline $input )->{framework}{name} eq 'Test::Mutation' ? 1 : 0;
 is Calc::add( 4, $operand ), 4 + $operand, 'a linked report supplies the operand';
 PERL
-    my ($alias) = run_fixture( $root, %settings, test => ['t/linked.t'] );
-    is subtraction($alias), 'Killed', 'a relative symlink to the published bytes keeps its target in the copy';
-    unlink "$root/operand.json" or die "unlink input: $!";
+        my ($alias) = run_fixture( $root, %settings, test => ['t/linked.t'] );
+        is subtraction($alias), 'Killed', 'a relative symlink gives the test the published bytes';
+        unlink "$root/operand.json" or die "unlink input: $!";
+    };
     write_file( "$previous/operand", 'data' );
     my ($ordinary) = run_fixture( $root, %settings );
     isnt $ordinary->measurement_digest, $published->measurement_digest, 'a regular sibling remains a project input';
@@ -197,6 +203,7 @@ subtest 'cache entries describe the input bytes actually run in the copy' => sub
 };
 
 subtest 'a copied project link keeps its declared target even when two targets contain identical bytes' => sub {
+    Capability::has_directory_symlinks() or return;
     my $project = copy_of('calc');
     my $other   = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
     write_file( "$project/linked/operand", "1\n" );

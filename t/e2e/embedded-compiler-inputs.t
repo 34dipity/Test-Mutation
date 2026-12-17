@@ -1,5 +1,6 @@
 use v5.36;
 use Test2::V0;
+use Config;
 use Cwd        ();
 use File::Temp ();
 use lib 't/e2e/lib';
@@ -10,7 +11,7 @@ subtest 'a phase hidden in an imported subroutine changes observable verdicts' =
     my $area = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
     my $root = "$area/project";
     local $ENV{PERL5OPT}            = '-Mstrict';
-    local $ENV{PERL5LIB}            = join q{:}, "$area/modules", grep { defined } $ENV{PERL5LIB};
+    local $ENV{PERL5LIB}            = join $Config{path_sep}, "$area/modules", grep { defined } $ENV{PERL5LIB};
     local $ENV{TEST_EMBEDDED_LIMIT} = write_file( "$area/limit", "7\n" );
     write_file( "$area/modules/EmbeddedConfig.pm", <<'PERL' );
 package EmbeddedConfig;

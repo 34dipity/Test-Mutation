@@ -60,6 +60,13 @@ my $OUTPUT_LIMIT   = 268_435_456;
 my $COMPILE_FACTOR = 10;
 my $COMPILE_FLOOR  = 10;
 
+# The probe prints each library directory of the interpreter and each module that loading `Config` adds.
+my $CONFIGURATION_PROBE = join q{ },
+  'my %earlier = %INC; require Config;',
+  'my @libraries = grep { defined && length } @Config::Config{qw(privlibexp archlibexp vendorlibexp vendorarchexp)};',
+  'my @modules = grep { defined && !ref } map { $INC{$_} } grep { !exists $earlier{$_} } keys %INC;',
+  'print join qq{\0}, ( map { qq{d$_} } @libraries ), map { qq{m$_} } @modules;';
+
 signature_for phases => ( positional => [], returns => ArrayRef [Str] );
 
 sub phases () {
@@ -626,6 +633,7 @@ sub _measure_tests ( $run, $selection, $plan ) {
     Test::Mutation::Event::phase( $listener, 'build' );
     _prepare_project( $run, $selection );
     _prepare_work($run);
+    $run->{interpreter_configuration} = _interpreter_configuration( $run->{perl}, $run->{root} );
     _prepare_witnesses($run) if defined $run->{copies};
     Test::Mutation::Event::phase( $listener, 'baseline' );
     my $baseline = _complete_baseline( $run, $plan );
@@ -2535,10 +2543,32 @@ sub _compiler_input_digest ( $run, $path ) {
 
 sub _loaded_read_operands ( $run, $file ) {
     return $run->{module_reads}{$file} if exists $run->{module_reads}{$file};
+
+    # A module that `Config` loads from the library of the interpreter belongs to the interpreter, as a core module does.
+    return $run->{module_reads}{$file} = q{}
+      if $run->{interpreter_configuration}{ Test::Mutation::Tree::absolute($file) };
     my $bytes = _available_digest( sub { Test::Mutation::Source::read_bytes($file) } );
     return q{?} unless defined $bytes;
     my $source = Test::Mutation::Source->from_bytes( path => $file, bytes => $bytes );
     return $run->{module_reads}{$file} = _encode_read_operands( $source, $source->text );
+}
+
+# A portable Perl loads its configuration through modules of its own library, and one of them reads a file.
+sub _interpreter_configuration ( $perl, $cwd ) {
+    delete local $ENV{PERL5OPT};
+    my $attempt = Test::Mutation::Try::attempt(
+        sub { return Test::Mutation::Pool::capture( [ $perl, '-e', $CONFIGURATION_PROBE ], $cwd ) } );
+    my $result = $attempt->{value};
+    return {} if !$result || $result->{exit} || $result->{signal};
+    my ( @libraries, @modules, %configuration );
+    for my $entry ( split /\0/, $result->{output} ) {
+        my $path = Test::Mutation::Tree::absolute( substr $entry, 1 );
+        push @{ substr( $entry, 0, 1 ) eq 'd' ? \@libraries : \@modules }, $path;
+    }
+    for my $module (@modules) {
+        $configuration{$module} = 1 if grep { Test::Mutation::Tree::contains( $_, $module ) } @libraries;
+    }
+    return \%configuration;
 }
 
 sub _compiler_inputs ( $run, $tmp, $result ) {
@@ -2637,7 +2667,7 @@ sub _encode_read_operands ( $source, $text ) {
 sub _hint_line ($line) {
     my $table = qr{charnames_(?:inverse_ords|name_aliases|ord_aliases)}x;
     my $key   = qr{(?:charnames'\} [ ]=[ ] 'CODE | $table'\} [ ]=[ ] 'HASH)}x;
-    return $line =~ s{\A ([ \t]* \$\^H\{' $key \( ) 0x[0-9a-fA-F]+ (?= \)'; \n? \z ) }{$1*}xr;
+    return $line =~ s{\A ([ \t]* \$\^H\{' $key \( ) 0x[0-9a-fA-F]+ (?= \)'; \R? \z ) }{$1*}xr;
 }
 
 sub _compile_task ( $run, $job, $kind, $file, $switch ) {

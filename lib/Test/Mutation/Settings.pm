@@ -46,10 +46,10 @@ my %NUMBER = map { $_ => 1 } qw(Count Positive Percent);
 my %TOML =
   ( Count => ['integer'], Positive => [qw(integer float)], Percent => [qw(integer float)], Boolean => ['boolean'] );
 
-# A variable that the environment leaves out reads as an empty text.
+# A variable that the environment leaves out reads as off, and the read adds no name to the environment.
 sub _inside_github_actions ($env) {
-    my ($hosted) = grep { defined } $env->{GITHUB_ACTIONS}, q{};
-    return $hosted eq 'true' ? 1 : 0;
+    my $hosted = $env->{GITHUB_ACTIONS};
+    return defined $hosted && $hosted eq 'true' ? 1 : 0;
 }
 
 # Each row: the name, the short option, the kind, the type, the placeholder, the values it takes, the default and its text,

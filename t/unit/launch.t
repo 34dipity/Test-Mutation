@@ -48,6 +48,11 @@ is launch( switch => [qw(-Ilib -Ilib -I)], lib => [], env => {} )->{command}, [ 
   'a trailing include switch retains the interpreter argument boundary';
 is launch( switch => [qw(-Ilib -Ilib)], lib => [], env => {} )->{env}{PERL5LIB}, $project[0],
   'repeated library paths occur once';
+
+# The runner passes `%ENV`, where an undefined entry reaches a later child as an empty variable once a scope restores it.
+my $inherited_environment = {};
+launch( env => $inherited_environment, shim => $instrument );
+is $inherited_environment, {}, 'reading the inherited environment adds no name to it';
 my $taint = launch(
     first     => "#!perl -wt\n",
     env       => { $base->{env}->%*, PERL5OPT => q{-w "-I/parent with space"} },
