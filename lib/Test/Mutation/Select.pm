@@ -6,6 +6,7 @@ use Types::Standard qw(ArrayRef Bool HashRef InstanceOf Maybe Optional Str Undef
 use Type::Params    qw(signature_for);
 use Digest::SHA     ();
 use Test::Mutation::Diff;
+use Test::Mutation::Environment;
 use Test::Mutation::Git;
 use Test::Mutation::Mutator::Catalog;
 use Test::Mutation::Pool;
@@ -342,9 +343,12 @@ sub _interpreter ( $root, $name ) {
     my ($program) = grep { -f $_ && -x _ } map { Test::Mutation::Tree::absolute( $_, $root ) } @locations;
     Test::Mutation::Error::raise( 'interpreter-invalid', program => $name ) if !defined $program;
     return ( $program, 0 + $] )                                             if $program eq $^X;
-    delete local $ENV{PERL5OPT};
     my $attempt = Test::Mutation::Try::attempt(
-        sub { return Test::Mutation::Pool::capture( [ $program, '-e', 'print $]' ], Cwd::getcwd() ) } );
+        sub {
+            return Test::Mutation::Environment::scoped( { PERL5OPT => undef },
+                sub { return Test::Mutation::Pool::capture( [ $program, '-e', 'print $]' ], Cwd::getcwd() ) } );
+        }
+    );
     my $result = $attempt->{value};
     Test::Mutation::Error::raise( 'interpreter-invalid', program => $name )
       if !$result || $result->{exit} || $result->{signal};

@@ -571,6 +571,10 @@ sub _native_lookup {
         return unless -d $reply;
     }
     my $key;
+
+    # On Linux and macOS, the end of the scope writes a restored undefined entry as an empty variable, so such an entry leaves first.
+    my %before = %ENV;
+    delete @ENV{ grep { !defined $before{$_} } keys %before };
     {
         local %ENV = ();
         my $status = system {$perl} $perl, '-f', $script, $operation, $input, "$reply/key";

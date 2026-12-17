@@ -333,12 +333,16 @@ sub _interpreter ($program) {
         ( $actual, $configuration ) = ( $path, Config::config_sh() );
     }
     else {
-        delete local $ENV{PERL5OPT};
+        require Test::Mutation::Environment;
         require Test::Mutation::Pool;
         require Test::Mutation::Try;
         my $command = [ $path, '-MConfig', '-e', 'print $^X, "\0", Config::config_sh()' ];
-        my $attempt =
-          Test::Mutation::Try::attempt( sub { return Test::Mutation::Pool::capture( $command, Cwd::getcwd() ) } );
+        my $attempt = Test::Mutation::Try::attempt(
+            sub {
+                return Test::Mutation::Environment::scoped( { PERL5OPT => undef },
+                    sub { return Test::Mutation::Pool::capture( $command, Cwd::getcwd() ) } );
+            }
+        );
         my $result = $attempt->{value};
         Test::Mutation::Error::raise( 'interpreter-invalid', program => $program )
           if !$result || $result->{exit} || $result->{signal};

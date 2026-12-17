@@ -190,6 +190,12 @@ sub environment ($code) {
     for my $initial ( $text =~ /my\s+%env\s*=\s*[(]([^;]+)[)];/g ) {
         push @names, $initial =~ /\b($ENVIRONMENT_NAME)\s*=>/g;
     }
+    for my $changes ( $text =~ /Environment::scoped\(\s*\{([^}]*)\}/g ) {
+        push @names, $changes =~ /\b($ENVIRONMENT_NAME)\s*=>/g;
+    }
+    for my $removed ( $text =~ /Environment::scoped\(\s*\{\s*map\s*\{\s*\$_\s*=>\s*undef\s*\}\s*qw\(([^)]*)\)/g ) {
+        push @names, split q{ }, $removed;
+    }
     my %names = map { $_ => 1 } @names;
     return [ sort keys %names ];
 }

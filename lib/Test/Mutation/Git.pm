@@ -6,6 +6,7 @@ use Scalar::Util    ();
 use Types::Standard qw(ArrayRef HashRef Int Str Tuple);
 use Type::Params    qw(signature_for);
 use Test::Mutation::Diff;
+use Test::Mutation::Environment;
 use Test::Mutation::Error;
 use Test::Mutation::Pool;
 use Test::Mutation::Try;
@@ -26,12 +27,16 @@ sub changed ( $root, $revision ) {
 
     # The options fix every part of the patch that the line reader depends on, whatever the diff settings of the user.
     # An inherited GIT_DIFF_OPTS overrides -U, so git runs without it.
-    delete local $ENV{GIT_DIFF_OPTS};
-    my $diff = _git(
-        $root, undef, 'diff',
-        qw(--no-color --no-ext-diff --no-textconv --text --relative -U0 --inter-hunk-context=0),
-        qw(--src-prefix=a/ --dst-prefix=b/ --find-renames --submodule=short),
-        $commit, q{--}
+    my $diff = Test::Mutation::Environment::scoped(
+        { GIT_DIFF_OPTS => undef },
+        sub {
+            return _git(
+                $root, undef, 'diff',
+                qw(--no-color --no-ext-diff --no-textconv --text --relative -U0 --inter-hunk-context=0),
+                qw(--src-prefix=a/ --dst-prefix=b/ --find-renames --submodule=short),
+                $commit, q{--}
+            );
+        }
     );
     my $changed = Test::Mutation::Diff::changed_lines($diff);
     for my $path ( split /\0/, _git( $root, undef, 'ls-files', '--others', '--exclude-standard', '-z' ) ) {
