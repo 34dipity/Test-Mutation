@@ -54,12 +54,6 @@ sub changed ($stamp) {
     return $ticks / 10_000_000 - 11_644_473_600;
 }
 
-signature_for identity => ( positional => [$SNAPSHOT], returns => Str );
-
-sub identity ($stamp) {
-    return unpack 'H*', substr( $stamp, 24, 24 );
-}
-
 signature_for fingerprint => ( positional => [$SNAPSHOT], returns => Str );
 
 sub fingerprint ($stamp) {
@@ -97,12 +91,8 @@ Returns an eight-byte modification time suitable for string ordering at 100-nano
 
 Returns the metadata change time in seconds since the Unix epoch.
 
-=head2 identity
-
-Returns the volume and file identifier in hexadecimal.
-
 =head2 fingerprint
 
-Returns the modification and change times, identity, size, and attributes in hexadecimal.
+Returns the modification and change times, the volume and file identifier, size, and attributes in hexadecimal.
 
 =cut

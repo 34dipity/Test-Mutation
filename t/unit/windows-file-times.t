@@ -73,8 +73,6 @@ ok Test::Mutation::Windows::FileTime::modified($stamp)
   'modification times compare across a low-word rollover without floating-point conversion';
 is Test::Mutation::Windows::FileTime::fingerprint($stamp), unpack( 'H*', $later . $epoch . $details ),
   'cache fingerprints cover the last write, metadata change, file identity, size, and attributes';
-is Test::Mutation::Windows::FileTime::identity($stamp), unpack( 'H*', $id ),
-  'the volume and file ID are available independently';
 is Test::Mutation::Windows::FileTime::fingerprint( $later . $later . $epoch . $details ),
   Test::Mutation::Windows::FileTime::fingerprint($stamp), 'reading the file alone preserves its cache identity';
 {

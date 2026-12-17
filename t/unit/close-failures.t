@@ -143,7 +143,7 @@ like dies {
     failing_in(
         qr/::Slot::_replace\z/,
         sub {
-            Test::Mutation::Workspace::Slot::place( $directory, 'slot-source.pm', "1;\n", "2;\n" );
+            Test::Mutation::Workspace::Slot::install( $directory, 'slot-source.pm', "2;\n", {} );
         }
     )
 }, qr/\Acannot close \Q$target\E: /, 'a failed close refuses to install incomplete bytes';

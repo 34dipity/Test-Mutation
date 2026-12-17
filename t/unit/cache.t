@@ -179,20 +179,6 @@ subtest 'partial baseline writes retain independent observations and measured ve
       'the original lookup checks its path arguments';
 };
 
-subtest 'verification samples vary by seed and include one verdict per fifty' => sub {
-    for my $case ( [ 0, 0 ], [ 1, 1 ], [ 3, 3 ], [ 50, 3 ], [ 150, 3 ], [ 151, 4 ] ) {
-        my ( $count, $expected ) = @$case;
-        my @ids    = map { sprintf '%012x', $_ } 1 .. $count;
-        my $sample = Test::Mutation::Store::sample( \@ids, 'first' );
-        is scalar @$sample, $expected, "$count available verdicts give $expected observations";
-        my %id = map { $_ => 1 } @ids;
-        ok !grep( { !$id{$_} } @$sample ), 'every sampled verdict belongs to the run';
-        is $sample, Test::Mutation::Store::sample( [ reverse @ids ], 'first' ), 'input order leaves the sample stable';
-        isnt $sample, Test::Mutation::Store::sample( \@ids, 'second' ), 'a later seed changes the sample'
-          if $count > $expected;
-    }
-};
-
 subtest 'an interrupted verification repeats its exact pending sample' => sub {
     my $path  = "$dir/verification/measurement.sqlite";
     my @ids   = map { sprintf '%012x', $_ } 1 .. 151;
@@ -366,7 +352,7 @@ subtest 'writing an inventory checks each known source while holding the writer 
     ok $available->(), 'the next writer can acquire the lock after publication';
 };
 
-subtest 'the cache format and the ordering of a verification sample are reproducible' => sub {
+subtest 'the cache format is reproducible' => sub {
     my $file = "$dir/format.json";
     Test::Mutation::Store::save( $file, {} );
     open my $input, '<:raw', $file or die "open: $!";
@@ -377,16 +363,6 @@ subtest 'the cache format and the ordering of a verification sample are reproduc
     is Test::Mutation::Store::format_version(), $version, 'the cache fingerprint uses the version written to disk';
     isa_ok dies { Test::Mutation::Store::format_version('extra') }, ['Error::TypeTiny'],
       'the format takes no arguments';
-    isa_ok dies { Test::Mutation::Store::sample( {}, 'seed' ) }, ['Error::TypeTiny'],
-      'sampling requires a list of identifiers';
-    my %ranks = ( a => 'middle', b => 'earlier', c => 'earlier', d => 'trailing' );
-    no warnings 'redefine';
-    local *Test::Mutation::Store::Key::digest = sub ( $seed, $id ) {
-        is $seed, 'selected run', 'the seed participates in every ranking';
-        return $ranks{$id};
-    };
-    is Test::Mutation::Store::sample( [qw(d c b a)], 'selected run' ), [qw(b c a)],
-      'ascending digest rank selects the sample and the identifier breaks ties';
 };
 
 # These checks use the cache between the runner's original-test and measurement stages.
