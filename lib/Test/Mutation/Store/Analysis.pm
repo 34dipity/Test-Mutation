@@ -18,12 +18,6 @@ my $FILE = Dict [
     mutants  => ArrayRef [ InstanceOf ['Test::Mutation::Mutant'] ]
 ];
 
-signature_for read_file => ( positional => [ InstanceOf ['DBI::db'], Str, ArrayRef [Str] ], returns => Maybe [$FILE] );
-
-sub read_file ( $db, $identity, $prefixes ) {
-    return read_files( $db, [$identity], $prefixes )->{$identity};
-}
-
 signature_for read_files => (
     positional => [ InstanceOf ['DBI::db'], ArrayRef [Str], ArrayRef [Str] ],
     returns    => HashRef [$FILE],
@@ -126,14 +120,10 @@ Test::Mutation::Store::Analysis - index generated mutants by file analysis and i
 
 =head1 FUNCTIONS
 
-=head2 read_file
-
-Returns the facts for a matching analysis and the mutants matching the requested prefixes in inventory order.
-An empty prefix list selects the whole file.
-
 =head2 read_files
 
-Returns the matching file analyses by identity with candidates in inventory order.
+Returns the facts of each matching file analysis by identity, with the candidates matching the requested prefixes in inventory order.
+An empty prefix list selects every candidate of a file.
 
 =head2 publish
 
