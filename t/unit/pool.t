@@ -582,4 +582,11 @@ subtest 'the digest filters complete and final lines up to the input chunk size'
       'the one-byte-longer line retains all its bytes across pipe reads';
 };
 
+subtest 'a task without a deadline or a byte bound never starts' => sub {
+    my $path = script( 'unbounded.t', "print qq{1..0\\n};\n" );
+    for my $bound (qw(timeout output_limit)) {
+        isa_ok dies { run_one( $path, $bound => undef ) }, ['Error::TypeTiny'], "a task with no $bound is rejected";
+    }
+};
+
 done_testing;
