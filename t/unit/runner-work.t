@@ -338,6 +338,22 @@ subtest 'the absence of compiler reads is remembered for the next mutant of the 
     is $inspections, 1, 'the unchanged source needs one inspection';
 };
 
+subtest 'a source that shows no read asks for a record of its compiler inputs' => sub {
+    my $path  = 'lib/Dated.pm';
+    my $text  = "package Dated;\nour \$VERSION = '0.01';\nBEGIN { observe() if 2 > 1 }\n1;\n";
+    my $run   = { sources => { $path => Test::Mutation::Source->from_bytes( path => $path, bytes => $text ) } };
+    my $start = index $text, '>';
+    my $reads = sub ($replacement) {
+        my %change = ( path => $path, start => $start, end => $start + 1, replacement => $replacement );
+        my $mutant = Test::Mutation::Mutant->new( $mutants[0]->%*, %change );
+        return Test::Mutation::Runner::_compiler_read_operands( $run, { mutant => $mutant }, 0 );
+    };
+    is Test::Mutation::Runner::_source_read_operands( $run, $path ), 'q', 'the source carries the mark of such code';
+    ok Test::Mutation::Runner::_may_read_at_compile_time( $run, $path ), 'a saved verdict needs the record';
+    is $reads->('<'),         'q',  'a mutant of the phase block keeps the mark';
+    is $reads->('> -s $0 +'), q{?}, 'a mutant that shows a read loses the mark';
+};
+
 subtest 'an imported module keeps its unknown inputs across inspections and removal' => sub {
     my $area   = project();
     my $module = write_file( "$area/modules/Threshold.pm", <<'MODULE' );

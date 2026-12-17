@@ -13,21 +13,21 @@ The run key binds the project, the test libraries, and the environment.
 
 ## Decision
 
-Bind a compilation when compile-time code and the same-file subs that it calls by name show no reading builtin.
+Bind a compilation when compile-time code and the same-file subs that it calls by name show no reading builtin and no `chdir`.
 Keep the current rule for a compilation that shows one.
-Assume that every other sub, `AUTOLOAD` and `DESTROY` included, and every evaluated string read no unbound file that changes.
+Assume that all other code, `AUTOLOAD`, `DESTROY`, and evaluated strings included, reads no unbound file that changes.
 
 ## Alternatives
 
 Keeping the rule leaves all four idle for versioned sources.
 Refusing each evaluated string binds 1 compilation.
-Reading the measured source alone binds 88 and misses phase blocks of loaded modules.
+Reading the phase blocks of the measured source alone binds 88 and misses loaded modules.
 Tracing each open covers no native code.
 
 ## Consequences
 
-A scan binds 85 of 89 compilations.
-A verdict outlives a change of a file that such code read.
+A scan binds 87 of 89 compilations.
+A verdict can outlive a change of an unbound file until a sampled recheck disagrees.
 
 ## Confirmation
 

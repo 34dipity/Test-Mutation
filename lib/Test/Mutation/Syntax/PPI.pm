@@ -184,19 +184,26 @@ sub compile_reads ( $source, $loaded ) {
 
 sub _embedded_phase ($document) {
     for my $token ( $document->tokens ) {
-        my $text = $token->isa('PPI::Token::HereDoc') ? join( q{}, $token->heredoc ) : $token->content;
-        next unless $text =~ $COMPILE_DIRECTIVE;
-        my $quoted = PPIx::QuoteLike->handles($token);
-        next unless $quoted || grep { $token->isa($_) } @REGEX_TOKEN;
-        my $parsed = _parsed_quote( $quoted ? 'PPIx::QuoteLike' : 'PPIx::Regexp', $token ) or return 1;
-        for my $part ( $quoted ? $parsed->children : $parsed->tokens ) {
-            next unless $part->can('ppi') && $part->content =~ $COMPILE_DIRECTIVE;
-            my $inner = $part->ppi or return 1;
-            return 1 if $inner->find_first( \&_embedded_keyword );
-            return 1 if _embedded_phase($inner);
-        }
+        my $code = _embedded_code( $token, $COMPILE_DIRECTIVE ) or return 1;
+        return 1 if grep { $_->find_first( \&_embedded_keyword ) || _embedded_phase($_) } @$code;
     }
     return 0;
+}
+
+# The parts of a string or a pattern that hold code with the sought text, or nothing when a parser refuses the token.
+sub _embedded_code ( $token, $sought ) {
+    my $text = $token->isa('PPI::Token::HereDoc') ? join( q{}, $token->heredoc ) : $token->content;
+    return [] unless $text =~ $sought;
+    my $quoted = PPIx::QuoteLike->handles($token);
+    return [] unless $quoted || grep { $token->isa($_) } @REGEX_TOKEN;
+    my $parsed = _parsed_quote( $quoted ? 'PPIx::QuoteLike' : 'PPIx::Regexp', $token ) or return;
+    my @code;
+    for my $part ( $quoted ? $parsed->children : $parsed->tokens ) {
+        next unless $part->can('ppi') && $part->content =~ $sought;
+        my $inner = $part->ppi or return;
+        push @code, $inner;
+    }
+    return \@code;
 }
 
 sub _embedded_keyword ( $document, $element ) {
@@ -205,6 +212,59 @@ sub _embedded_keyword ( $document, $element ) {
     return 1 unless ref $subscript eq 'PPI::Structure::Subscript';
     my $key = join q{}, map { $_->content } grep { $_->significant } $subscript->tokens;
     return $key ne '{' . $element->content . '}';
+}
+
+# The observer resolves each path at the end of the compilation, so a change of the directory counts as a read.
+my %READ = map { ( $_ => 1, "CORE::$_" => 1 ) }
+  qw(open sysopen opendir dbmopen read sysread readline readdir getc readlink stat lstat glob readpipe system exec chdir);
+my @READ_TOKEN = qw(PPI::Token::QuoteLike::Readline PPI::Token::QuoteLike::Backtick PPI::Token::QuoteLike::Command);
+my $MAY_READ   = qr/[\w`<]/;
+
+signature_for shows_compile_read => ( positional => [Str], returns => Bool );
+
+sub shows_compile_read ($source) {
+    my $document = _document($source) or return 1;
+    return 1 if _embedded_phase($document);
+    my %bodies;
+    for my $sub ( @{ $document->find('PPI::Statement::Sub') || [] } ) {
+        push @{ $bodies{ $sub->name =~ s/.*:://r } }, grep { $_->isa('PPI::Structure') } $sub->schildren;
+    }
+    my @pending = $document;
+    while ( my $code = shift @pending ) {
+        return 1 if _shows_read( $code, 1, sub ($name) { push @pending, @{ delete $bodies{$name} || [] } } );
+    }
+    return 0;
+}
+
+# Whether the part of an element that runs during compilation names a read, and the callback takes the name of each call.
+sub _shows_read ( $element, $runs, $call ) {
+    if ( $element->isa('PPI::Statement::Include') && $element->type ne 'require' ) {
+        return scalar grep { _shows_read( $_, 1, $call ) } $element->arguments;
+    }
+    $runs = $element->name =~ /(?:\A|::) (?:BEGIN|UNITCHECK|CHECK|import|unimport) \z/x
+      if $element->isa('PPI::Statement::Sub');
+    return scalar grep { _shows_read( $_, $runs, $call ) } $element->schildren if $element->isa('PPI::Node');
+    return $runs && _names_read( $element, $call );
+}
+
+sub _names_read ( $token, $call ) {
+    my $text = $token->content;
+    my ( $previous, $next ) = ( $token->sprevious_sibling, $token->snext_sibling );
+    if ( $token->isa('PPI::Token::Word') ) {
+        return 0 if _is_quoted_key( $token, $previous, $next );
+        $call->( $text =~ s/.*:://r );
+        return 0 if _is_operator( $previous, '->' );
+        return $READ{$text} || $text eq 'do' && !( $next && $next->isa('PPI::Structure::Block') );
+    }
+    if ( $text =~ /\A & (?:.*::)? (\w+) \z/x ) {
+        $call->($1) unless $previous && $previous->isa('PPI::Token::Cast');
+    }
+    return 1 if $text =~ /\A-[a-zA-Z]\z/ || grep { $token->isa($_) } @READ_TOKEN;
+
+    # The parser of strings also takes a prototype, and a prototype holds no code.
+    return 0 if $token->isa('PPI::Token::Prototype');
+    my $code = _embedded_code( $token, $MAY_READ ) or return 1;
+    return scalar grep { _shows_read( $_, 1, $call ) } @$code;
 }
 
 sub _fixed_module_load ($document) {
@@ -1807,6 +1867,16 @@ Returns true when the original source offset lies inside a C<BEGIN> block.
 Returns the literal paths and environment-variable names read by a standalone compilation.
 An unrecognized scheduled statement leaves the input set unknown.
 The optional true argument also checks the file-scope statements and import hooks that can execute when Perl loads a module.
+
+=head2 shows_compile_read
+
+Returns true when code that runs while Perl compiles or loads the text names a read.
+A read is a builtin that reads a file or runs a command, a file test, a readline, or a C<do> of a file.
+The name C<chdir> counts as a read, because the observer of the compilation resolves each path after the last change of the directory.
+Such code is each statement outside a named sub, each phase block, the arguments of each C<use> and C<no> line, and the bodies of C<import> and C<unimport>.
+A sub of the text joins that code when such code calls it by name, and so does code inside a string or a pattern.
+A text without a syntax tree and a phase block inside a string count as a read.
+The answer leaves out subs of other files, subs reached by reference, C<AUTOLOAD>, C<DESTROY>, and evaluated strings.
 
 =head2 witness_offsets
 

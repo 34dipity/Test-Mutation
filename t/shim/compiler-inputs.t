@@ -130,6 +130,10 @@ ok !$modules{ unpack 'H*', lib_dir() }, 'the initial search directory is already
 ok !$modules{ 'm' . unpack( 'H*', $INC{'Config.pm'} ) }, 'a Perl core module needs no source record';
 ok !$modules{ 'm' . unpack( 'H*', lib_dir() . '/Test/Mutation/CompilerInputs.pm' ) },
   'the recorder excludes its own source';
+my %marked = map { $_ => 1 } @{ compile_record( $root, 'marked', 'q,q', DIRECT_MODULE => $direct ) || [] };
+is_deeply \%marked, \%modules, 'the mark of code that shows no read leaves the record as it is';
+ok !defined compile_record( $root, 'beside', "q,$named", DIRECT_MODULE => $direct, COMPILER_CONFIG => $config ),
+  'marked code can change what an operand names, so an operand beside the mark leaves no record';
 
 {
     my ( @files, $observed, %paths );

@@ -261,7 +261,7 @@ subtest 'the document carries the facts of the run that the schema has no place 
             testsAhead    => 5
         },
 
-        compilerInputProtocol => 3,
+        compilerInputProtocol => 4,
       },
       'the run facts';
 };

@@ -379,22 +379,22 @@ subtest 'a run names the sources whose compiler inputs stay unknown' => sub {
     is [ grep { $_ eq $warning } $known->warnings->@* ], [],    'and the run prints no warning for them';
     ok defined $known->measurement_digest, 'and the run keeps its measurement digest';
 
-    for my $name (qw(Versioned Dated)) {
-        my $module = "package $name;\nuse strict;\nour \$VERSION = '0.01';\nsub two { return \$_[0] + 2 }\n1;\n";
+    for my $name (qw(Sized Measured)) {
+        my $module = "package $name;\nuse strict;\nour \$SIZE = -s __FILE__;\nsub two { return \$_[0] + 2 }\n1;\n";
         write_file( "$root/lib/$name.pm", $module );
     }
     write_file( "$root/t/sum.t", <<'PERL' );
 use Test::More tests => 3;
 use Fixed;
-use Versioned;
-use Dated;
-is Fixed::one(1),     2;
-is Versioned::two(1), 3;
-is Dated::two(1),     3;
+use Sized;
+use Measured;
+is Fixed::one(1),    2;
+is Sized::two(1),    3;
+is Measured::two(1), 3;
 PERL
     my ($unknown) = run_fixture( $root, cache => 0, jobs => 1 );
-    is $unknown->unknown_compiler_inputs, [ 'lib/Dated.pm', 'lib/Versioned.pm' ],
-      'a version line leaves the compiler inputs of its source unknown, and the result lists the sources in order';
+    is $unknown->unknown_compiler_inputs, [ 'lib/Measured.pm', 'lib/Sized.pm' ],
+      'a read that a source shows leaves its compiler inputs unknown, and the result lists the sources in order';
     is [ grep { $_ eq $warning } $unknown->warnings->@* ], [$warning], 'the run prints one warning for both sources';
     is $unknown->measurement_digest,                       undef,      'and the run drops its measurement digest';
 };

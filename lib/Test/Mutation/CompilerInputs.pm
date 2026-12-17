@@ -61,6 +61,9 @@ sub _directories {
 sub _opened {
     my ($environment) = @_;
     my %paths;
+
+    # The mark `q` stands for code that shows no read, and such code can change what another operand names.
+    return \%paths unless $operands =~ /[^q,]/;
     for my $operand ( split /,/, $operands ) {
         return unless $operand =~ /\A([ef])((?:[a-f0-9]{2})+)\z/;
         my ( $kind, $name ) = ( $1, pack 'H*', $2 );
@@ -180,6 +183,8 @@ The module records additional library directories and modules loaded outside the
 For known read-only C<open> calls, the target interpreter resolves literal paths and named environment variables.
 The driver checks the load-time code of non-core modules before it trusts a file operand read during compilation.
 Requiring any selected file also runs its file-scope code, which a standalone syntax check skips.
+The mark C<q> in place of an operand stands for code that shows no read, and it adds no file to the record.
+Such code can change what another operand names, so an operand beside the mark leaves no record.
 With equivalence checks enabled, cached and reported verdicts share an original compilation when the source may load a module or read a file.
 An operand discovered in a loaded module takes a second pass to identify its file.
 Reports and shards use the target Perl's C<-c> check to record inputs when equivalence checking is disabled.
