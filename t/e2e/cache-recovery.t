@@ -1,5 +1,6 @@
 use v5.36;
 use Test2::V0;
+use File::Spec ();
 use File::Temp ();
 use lib 't/e2e/lib';
 use Fixture qw(ran write_file);
@@ -13,7 +14,8 @@ my $foreign = "contents of a different file\n";
 write_file( $store, $foreign );
 like ran( 2, $root, 'run', '--undetected' )->{stderr}, qr/no completed measurement/,
   'reading the foreign file finds no recorded scope';
-like ran( 5, $root, 'baseline' )->{stderr}, qr/\Q$store\E.*--no-cache.*--cache-dir/,
+my $named = File::Spec->canonpath($store);
+like ran( 5, $root, 'baseline' )->{stderr}, qr/\Q$named\E.*--no-cache.*--cache-dir/,
   'the measurement explains how to preserve the foreign file';
 ran( 0, $root, 'baseline', '--no-cache' );
 ran( 0, $root, 'baseline', '--cache-dir', 'other-cache' );

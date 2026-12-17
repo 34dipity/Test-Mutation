@@ -2,6 +2,7 @@ use v5.36;
 use Test2::V0;
 use lib 't/e2e/lib', 't/lib';
 use Capability;
+use Config;
 use Cwd        ();
 use File::Temp ();
 use Fixture    qw(copy_of ran ran_from tree_digest with_driver_shims write_file);
@@ -98,7 +99,8 @@ subtest '--root runs the command as if it had started in the named directory' =>
     is [ glob "$elsewhere/*" ], [], 'the directory of the caller gets no file';
 
     my $library = Cwd::abs_path('lib');
-    local $ENV{PERL5LIB} = join q{:}, grep { $_ ne $library } split /:/, defined $ENV{PERL5LIB} ? $ENV{PERL5LIB} : q{};
+    local $ENV{PERL5LIB} = join $Config{path_sep}, grep { $_ ne $library } split /\Q$Config{path_sep}\E/,
+      defined $ENV{PERL5LIB} ? $ENV{PERL5LIB} : q{};
     my $reported = copy_of('calc');
     my $relative = ran_from( 'lib', 0, Cwd::getcwd(), '--root', $reported, '--jobs', 2 );
     ok -s "$reported/mutation-report/mutation.html", 'the bundled viewer resolves when the library path is relative';

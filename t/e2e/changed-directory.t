@@ -10,13 +10,18 @@ use Fixture qw(run_fixture statuses write_file);
 my $root = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
 write_file( "$root/lib/Late.pm",
     "package Late;\nuse strict;\nuse warnings;\nsub next_one { return \$_[0] + 1 }\n1;\n" );
-write_file( "$root/t/late.t",
-        "use Test::More tests => 4;\nuse File::Temp ();\n"
-      . "chdir File::Temp::tempdir( CLEANUP => 1 ) or die \$!;\n"
-      . "require Late;\nis Late::next_one(2), 3, 'the next one';\n"
-      . "is scalar( grep { m{\\A/.+/lib\\z} && -f \"\$_/Late.pm\" } \@INC ), 1, 'the relative directory is named in full';\n"
-      . "is scalar( grep { \$_ eq '$root/elsewhere' } \@INC ), 1, 'a directory named in full stays';\n"
-      . "ok \$^W, 'another switch stays';\n" );
+write_file( "$root/t/late.t", <<"PERL" );
+use Test::More tests => 4;
+use File::Spec ();
+use File::Temp ();
+chdir File::Temp::tempdir( CLEANUP => 1 ) or die \$!;
+require Late;
+is Late::next_one(2), 3, 'the next one';
+my \@full = map { File::Spec->canonpath(\$_) } grep { File::Spec->file_name_is_absolute(\$_) } \@INC;
+is scalar( grep { /\\blib\\z/ && -f "\$_/Late.pm" } \@full ), 1, 'the relative directory is named in full';
+is scalar( grep { \$_ eq File::Spec->canonpath('$root/elsewhere') } \@full ), 1, 'a directory named in full stays';
+ok \$^W, 'another switch stays';
+PERL
 
 my ($result) = run_fixture( $root, switch => [ '-Ilib', "-I$root/elsewhere", '-w' ] );
 is $result->baseline_failures, [], 'the unmodified run passes';

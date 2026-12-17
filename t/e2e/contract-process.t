@@ -1,6 +1,7 @@
 use v5.36;
 use Test2::V0;
 use lib 't/contract/lib', 't/e2e/lib', 't/lib';
+use Config;
 use Cwd        ();
 use File::Temp ();
 use Fixture    qw(copy_of ran tree_digest write_file);
@@ -116,7 +117,7 @@ for my $case (@cases) {
         # A job of GitHub Actions sets the first two, and a command that read them would answer another way there.
         local @ENV{qw(GITHUB_ACTIONS GITHUB_STEP_SUMMARY NO_COLOR)} = ();
         delete @ENV{qw(GITHUB_ACTIONS GITHUB_STEP_SUMMARY NO_COLOR)};
-        local $ENV{PERL5LIB} = join q{:}, "$outside/modules", defined $ENV{PERL5LIB} ? $ENV{PERL5LIB} : ();
+        local $ENV{PERL5LIB} = join $Config{path_sep}, "$outside/modules", defined $ENV{PERL5LIB} ? $ENV{PERL5LIB} : ();
         Gate::outcomes( sub { $run = ran( $expected, $project, @line ) } );
     };
     my $observation = { $run->%*, warnings => [] };

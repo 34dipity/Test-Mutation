@@ -1,5 +1,6 @@
 use v5.36;
 use Test2::V0;
+use Config;
 use Cwd        ();
 use File::Temp ();
 use lib 't/e2e/lib', 't/lib';
@@ -261,10 +262,12 @@ subtest 'the time limit grows with the duration of the unmodified test' => sub {
 };
 
 subtest 'the tests inherit the library path and the options of the interpreter' => sub {
+    my $separator = $Config{path_sep};
+    my $directory = "[^$separator]+";
     my $environment =
         "use Test::More tests => 3;\nuse Small;\nis Small::next_one(2), 3, 'the next one';\n"
       . "like \$ENV{PERL5OPT}, qr{\\A%s-I\\S+/shim -MTest::Mutation::Shim::G\\d+\\z}, 'the options';\n"
-      . "like \$ENV{PERL5LIB}, qr{\\A[^:]+/lib%s:[^:]+/shim\\z}, 'the library path';\n";
+      . "like \$ENV{PERL5LIB}, qr{\\A$directory/lib%s$separator$directory/shim\\z}, 'the library path';\n";
     my $run = sub ( $options, $library, @expected ) {
         my $root = project( 'lib/Small.pm' => $MODULE, 't/small.t' => sprintf $environment, @expected );
         local $ENV{PERL5OPT} = $options;
@@ -273,7 +276,7 @@ subtest 'the tests inherit the library path and the options of the interpreter' 
         return [ map { $_->{output} } $result->baseline_failures->@* ];
     };
     is $run->( q{}, q{}, q{}, q{} ), [], 'empty variables add nothing';
-    is $run->( '-MFile::Spec', '/elsewhere', '-MFile::Spec ', ':/elsewhere' ), [],
+    is $run->( '-MFile::Spec', '/elsewhere', '-MFile::Spec ', "$separator/elsewhere" ), [],
       'the project libraries and instrumentation preserve the inherited options and libraries';
 };
 
@@ -361,7 +364,7 @@ subtest 'a mutant that leaves a file changes a copy, and the project and the lat
 
 subtest 'the tests of each mutant start from the state that the unmodified run left' => sub {
     my $counting =
-        "use Test::More tests => 1;\nuse Cwd ();\nuse Small;\nopen my \$count, '>>', 'count.txt' or die \$!;\n"
+        "use Test::More tests => 1;\nuse Cwd ();\nuse Small;\nopen my \$count, '>>:raw', 'count.txt' or die \$!;\n"
       . "print {\$count} \"run\\n\";\nclose \$count;\nopen my \$log, '>>', \$ENV{RUN_LOG} or die \$!;\n"
       . "print {\$log} -s 'count.txt', q{ }, Cwd::getcwd(), \"\\n\";\nclose \$log;\n"
       . "is Small::next_one(2), 3, 'the next one';\n";
@@ -389,6 +392,7 @@ subtest 'the tests of each mutant start from the state that the unmodified run l
 };
 
 subtest 'a copy has the name of the project, links the installed modules, and holds no repository data' => sub {
+    Capability::has_directory_symlinks() or return;
     my $looking =
         "use Test::More tests => 1;\nuse Cwd ();\nuse lib 'local/lib/perl5';\nuse Helper;\nuse Small;\n"
       . "open my \$log, '>', \$ENV{RUN_LOG} or die \$!;\n"
@@ -586,19 +590,24 @@ subtest 'a project that the mutants leave alone is not checked again' => sub {
 };
 
 subtest 'a comparison with the version of Perl follows the interpreter of the tests' => sub {
-    my $root = project( 'lib/Old.pm' => "package Old;\nsub era { return 'old' if \$] < 5.010; return 'new' }\n1;\n" );
-    my $fake = sub ( $name, $script ) {
-        write_file( "$root/$name", "#!/bin/sh\n$script\n" );
-        chmod 0755, "$root/$name" or die "chmod: $!";
-        return "$root/$name";
-    };
+    my $root     = project( 'lib/Old.pm' => "package Old;\nsub era { return 'old' if \$] < $]; return 'new' }\n1;\n" );
     my $boundary = sub (%settings) {
         my $analysis =
           Test::Mutation::Runner::analyze(
             Test::Mutation::Settings::of_call( { root => $root, enable => ['comparison-boundary'], %settings } ) );
         return scalar grep { $_->description eq 'replaced < with <=' } $analysis->{mutants}->@*;
     };
+    is $boundary->(), 1, 'a literal that equals the version of this interpreter keeps the mutant';
+
+    $root = project( 'lib/Old.pm' => "package Old;\nsub era { return 'old' if \$] < 5.010; return 'new' }\n1;\n" );
     is $boundary->(), 0, 'the interpreter of this test has another version, so the boundary yields no mutant';
+
+    Capability::has( 'posix-processes', $^O ne 'MSWin32', 'a shell script replaces the interpreter' ) or return;
+    my $fake = sub ( $name, $script ) {
+        write_file( "$root/$name", "#!/bin/sh\n$script\n" );
+        chmod 0755, "$root/$name" or die "chmod: $!";
+        return "$root/$name";
+    };
     is $boundary->( perl => $fake->( 'same', 'printf 5.010' ) ), 1,
       'an interpreter of the named version keeps the mutant';
     is $boundary->( perl => $fake->( 'other', 'printf 5.014' ) ), 0, 'an interpreter of another version drops it';
@@ -613,9 +622,6 @@ subtest 'a comparison with the version of Perl follows the interpreter of the te
         is $error->id, 'interpreter-invalid', 'a missing, failing, or unrecognized interpreter stops selection';
         like $error->message, qr/\Q$bad\E/, 'the diagnostic names the interpreter';
     }
-
-    $root = project( 'lib/Old.pm' => "package Old;\nsub era { return 'old' if \$] < $]; return 'new' }\n1;\n" );
-    is $boundary->(), 1, 'a literal that equals the version of this interpreter keeps the mutant';
 };
 
 subtest 'a test that fails decides a mutant that ran another test into its time limit' => sub {

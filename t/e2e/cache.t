@@ -2,7 +2,8 @@ use v5.36;
 use Test2::V0;
 use Cwd        ();
 use File::Temp ();
-use lib 't/e2e/lib';
+use lib 't/e2e/lib', 't/lib';
+use Capability;
 use Fixture qw(copy_of run_fixture statuses write_file);
 use Test::Mutation::Report::Terminal;
 use Test::Mutation::Store;
@@ -161,6 +162,8 @@ subtest 'a changed source without a mutant of its own invalidates the tests that
 };
 
 subtest 'a named interpreter is keyed by its resolved executable' => sub {
+    Capability::has( 'posix-processes', $^O ne 'MSWin32', 'a script with a shebang line replaces the interpreter' )
+      or return;
     my $project = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
     write_file( "$project/lib/One.pm", "package One; sub next_value { return \$_[0] + 1 } 1;\n" );
     write_file( "$project/t/count.t",  "use Test::More tests => 1;\nuse One;\nis One::next_value(1), 2;\n" );

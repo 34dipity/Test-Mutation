@@ -1,8 +1,10 @@
 use v5.36;
 use Test2::V0;
+use Config;
 use Cwd        ();
 use File::Temp ();
-use lib 't/e2e/lib';
+use lib 't/e2e/lib', 't/lib';
+use Capability;
 use Fixture qw(run_fixture with_driver_shims write_file);
 use Test::Mutation::Merge;
 use Test::Mutation::Report::Json;
@@ -37,7 +39,7 @@ for my $checkout (qw(first second)) {
 write_file( "$library/Defaults.pm", $external );
 
 sub checkout_library ( $checkout, $part ) {
-    local $ENV{PERL5LIB} = join q{:}, "$area/$checkout/lib", grep { defined } $ENV{PERL5LIB};
+    local $ENV{PERL5LIB} = join $Config{path_sep}, "$area/$checkout/lib", grep { defined } $ENV{PERL5LIB};
     return shard( $checkout, $part );
 }
 
@@ -121,6 +123,7 @@ PERL
     like dies { Test::Mutation::Merge::merge( [ $start, shard( 'idle-second', 2 ) ] ) },
       qr/measurement inputs differ/, 'a fresh shard binds the library loaded only by the compiler';
     write_file( "$library/Defaults.pm", $external );
+    Capability::has_directory_symlinks() or return;
     my $link = "$area/compiler-library";
     local $ENV{TEST_PROJECT_LIBRARY} = $link;
     symlink $library, $link or die $!;
@@ -169,7 +172,7 @@ PERL
         write_file( "$area/preloads/CompilerSetup.pm",
             q{package CompilerSetup; sub import { $ENV{TEST_PROJECT_PRELOADED} = 'ready' } 1;} );
         delete local $ENV{TEST_PROJECT_PRELOADED};
-        local $ENV{PERL5LIB} = join q{:}, "$area/preloads", grep { defined } $ENV{PERL5LIB};
+        local $ENV{PERL5LIB} = join $Config{path_sep}, "$area/preloads", grep { defined } $ENV{PERL5LIB};
         local $ENV{PERL5OPT} = '-MCompilerSetup';
         write_file( "$root/lib/Idle.pm", $idle );
         write_file( "$root/t/limit.t",   <<'PERL' );
@@ -332,7 +335,9 @@ PERL
       'only the original needs a second compilation to bind the imported read';
     ok lives { Test::Mutation::Merge::merge( [ $prior, $other ] ) }, 'identical imported constants can merge';
     ok shard( 'idle-second', 2, cache => 1 )->{result}->reused > 0,  'an unchanged imported data file permits reuse';
-    my %syntax = ( equivalence => 0, cache => 1, perl => 'tools/check-perl' );
+
+    # Windows starts no script through its shebang line, so the interpreter itself runs there.
+    my %syntax = ( equivalence => 0, cache => 1, $^O eq 'MSWin32' ? () : ( perl => 'tools/check-perl' ) );
     my $seen   = shard( 'idle-first',  1, %syntax );
     my $next   = shard( 'idle-second', 2, %syntax );
     ok lives { Test::Mutation::Merge::merge( [ $seen, $next ] ) },
@@ -376,11 +381,15 @@ PERL
     is $incomplete->measurement_digest, undef, 'a failed syntax check cannot certify a partial compiler input record';
 };
 
-my $wrapped = shard( 'first', 1, perl => 'tools/perl' );
-ok lives { Test::Mutation::Merge::merge( [ $wrapped, shard( 'second', 2, perl => 'tools/perl' ) ] ) },
-  'identical project-relative interpreters work in separate checkouts';
-write_file( "$area/second/tools/perl", "#!$^X\n# another launcher\nexec {q{$^X}} q{$^X}, \@ARGV or die \$!;\n" );
-like dies { Test::Mutation::Merge::merge( [ $wrapped, shard( 'second', 2, perl => 'tools/perl' ) ] ) },
-  qr/measurement inputs differ/, 'changing a launcher changes the measured environment';
+subtest 'a launcher of the project belongs to the measured environment' => sub {
+    Capability::has( 'posix-processes', $^O ne 'MSWin32', 'a script with a shebang line replaces the interpreter' )
+      or return;
+    my $wrapped = shard( 'first', 1, perl => 'tools/perl' );
+    ok lives { Test::Mutation::Merge::merge( [ $wrapped, shard( 'second', 2, perl => 'tools/perl' ) ] ) },
+      'identical project-relative interpreters work in separate checkouts';
+    write_file( "$area/second/tools/perl", "#!$^X\n# another launcher\nexec {q{$^X}} q{$^X}, \@ARGV or die \$!;\n" );
+    like dies { Test::Mutation::Merge::merge( [ $wrapped, shard( 'second', 2, perl => 'tools/perl' ) ] ) },
+      qr/measurement inputs differ/, 'changing a launcher changes the measured environment';
+};
 
 done_testing;

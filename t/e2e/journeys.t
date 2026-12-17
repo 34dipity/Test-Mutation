@@ -1,12 +1,14 @@
 use v5.36;
 use Test2::V0;
+use File::Spec ();
 use File::Temp ();
 use lib 't/e2e/lib', 't/lib';
 use Capability;
 use Fixture qw(ran write_file);
 
 my $project = File::Temp::tempdir( CLEANUP => 1 );
-Capability::need( 'git', length qx{git --version 2>/dev/null}, 'the pull request gate compares a revision' );
+my $null    = File::Spec->devnull;
+Capability::need( 'git', length qx{git --version 2>"$null"}, 'the pull request gate compares a revision' );
 system( 'git', '-C', $project, 'init', '-q' ) == 0 or die 'git init failed';
 system( 'git', '-C', $project, '-c', 'core.hooksPath=/dev/null', '-c', 'user.name=Test', '-c',
     'user.email=test@example.invalid',

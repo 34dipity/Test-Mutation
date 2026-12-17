@@ -3,6 +3,7 @@ use Test2::V0;
 use lib 't/lib';
 use Raised;
 use lib 't/e2e/lib';
+use Config;
 use Cwd        ();
 use File::Temp ();
 use Fixture    qw(copy_of ran_from with_driver_shims write_file);
@@ -95,7 +96,7 @@ TEST
       'the compiler compares changes to the uncovered boundary';
 
     my $reports = File::Temp::tempdir( CLEANUP => 1 );
-    local $ENV{PERL5LIB} = join q{:}, Cwd::abs_path('lib'), grep { defined } $ENV{PERL5LIB};
+    local $ENV{PERL5LIB} = join $Config{path_sep}, Cwd::abs_path('lib'), grep { defined } $ENV{PERL5LIB};
     my $run = ran_from(
         "$project/lib", 0,          $project, 'run',          '--no-cache', '--jobs',
         1,              '--format', 'json',   '--report-dir', $reports,     'lib/Boundary.pm'

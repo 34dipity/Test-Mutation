@@ -3,7 +3,8 @@ use Test2::V0;
 use Cwd ();
 use lib 't/e2e/lib', 't/lib';
 use BoundedOutput;
-use Fixture qw(copy_of);
+use Fixture        qw(copy_of);
+use FixtureProcess qw(deliver_signal);
 use Test::Mutation::CLI;
 use Test::Mutation::Error;
 use Test::Mutation::Interrupted;
@@ -53,7 +54,7 @@ my $quiet = Test::Mutation::Select::resolve(
     paths     => {},
     read_only => 1
 );
-is command( sub { kill 'TERM', $$; return $quiet }, 'list' ),
+is command( sub { deliver_signal('TERM'); return $quiet }, 'list' ),
   [ 143, "mutation: interrupted by SIGTERM\n", "0 mutants\n" ],
   'a signal during the last step of a command ends it with the status of the signal';
 is command( sub { return $quiet }, 'list' ),
@@ -63,7 +64,7 @@ is command( sub { return $quiet }, 'list' ),
 sub signalled_in_plan ( $signal, @arguments ) {
     no warnings 'redefine';
     my $jobs = \&Test::Mutation::Project::default_jobs;
-    local *Test::Mutation::Project::default_jobs = sub (@values) { kill $signal, $$; return $jobs->(@values) };
+    local *Test::Mutation::Project::default_jobs = sub (@values) { deliver_signal($signal); return $jobs->(@values) };
     return command( sub { die "the analysis ran\n" }, @arguments );
 }
 is signalled_in_plan( 'TERM', 'run', 'surplus' ), [ 143, "mutation: interrupted by SIGTERM\n", q{} ],

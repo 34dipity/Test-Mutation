@@ -1,5 +1,6 @@
 use v5.36;
 use Test2::V0;
+use File::Spec ();
 use File::Temp ();
 use lib 't/e2e/lib', 't/lib';
 use Capability;
@@ -168,7 +169,7 @@ subtest 'a suggested test that times out preserves the ordinary two-timeout budg
     local $ENV{DETECTOR_ATTEMPTS} = $log->filename;
     my $stall = $use_number . <<'PERL';
 if (defined($number) && $number == 1) {
-    open my $tried, '>>', $ENV{DETECTOR_ATTEMPTS} or die $!;
+    open my $tried, '>>:raw', $ENV{DETECTOR_ATTEMPTS} or die $!;
     print {$tried} "$0\n";
     close $tried or die $!;
     sleep 30;
@@ -232,7 +233,8 @@ subtest 'cache use, shards, and named reruns keep ordinary detector order' => su
 };
 
 subtest 'a revision filter keeps ordinary covering test order' => sub {
-    Capability::need( 'git', length qx{git --version 2>/dev/null}, 'the selection needs Git' );
+    my $null = File::Spec->devnull;
+    Capability::need( 'git', length qx{git --version 2>"$null"}, 'the selection needs Git' );
     my $root = project( 't/a.t' => $strong, 't/z.t' => $strong );
     my @git  = (
         'git',                             '-C', $root,            '-c',

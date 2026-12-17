@@ -1,12 +1,14 @@
 use v5.36;
 use Test2::V0;
+use File::Spec ();
 use lib 't/e2e/lib', 't/lib';
 use Capability;
 use Test::Mutation::Report::Json;
 use Test::Mutation::Source;
 use Fixture qw(copy_of ran write_file);
 
-Capability::need( 'git', length qx{git --version 2>/dev/null}, 'the test needs the git command' );
+my $null = File::Spec->devnull;
+Capability::need( 'git', length qx{git --version 2>"$null"}, 'the test needs the git command' );
 
 sub git ( $root, @arguments ) {
     my @command = (
