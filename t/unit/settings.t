@@ -104,6 +104,11 @@ subtest 'each default has the type of its setting' => sub {
       'the report formats';
     is [ map { $row{github}->default->( { env => { GITHUB_ACTIONS => $_ } } ) } 'true', 'false', undef ],
       [ 1, 0, 0 ], 'only GitHub Actions turns on annotations and the job summary';
+
+    # The command passes `%ENV` itself, so a default that reads a missing name must leave it missing.
+    my $environment = {};
+    $row{$_}->default->( { env => $environment } ) for qw(github format);
+    is $environment, {}, 'the defaults read the environment without adding a name';
 };
 
 subtest 'the default of every setting and its text' => sub {
