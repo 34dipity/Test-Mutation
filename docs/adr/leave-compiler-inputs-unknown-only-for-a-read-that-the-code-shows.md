@@ -13,7 +13,7 @@ The run key binds the project, the test libraries, and the environment.
 
 ## Decision
 
-Bind a compilation when compile-time code and the same-file subs that it calls by name show no reading builtin and no `chdir`.
+Bind a compilation when compile-time code and the same-file subs that it calls show no reading builtin and no `chdir`.
 Keep the current rule for a compilation that shows one.
 Assume that all other code, `AUTOLOAD`, `DESTROY`, and evaluated strings included, reads no unbound file that changes.
 

@@ -23,6 +23,9 @@ subtest 'code that names no reading builtin shows no read' => sub {
         [ q{my $trim = sub (_) { 1 };},                              'a prototype with the mark of the topic' ],
         [ q{sub f { require( glob 'x' ) }},                          'a required file inside a sub that runs later' ],
         [ q{END { stat 'x' } INIT { stat 'x' }},                     'blocks that a syntax check leaves out' ],
+        [ q{has size => ( default => sub { -s $_[0]->path } );}, 'an anonymous sub, which a reference calls later' ],
+        [ q{sub f { return sub { -s 'x' }->() }},                'an anonymous sub inside a sub that runs later' ],
+        [ q{our $TEXT = join q{}, <DATA>;},                      'the data section, which the file itself holds' ],
       )
     {
         is shows( $case->[0] ), 0, $case->[1];
@@ -48,7 +51,17 @@ subtest 'the compiler runs phase blocks, import hooks, and the arguments of an i
     is shows("sub $_ { stat 'x' }"), 1, "Perl calls $_ while it compiles an import" for qw(import unimport A::import);
     is shows(q{sub f { use constant LIMIT => -s 'x'; }}), 1, 'the argument of a use line runs before the sub';
     is shows(q{no warnings do { stat 'x' };}),            1, 'the argument of a no line runs during compilation';
-    is shows(q{my $code = sub { stat 'x' };}),            1, 'an anonymous sub can run as soon as the file loads';
+};
+
+subtest 'a call through a reference can reach every sub of the file' => sub {
+    is shows("my \$size = sub { -s 'x' }; $_"), 1, "$_ calls a code reference"
+      for '$size->();', '&$size;', '&{$size}();', 'main->$size;', '$by_name{size}(1);', 'sub { $size->() }->();';
+    is shows(q{(sub { -s 'x' })->();}),                                1, 'a statement calls its anonymous sub';
+    is shows(q{sub table { -s 'x' } my $size = \&table; $size->();}),  1, 'the reference of a named sub';
+    is shows(q{sub table { sub { -s 'x' } } my $size = table()->();}), 1, 'an anonymous sub inside a named one';
+    is shows("my \$size = sub { -s 'x' }; $_"), 0, "$_ calls no code reference"
+      for '$size = $later;', '$list->[0]{size} = 1;', 'IO::File->new;', '$later = \&$size;', '@{$list} = (1);',
+      '$mask = $size & $mode;', 'sub f { $size->() }';
 };
 
 subtest 'a call of a sub in the same file shows what the sub reads' => sub {

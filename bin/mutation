@@ -85,12 +85,13 @@ A run stores the verdicts of a source for a later run and compares its compiled 
 The compiler reports each module that it loads.
 Code that runs while Perl compiles or loads a file can read another file, and the run looks for the name of a read in that code.
 
-The run reads each statement outside a named sub, each C<BEGIN>, C<UNITCHECK>, and C<CHECK> block, the arguments of each C<use> and C<no> line, and the bodies of C<import> and C<unimport>.
-It also reads each sub of the same file that such code calls by name.
-A C<method> of a class counts as a statement outside a named sub.
+The run reads each statement outside a sub, each C<BEGIN>, C<UNITCHECK>, and C<CHECK> block, the arguments of each C<use> and C<no> line, and the bodies of C<import> and C<unimport>.
+It also reads each sub of the same file that such code calls by name, and every sub of the file when such code calls a code reference.
+A C<method> of a class counts as a statement outside a sub.
 A read is a C<do> of a file, a file test such as C<-e>, an angle operator such as C<< <$handle> >>, a command in backticks, or one of these builtins:
 C<open>, C<sysopen>, C<opendir>, C<dbmopen>, C<read>, C<sysread>, C<readline>, C<readdir>, C<getc>, C<readlink>, C<stat>, C<lstat>, C<glob>, C<readpipe>, C<system>, and C<exec>.
 A call of C<chdir> counts as a read, because it changes the file that a relative path names.
+The operator C<< <DATA> >> counts as no read, because the file itself holds its data section.
 The inputs stay known when such code names no read in the source and in each loaded module outside the core library directories of Perl.
 A version line, a table, and a call of an imported sub keep them known.
 
@@ -100,7 +101,7 @@ Such a source and each module that it loads hold only package lines, subs, class
 A source that fails a syntax check of its own has unknown inputs as well.
 
 The run assumes that all other code reads no file that changes between two runs.
-Such code includes a sub of another file, a sub that a reference reaches, C<AUTOLOAD>, C<DESTROY>, and an evaluated string.
+Such code includes a sub of another file, a callback that such a sub calls, C<AUTOLOAD>, C<DESTROY>, and an evaluated string.
 After a change of a file that only such code reads, remove the cache directory before the next run.
 
 A run with unknown compiler inputs prints one warning, and its JSON report lists the sources under C<unknownCompilerInputs> of the C<testMutation> facts.

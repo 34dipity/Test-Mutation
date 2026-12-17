@@ -225,13 +225,19 @@ signature_for shows_compile_read => ( positional => [Str], returns => Bool );
 sub shows_compile_read ($source) {
     my $document = _document($source) or return 1;
     return 1 if _embedded_phase($document);
-    my %bodies;
+    my $anonymous = $document->find( sub { _is_anonymous_body( $_[1] ) } ) || [];
+    my %bodies    = ( q{} => [ map { $_->schildren } @$anonymous ] );
     for my $sub ( @{ $document->find('PPI::Statement::Sub') || [] } ) {
         push @{ $bodies{ $sub->name =~ s/.*:://r } }, grep { $_->isa('PPI::Structure') } $sub->schildren;
     }
     my @pending = $document;
+
+    # An empty name stands for a code reference, which can reach every sub of the file.
+    my $call = sub ($name) {
+        push @pending, map { @{ $_ || [] } } delete @bodies{ $name eq q{} ? keys %bodies : $name };
+    };
     while ( my $code = shift @pending ) {
-        return 1 if _shows_read( $code, 1, sub ($name) { push @pending, @{ delete $bodies{$name} || [] } } );
+        return 1 if _shows_read( $code, 1, $call );
     }
     return 0;
 }
@@ -243,8 +249,20 @@ sub _shows_read ( $element, $runs, $call ) {
     }
     $runs = $element->name =~ /(?:\A|::) (?:BEGIN|UNITCHECK|CHECK|import|unimport) \z/x
       if $element->isa('PPI::Statement::Sub');
+    $call->(q{}) if $runs && _calls_reference($element);
+
+    # The body of an anonymous sub runs only when a call reaches it.
+    $runs = 0 if _is_anonymous_body($element);
+
     return scalar grep { _shows_read( $_, $runs, $call ) } $element->schildren if $element->isa('PPI::Node');
     return $runs && _names_read( $element, $call );
+}
+
+# A list after an arrow or a subscript calls a code reference, and a scalar after an arrow can hold one.
+sub _calls_reference ($element) {
+    return 0 unless $element->isa('PPI::Structure::List') || $element->isa('PPI::Token::Symbol');
+    my $previous = $element->sprevious_sibling;
+    return _is_operator( $previous, '->' ) || $previous && $previous->isa('PPI::Structure::Subscript');
 }
 
 sub _names_read ( $token, $call ) {
@@ -256,13 +274,14 @@ sub _names_read ( $token, $call ) {
         return 0 if _is_operator( $previous, '->' );
         return $READ{$text} || $text eq 'do' && !( $next && $next->isa('PPI::Structure::Block') );
     }
-    if ( $text =~ /\A & (?:.*::)? (\w+) \z/x ) {
+    if ( $text =~ /\A & (?:.*::)? (\w*) \z/x && !$token->isa('PPI::Token::Operator') ) {
         $call->($1) unless $previous && $previous->isa('PPI::Token::Cast');
     }
-    return 1 if $text =~ /\A-[a-zA-Z]\z/ || grep { $token->isa($_) } @READ_TOKEN;
 
-    # The parser of strings also takes a prototype, and a prototype holds no code.
-    return 0 if $token->isa('PPI::Token::Prototype');
+    # The data section belongs to the file, and the parser of strings also takes a prototype, which holds no code.
+    return 0 if $text eq '<DATA>' || $token->isa('PPI::Token::Prototype');
+
+    return 1 if $text =~ /\A-[a-zA-Z]\z/ || grep { $token->isa($_) } @READ_TOKEN;
     my $code = _embedded_code( $token, $MAY_READ ) or return 1;
     return scalar grep { _shows_read( $_, 1, $call ) } @$code;
 }
@@ -1873,10 +1892,12 @@ The optional true argument also checks the file-scope statements and import hook
 Returns true when code that runs while Perl compiles or loads the text names a read.
 A read is a builtin that reads a file or runs a command, a file test, a readline, or a C<do> of a file.
 The name C<chdir> counts as a read, because the observer of the compilation resolves each path after the last change of the directory.
-Such code is each statement outside a named sub, each phase block, the arguments of each C<use> and C<no> line, and the bodies of C<import> and C<unimport>.
+The operator C<< <DATA> >> counts as no read, because the text itself holds its data section.
+Such code is each statement outside a sub, each phase block, the arguments of each C<use> and C<no> line, and the bodies of C<import> and C<unimport>.
 A sub of the text joins that code when such code calls it by name, and so does code inside a string or a pattern.
+Every sub of the text joins it when such code calls a code reference.
 A text without a syntax tree and a phase block inside a string count as a read.
-The answer leaves out subs of other files, subs reached by reference, C<AUTOLOAD>, C<DESTROY>, and evaluated strings.
+The answer leaves out subs of other files, the callbacks that they call, C<AUTOLOAD>, C<DESTROY>, and evaluated strings.
 
 =head2 witness_offsets
 
