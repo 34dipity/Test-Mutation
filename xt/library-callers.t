@@ -44,7 +44,15 @@ my %REMNANT = (
     'Test::Mutation::Report::Publication::record' => 'the command stages a receipt with stage_receipt',
     'Test::Mutation::Store::load' => 'the runner reads verdicts with of_paths and verification_snapshot',
 );
-my $REMNANTS_AT_MOST = 3;
+my %REMNANT_ALLOWED = map { $_ => 1 } qw(
+  Test::Mutation::Pool::Windows::count
+  Test::Mutation::Report::Publication::record
+  Test::Mutation::Store::load
+);
+
+sub new_remnants ($table) {
+    return [ grep { !$REMNANT_ALLOWED{$_} } sort keys %$table ];
+}
 
 sub uncalled_in (@sources) {
     return LibraryCallers::uncalled( map { LibraryCallers::surface($_) } @sources );
@@ -159,6 +167,12 @@ subtest 'an entry that the reading does not confirm is a finding' => sub {
       'an entry states its reason';
 };
 
+subtest 'the table of remnants rejects a name that replaces a remnant' => sub {
+    is new_remnants( { 'Test::Mutation::Store::load' => 'a reason', 'Example::replacement' => 'a reason' } ),
+      ['Example::replacement'], 'a replacement is a new remnant';
+    is new_remnants( {} ), [], 'the table may lose every name';
+};
+
 my @files = ( 'bin/mutation', Library::modules()->@* );
 my @surfaces;
 for my $file (@files) {
@@ -167,7 +181,7 @@ for my $file (@files) {
     close $handle or die "close $file: $!";
 }
 is [ grep { exists $REMNANT{$_} } sort keys %ENTRY ], [], 'no sub stands in both tables';
-cmp_ok scalar( keys %REMNANT ), '<=', $REMNANTS_AT_MOST, 'the table of remnants gains no name';
+is new_remnants( \%REMNANT ),                         [], 'the table of remnants gains no name';
 Gate::findings( 'library callers',
     LibraryCallers::findings( LibraryCallers::uncalled(@surfaces), { %ENTRY, %REMNANT } ) );
 
