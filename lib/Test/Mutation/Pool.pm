@@ -23,8 +23,12 @@ use if $^O eq 'MSWin32', 'Test::Mutation::Pool::Windows';
 
 our $VERSION = '0.001';
 
-my $KEPT_BYTES       = 262_144;
-my $CHUNK_BYTES      = 65_536;
+my $KEPT_BYTES  = 262_144;
+my $CHUNK_BYTES = 65_536;
+
+# A capture gets the default deadline of a test of the unmodified run and the output limit of a test.
+my $CAPTURE_SECONDS  = 600;
+my $CAPTURE_BYTES    = 268_435_456;
 my $DRAIN_SECONDS    = 1;
 my $GRACE_SECONDS    = 0.5;
 my $FORCE_SECONDS    = 5;
@@ -44,8 +48,8 @@ my $TASK = Dict [
     lease           => Optional [Str],
     digest_line     => Optional [CodeRef],
     observation     => Optional [ Dict [ directory => Str, descriptor => PositiveInt ] ],
-    timeout         => Maybe [PositiveNum],
-    output_limit    => Maybe [PositiveInt],
+    timeout         => PositiveNum,
+    output_limit    => PositiveInt,
     capture         => Optional [Bool],
     stop_on_failure => Bool,
     tap_verdict     => Optional [Bool],
@@ -130,7 +134,14 @@ sub run ($arg) {
 
 signature_for capture => (
     positional => [ ArrayRef [Str], Str ],
-    returns    => Dict [ exit => Int, signal => Int, output => Str, errors => Str ],
+    returns    => Dict [
+        exit       => Int,
+        signal     => Int,
+        timed_out  => Bool,
+        overflowed => Bool,
+        output     => Str,
+        errors     => Str,
+    ],
 );
 
 sub capture ( $command, $cwd ) {
@@ -138,8 +149,8 @@ sub capture ( $command, $cwd ) {
         command         => $command,
         cwd             => $cwd,
         env             => {},
-        timeout         => undef,
-        output_limit    => undef,
+        timeout         => $CAPTURE_SECONDS,
+        output_limit    => $CAPTURE_BYTES,
         stop_on_failure => 0,
         capture         => 1,
     };
@@ -149,7 +160,7 @@ sub capture ( $command, $cwd ) {
         next => sub { my $pending = $task; $task = undef; return $pending },
         done => sub ( $finished, $outcome ) { $result = $outcome; return },
     );
-    return { map { $_ => $result->{$_} } qw(exit signal output errors) };
+    return { map { $_ => $result->{$_} } qw(exit signal timed_out overflowed output errors) };
 }
 
 sub _channels () {
@@ -257,7 +268,7 @@ sub _read_windows ( $pool, $slot ) {
 }
 
 sub _patience ( $pool, $now ) {
-    my @deadlines = grep { defined } map { _deadline($_) } values $pool->{slots}->%*;
+    my @deadlines = map { _deadline($_) } values $pool->{slots}->%*;
     my $nearest   = List::Util::min( $now + $LONGEST_WAIT, @deadlines );
     return List::Util::max( 0, $nearest - $now );
 }
@@ -306,11 +317,14 @@ sub _unregister_endpoint ( $pool, $handle ) {
 }
 
 sub _consume ( $slot, $name, $chunk ) {
+    my $room = $slot->{task}{output_limit} - $slot->{printed};
+    $slot->{printed} += length $chunk;
+
+    # A capture keeps its two streams whole up to the bound of its task.
     if ( $slot->{task}{capture} ) {
-        $slot->{$name} .= $chunk;
+        $slot->{$name} .= substr $chunk, 0, $room if $room > 0;
         return;
     }
-    $slot->{printed} += length $chunk;
     $slot->{$name} = substr $slot->{$name} . $chunk, -$KEPT_BYTES;
     return if $name ne 'output';
     _digest_output( $slot, $chunk );
@@ -349,7 +363,7 @@ sub _supervise ( $pool, $slot, $now ) {
     # A failure that the pool has read decides the end of a stopping test, even in the turn that also reaches a limit.
     my $cause =
         $task->{stop_on_failure} && Test::Mutation::Tap::failed_already( $slot->{tap} ) ? 'stopped'
-      : defined $slot->{deadline} && $now >= $slot->{deadline}                          ? 'timed_out'
+      : $now >= $slot->{deadline}                                                       ? 'timed_out'
       : _overflowed( $slot, $task )                                                     ? 'overflowed'
       :                                                                                   undef;
     _ask_to_end( $pool, $slot, $now, $cause ) if defined $cause && !defined $slot->{asked};
@@ -370,7 +384,7 @@ sub _supervise ( $pool, $slot, $now ) {
 # A line beyond the bound of the TAP reader leaves the verdict of a test unknown, as output beyond the limit does.
 sub _overflowed ( $slot, $task ) {
     return _overlong( $task, $slot->{tap} )
-      || defined $task->{output_limit} && $slot->{printed} > $task->{output_limit};
+      || $slot->{printed} > $task->{output_limit};
 }
 
 sub _overlong ( $task, $tap ) {
@@ -513,7 +527,7 @@ sub _slot ( $task, $now ) {
         digest   => Digest::SHA->new(256),
         tap      => Test::Mutation::Tap::start(),
         started  => $now,
-        deadline => ( defined $task->{timeout} ? $now + $task->{timeout} : undef ),
+        deadline => $now + $task->{timeout},
     };
 }
 
@@ -640,7 +654,9 @@ An undefined value in C<env> removes the variable.
 A true C<tap_verdict> marks a test whose result comes from its TAP stream, and other tasks print any lines.
 An optional C<digest_line> transforms ordinary lines for the digest and preserves the raw diagnostic output.
 Lines longer than the input chunk size pass through intact.
+C<timeout> is the number of seconds that the task may run.
 C<output_limit> is the number of bytes that the task may print on its two streams together.
+Every task has both bounds.
 
 A result has the keys C<exit>, C<signal>, C<timed_out>, C<overflowed>, C<stopped>, C<passed>, C<early>, C<duration>, C<output>, C<errors>, and C<digest>.
 C<passed> is true when the process ended within its limits and L<Test::Mutation::Tap> passes its stream and its wait status.
@@ -649,6 +665,8 @@ C<output> and C<errors> hold the ends of the two streams, and C<digest> is the S
 
 =head2 capture
 
-Runs one command in the supplied working directory and returns its exit code, signal, and complete standard output and standard error.
+Runs one command in the supplied working directory, with a deadline of 600 seconds and a bound of 256 MiB on its two streams together.
+It returns the exit code, the signal, C<timed_out> and C<overflowed> as for a task, and the standard output and standard error up to the bound.
+A command that passed a bound ended before its own end, so its streams may lack their last bytes.
 
 =cut

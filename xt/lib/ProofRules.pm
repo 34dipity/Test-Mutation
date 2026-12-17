@@ -3798,7 +3798,7 @@ sub verdict_lean ( $verdict_source, $tap_source, $pool_source, $runner_source, $
         stopFirst => index(
             body( $pool, '_supervise' ),
             q[my$cause=$task->{stop_on_failure}&&Test::Mutation::Tap::failed_already($slot->{tap})?'stopped']
-              . q[:defined$slot->{deadline}&&$now>=$slot->{deadline}?'timed_out']
+              . q[:$now>=$slot->{deadline}?'timed_out']
               . q[:_overflowed($slot,$task)?'overflowed':undef;]
         ) >= 0,
         trialNeedsKilled => index( body( $runner, '_observation_record_transition' ),

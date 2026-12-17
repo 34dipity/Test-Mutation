@@ -88,9 +88,36 @@ sub run_tasks ( $clock, $done, @tasks ) {
 subtest 'raw Windows commands need only native launch inputs' => sub {
     my $p = job( 23, 0, [ ["a\0b"], [undef] ], [ ['diagnostic'], [undef] ] );
     my $r = exercise( sub ($clock) { Test::Mutation::Pool::capture( ['bin/tool.exe'], 'C:\\work' ) }, [ $p, 21 ], );
-    is $r->{result}, { exit => 23, signal => 0, output => "a\0b", errors => 'diagnostic' },
-      'a command with no test deadlines returns its complete result';
+    is $r->{result},
+      { exit => 23, signal => 0, timed_out => 0, overflowed => 0, output => "a\0b", errors => 'diagnostic' },
+      'a command within the bounds of a capture returns its complete result';
     is $p->{ended}, 1, 'the raw command uses the same job ownership';
+};
+
+subtest 'a capture on Windows reports the end of its job at the deadline' => sub {
+    my $p    = job( 1, 5, [ [], [undef] ], [ [], [undef] ] );
+    my $pool = \&Test::Mutation::Pool::run;
+    my $r    = exercise(
+        sub ($clock) {
+            $clock->{step} = 2;
+            no warnings 'redefine';
+
+            # The wrapper gives the capture the simulated clock and a deadline that two waits reach.
+            local *Test::Mutation::Pool::run = sub (%options) {
+                my $next = $options{next};
+                return $pool->(
+                    %options,
+                    clock => $clock,
+                    next  => sub { my $task = $next->() or return; return { %$task, timeout => 2 } },
+                );
+            };
+            return Test::Mutation::Pool::capture( ['bin/tool.exe'], 'C:\\work' );
+        },
+        [ $p, 21 ],
+    );
+    is $r->{result}, hash { field timed_out => 1; field overflowed => 0; field exit => 1; etc },
+      'the result of the capture reports the timeout';
+    ok $p->{ended}, 'the native job received the termination request';
 };
 
 subtest 'kernel readiness feeds complete stdout and stderr to the common pool' => sub {

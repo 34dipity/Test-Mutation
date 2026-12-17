@@ -212,6 +212,24 @@ PERL
     write_file( "$vendor/Config.pm", "print qq{d$interpreter\\0m$setting};\ndie qq{broken configuration\\n};\n" );
     is Test::Mutation::Runner::_interpreter_configuration( $^X, $area ),                     ## no critic (Subroutines::ProtectPrivateSubs)
       {}, 'a configuration that fails names no module';
+
+    # A probe that passed a bound ended early, so its list may lack a library that holds a listed module.
+    my $listing = "d$interpreter\0m$setting";
+    for my $bound ( undef, qw(timed_out overflowed) ) {
+        no warnings 'redefine';
+        local *Test::Mutation::Pool::capture = sub (@) {
+            return {
+                exit   => 0,
+                signal => 0,
+                output => $listing,
+                errors => q{},
+                ( defined $bound ? ( $bound => 1 ) : () )
+            };
+        };
+        is Test::Mutation::Runner::_interpreter_configuration( $^X, $area ),    ## no critic (Subroutines::ProtectPrivateSubs)
+          defined $bound ? {} : { Test::Mutation::Tree::absolute($setting) => 1 },
+          defined $bound ? "a probe with $bound set names no module" : 'a complete listing names its module';
+    }
 };
 
 subtest 'a module of the interpreter configuration keeps its reads outside the inputs' => sub {

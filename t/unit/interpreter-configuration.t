@@ -42,11 +42,13 @@ isa_ok dies { Test::Mutation::Store::Key::interpreter_build( $selected, 'extra' 
   'the build metadata query requires exactly one interpreter';
 
 for my $failure (
-    { exit   => 1 },
-    { signal => 9 },
-    { output => $actual },
-    { output => "$actual\0" },
-    { output => "$directory/missing\0$config" }, undef
+    { exit       => 1 },
+    { signal     => 9 },
+    { timed_out  => 1 },
+    { overflowed => 1 },
+    { output     => $actual },
+    { output     => "$actual\0" },
+    { output     => "$directory/missing\0$config" }, undef
   )
 {
     $result = defined $failure ? { output => $data, errors => q{}, exit => 0, signal => 0, %$failure } : undef;

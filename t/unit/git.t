@@ -123,6 +123,22 @@ subtest 'Git can enter an explicit root when the caller directory has no name' =
       'a system that refuses a process gives its reason at once';
 }
 
+subtest 'Git reports a query that passed a bound of its probe' => sub {
+    no warnings 'redefine';
+    for my $case (
+        [ timed_out  => 'git rev-parse failed: it passed the deadline of a probe' ],
+        [ overflowed => 'git rev-parse failed: its output passed the bound of a probe' ]
+      )
+    {
+        my ( $bound, $message ) = @$case;
+        local *Test::Mutation::Pool::capture = sub (@) {
+            return { exit => 0, signal => 0, output => "commit\n", errors => q{}, $bound => 1 };
+        };
+        is Raised::error( sub { changed( $root, 'HEAD' ) } ), [ 'environment', 'git-failed', $message ],
+          "a query with $bound set fails with its reason";
+    }
+};
+
 subtest 'Git distinguishes missing diagnostics from supervisor failures' => sub {
     no warnings 'redefine';
     local *Test::Mutation::Pool::capture = sub (@) {

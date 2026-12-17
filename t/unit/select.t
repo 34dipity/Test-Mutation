@@ -236,6 +236,15 @@ subtest 'the selection carries matching files, mutants and the bytes that produc
         local $ENV{PERL5OPT} = '-Mstrict';
         is $resolve->( perl => 'perl-under-test' )->perl, $program,
           'the supported lower boundary is probed without loading application switches';
+
+        for my $bound (qw(timed_out overflowed)) {
+            local *Test::Mutation::Pool::capture = sub ( $command, $cwd ) {
+                return { exit => 0, signal => 0, errors => q{}, output => $version, $bound => 1 };
+            };
+            is Raised::error( sub { $resolve->( perl => 'perl-under-test' ) } ),
+              [ 'usage', 'interpreter-invalid', 'cannot use "perl-under-test" as the Perl interpreter' ],
+              "a version probe with $bound set selects no interpreter";
+        }
     }
     $whole->verify_copy($project);
     my @phases;

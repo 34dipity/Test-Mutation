@@ -2,7 +2,26 @@ use v5.36;
 use Test2::V0;
 use Cwd         (qw(getcwd));
 use Digest::SHA (qw(sha256_hex));
+use Time::HiRes ();
 use Test::Mutation::Pool;
+
+# A wrapper of the pool sees each task of a capture and may replace its bounds, so a test reaches them in moments.
+sub captured ( $program, %bounds ) {
+    my $pool = \&Test::Mutation::Pool::run;
+    my @tasks;
+    no warnings 'redefine';
+    local *Test::Mutation::Pool::run = sub (%options) {
+        my $next = $options{next};
+        $options{next} = sub {
+            my $task = $next->() or return;
+            push @tasks, {%$task};
+            return       { %$task, %bounds };
+        };
+        return $pool->(%options);
+    };
+    my $result = Test::Mutation::Pool::capture( [ $^X, '-e', $program ], getcwd() );
+    return ( $result, @tasks );
+}
 
 subtest 'a raw command captures both complete streams and its exit code' => sub {
     my $program = <<'PROGRAM';
@@ -13,10 +32,33 @@ subtest 'a raw command captures both complete streams and its exit code' => sub 
         print STDOUT "end\0";
         exit 23;
 PROGRAM
-    my $result = Test::Mutation::Pool::capture( [ $^X, '-e', $program ], getcwd() );
+    my ($result) = captured($program);
     is [ $result->{exit}, $result->{signal} ], [ 23, 0 ],                             'the command owns its exit code';
     is sha256_hex( $result->{output} ), sha256_hex( ( "a\0b" x 100_000 ) . "end\0" ), 'the full binary output survives';
     is sha256_hex( $result->{errors} ), sha256_hex( "c\0d" x 100_000 ), 'the diagnostic stream stays separate';
+    is [ $result->{timed_out}, $result->{overflowed} ], [ 0, 0 ],       'a command within its bounds reaches neither';
+};
+
+subtest 'a capture runs with a deadline and a byte bound' => sub {
+    my ( undef, @tasks ) = captured('1');
+    is [ map { [ @$_{qw(capture timeout output_limit)} ] } @tasks ], [ [ 1, 600, 268_435_456 ] ],
+      'the task of the capture carries ten minutes and 256 MiB';
+};
+
+subtest 'a capture ends a child that outlives its deadline' => sub {
+    my $started = Time::HiRes::time();
+    my ($result) = captured( 'sleep 30', timeout => 0.5 );
+    is $result, hash { field timed_out => 1; field overflowed => 0; etc }, 'the result reports the timeout';
+    ok Time::HiRes::time() - $started < 10, 'without waiting for the child';
+};
+
+subtest 'a capture ends a child that writes past its bound' => sub {
+    my $started = Time::HiRes::time();
+    my ($result) =
+      captured( '$| = 1; print "x" x 100_000; print STDERR "y" x 100_000; sleep 30', output_limit => 1000 );
+    is $result, hash { field overflowed => 1; field timed_out => 0; etc }, 'the result reports the overflow';
+    ok length( $result->{output} . $result->{errors} ) <= 1000, 'the two streams keep no byte past the bound';
+    ok Time::HiRes::time() - $started < 10,                     'without waiting for the child';
 };
 
 done_testing;

@@ -129,11 +129,11 @@ my $flood = "use Small;\nmy \$next = Small::next_one(2);\ndefined \$next or die 
         $options{next} = sub {
             my $task = $next->() or return;
 
-            # A capture, such as the probe of the interpreter, runs without a byte budget.
-            my $bytes = $task->{output_limit};
-            return $task unless defined $bytes;
+            # A capture, such as the probe of the interpreter, keeps its own bound.
+            return $task if $task->{capture};
 
             # Scale the byte budget so the pipe fills before the independent deadline.
+            my $bytes = $task->{output_limit};
             $task->{output_limit} = int( $bytes / 4096 );
             return $task;
         };

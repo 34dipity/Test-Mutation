@@ -166,7 +166,7 @@ subtest 'a line beyond the bound of the TAP reader ends the test as overflowed' 
     my $bytes   = Test::Mutation::Tap::held_bytes() + 1;
     my $endless = script( 'endless-line.t', qq{\$| = 1; print "1..1\\n", "x" x $bytes; sleep 30;\n} );
     my $started = Time::HiRes::time();
-    is run_one( $endless, output_limit => undef, tap_verdict => 1 ),
+    is run_one( $endless, output_limit => 1_000_000_000, tap_verdict => 1 ),
       hash { field overflowed => 1; field passed => 0; etc },
       'a test that keeps printing one line meets the output limit';
     ok Time::HiRes::time() - $started < 10, 'without waiting for it';
