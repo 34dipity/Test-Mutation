@@ -17,6 +17,7 @@ use Test::Mutation::Pool::Windows;
 use lib 't/lib';
 use WindowsEvents::Job;
 use WindowsEvents::Clock;
+use Wrapped;
 
 sub wide_text ($bytes) {
     return Encode::decode( 'UTF-16LE', $bytes );
@@ -96,7 +97,7 @@ subtest 'raw Windows commands need only native launch inputs' => sub {
 
 subtest 'a capture on Windows reports the end of its job at the deadline' => sub {
     my $p    = job( 1, 5, [ [], [undef] ], [ [], [undef] ] );
-    my $pool = \&Test::Mutation::Pool::run;
+    my $pool = Wrapped::inner( \*Test::Mutation::Pool::run );
     my $r    = exercise(
         sub ($clock) {
             $clock->{step} = 2;

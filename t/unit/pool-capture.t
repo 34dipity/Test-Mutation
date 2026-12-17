@@ -4,10 +4,12 @@ use Cwd         (qw(getcwd));
 use Digest::SHA (qw(sha256_hex));
 use Time::HiRes ();
 use Test::Mutation::Pool;
+use lib 't/lib';
+use Wrapped;
 
 # A wrapper of the pool sees each task of a capture and may replace its bounds, so a test reaches them in moments.
 sub captured ( $program, %bounds ) {
-    my $pool = \&Test::Mutation::Pool::run;
+    my $pool = Wrapped::inner( \*Test::Mutation::Pool::run );
     my @tasks;
     no warnings 'redefine';
     local *Test::Mutation::Pool::run = sub (%options) {
