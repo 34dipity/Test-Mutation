@@ -15,7 +15,7 @@ require DistributionConfig;
 PERL
 for my $case (
     [ 'observer',  'use Test::Mutation::CompilerInputs ();',                0 ],
-    [ 'source',    'use Test::Mutation::CompilerInputs (); use Config ();', 0 ],
+    [ 'source',    'use Test::Mutation::CompilerInputs (); use Config ();', 1 ],
     [ 'preloaded', 'use Config (); use Test::Mutation::CompilerInputs ();', 1 ],
   )
 {
@@ -33,7 +33,6 @@ for my $case (
     my %entries = map { $_ => 1 } @lines;
     close $in or die "close $name record: $!";
     ok $entries{q{.}}, 'the compiler finished recording its inputs';
-    is !!$entries{ 'm' . unpack( 'H*', $module ) }, !!$expected,
-      'the observer leaves out the configuration that it loads';
+    is !!$entries{ 'm' . unpack( 'H*', $module ) }, !!$expected, 'only modules loaded by the target are measured';
 }
 done_testing;

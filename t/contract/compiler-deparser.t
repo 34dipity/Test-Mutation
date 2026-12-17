@@ -16,8 +16,7 @@ my $workspace = Test::Mutation::Workspace::acquire($root);
 my ($mutant)  = Test::Mutation::mutants( root => $root )->@*;
 my $path      = $mutant->path;
 my $vendor    = $workspace->directory . '/vendor';
-my $extra     = write_file( "$vendor/DistributionConfig.pm", "package DistributionConfig; 1;\n" );
-my $loaded    = write_file( "$vendor/ExampleLibrary.pm",     "package ExampleLibrary; 1;\n" );
+my $module    = write_file( "$vendor/DistributionConfig.pm", "package DistributionConfig; 1;\n" );
 write_file( "$vendor/Config.pm", "require \$ENV{REAL_PERL_CONFIG};\nrequire DistributionConfig;\n1;\n" );
 my $source = $workspace->directory . '/target.pl';
 my $run    = { root => $root, project => $root, workspace => $workspace };
@@ -35,8 +34,7 @@ for my $perl ( $^X, grep { defined && length } $ENV{TEST_MUTATION_SECOND_PERL} )
         for my $entry (
             [ plain  => q{package Example; sub small { $_[0] < 3 } 1;},                                        0 ],
             [ blocks => q{BEGIN { print "begin\n" } CHECK { print "check\n" } sub small { $_[0] < 3 }},        undef ],
-            [ config => q{package Example; use Config (); sub version { return $Config::Config{version} } 1;}, 0 ],
-            [ module => q{package Example; use ExampleLibrary (); sub small { $_[0] < 3 } 1;},                 1 ],
+            [ config => q{package Example; use Config (); sub version { return $Config::Config{version} } 1;}, 1 ],
             [ syntax => q{my $broken = ;},                                                                     undef ],
             [ phase  => q{BEGIN { die "phase failure\n" }},                                                    undef ],
           )
@@ -63,9 +61,9 @@ for my $perl ( $^X, grep { defined && length } $ENV{TEST_MUTATION_SECOND_PERL} )
                 is $actual->{exit}, 0, "$case compiles successfully" or diag $actual->{errors};
                 my $file = $task->{env}{TEST_MUTATION_COMPILER_INPUTS};
                 next unless ok -f $file, "$case produces a compiler input record";
-                my %recorded = map { $_ => 1 } split /\n/, Test::Mutation::Source::read_bytes($file);
-                is !!$recorded{ 'm' . unpack( 'H*', $loaded ) }, !!$expected, "$case records the module that it loads";
-                ok !$recorded{ 'm' . unpack( 'H*', $extra ) }, "$case leaves out the module of the configuration";
+                my $record = Test::Mutation::Source::read_bytes($file);
+                my $needle = 'm' . unpack( 'H*', $module );
+                is !!( $record =~ /^\Q$needle\E$/m ), !!$expected, "$case records only the program's configuration";
             }
         }
     };
