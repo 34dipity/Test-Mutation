@@ -50,6 +50,7 @@ use lib 't/e2e/lib', 't/lib';
 use Capability;
 use Fixture qw(write_file);
 use Raised;
+use Wrapped;
 use Test::Mutation::Witness;
 use Test::Mutation::Shim ();
 use Test::Mutation::Runner;
@@ -329,7 +330,7 @@ subtest 'the driver releases its own lease before deleting the workspace' => sub
         task_descriptor => Test::Mutation::Witness::reserve($lease),
     };
     my $number = fileno $run->{task_descriptor};
-    my $finish = \&Test::Mutation::Workspace::finish_lease;
+    my $finish = Wrapped::inner( \*Test::Mutation::Workspace::finish_lease );
     my $closed;
     no warnings 'redefine';    ## no critic (TestingAndDebugging::ProhibitNoWarnings)
     local *Test::Mutation::Workspace::finish_lease = sub ($owner) {
