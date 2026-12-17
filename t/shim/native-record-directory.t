@@ -117,10 +117,7 @@ for my $case ( [ 'valid', 1, "$records/12-34" ], [ 'longer', 5, q{} ] ) {
     write_file( "$records/scenario", 'valid' );
     @attempts = ();
     Test::Mutation::Shim::native_record_directory( $records, $^X, $helper );
-    open my $child, '-|', $^X, '-e', 'print exists $ENV{SHIM_UNDEFINED_SETTING} ? q{present} : q{missing}'
-      or die "start Perl: $!";
-    my $seen = do { local $/ = undef; <$child> };
-    close $child or die "close Perl: $!";
-    is $seen, 'missing', 'after a lookup, a later child finds no variable for an undefined entry of the caller';
+    is system( $^X, '-e', 'exit exists $ENV{SHIM_UNDEFINED_SETTING}' ), 0,
+      'after a lookup, a later child finds no variable for an undefined entry of the caller';
 }
 done_testing;

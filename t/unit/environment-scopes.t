@@ -2,13 +2,13 @@ use v5.36;
 use Test2::V0;
 use Test::Mutation::Environment;
 
-# A child started after the scope reports whether the process environment holds the name, and with which value.
-sub inherited ($name) {
-    open my $child, '-|', $^X, '-e', "print exists \$ENV{$name} ? qq{[\$ENV{$name}]} : q{missing}"
-      or die "start Perl: $!";
-    my $seen = do { local $/ = undef; <$child> };
-    close $child or die "close Perl: $!";
-    return $seen;
+# A child succeeds when the process environment holds the name with the value, or lacks the name for an undefined value.
+sub inherits ( $name, $value ) {
+    my @check =
+      defined $value
+      ? ( 'exit !( exists $ENV{ $ARGV[0] } && $ENV{ $ARGV[0] } eq $ARGV[1] )', $name, $value )
+      : ( 'exit exists $ENV{ $ARGV[0] }', $name );
+    return system( $^X, '-e', @check ) == 0;
 }
 
 # Reading through `grep` leaves an undefined entry in %ENV and the process environment without the name.
@@ -23,21 +23,22 @@ delete @ENV{ $kept, $added, $undefined };
 subtest 'a scope sets and removes names for its code' => sub {
     local $ENV{$kept} = 'before';
     my $inside = Test::Mutation::Environment::scoped( { $kept => undef, $added => 'inside' },
-        sub { return [ exists $ENV{$kept} ? 'kept' : 'removed', inherited($kept), inherited($added) ] } );
-    is $inside,     [ 'removed', 'missing', '[inside]' ], 'a child of the code sees the changed names';
-    is $ENV{$kept}, 'before',                             'a removed name gets its value back';
+        sub { return [ exists $ENV{$kept}, inherits( $kept, undef ), inherits( $added, 'inside' ) ] } );
+    is $inside,     [ F(), T(), T() ], 'the code and its child find the changed names';
+    is $ENV{$kept}, 'before',          'a removed name gets its value back';
     ok !exists $ENV{$added}, 'a set name that was missing is missing again';
-    is [ inherited($kept), inherited($added) ], [ '[before]', 'missing' ], 'a later child sees the earlier names';
+    is [ inherits( $kept, 'before' ), inherits( $added, undef ) ], [ T(), T() ],
+      'a later child finds the earlier names';
 };
 
 subtest 'an undefined entry stays out of the process environment after the scope' => sub {
     for my $change ( undef, 'inside' ) {
         my $form = defined $change ? 'sets' : 'removes';
         undefined_entry($undefined);
-        is inherited($undefined), 'missing', "before a scope that $form the name, a child finds no variable";
+        ok inherits( $undefined, undef ), "before a scope that $form the name, a child finds no variable";
         Test::Mutation::Environment::scoped( { $undefined => $change }, sub { return 1 } );
-        is inherited($undefined), 'missing', "after a scope that $form the name, a child finds no variable";
-        ok !exists $ENV{$undefined}, "after a scope that $form the name, %ENV holds no entry for it";
+        ok inherits( $undefined, undef ), "after a scope that $form the name, a child finds no variable";
+        ok !exists $ENV{$undefined},      "after a scope that $form the name, %ENV holds no entry for it";
     }
 };
 
