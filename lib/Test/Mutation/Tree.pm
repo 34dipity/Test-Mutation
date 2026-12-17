@@ -125,7 +125,10 @@ signature_for configured_temporary_root => ( positional => [], returns => Maybe 
 
 sub configured_temporary_root () {
     return unless $^O eq 'MSWin32';
-    for my $path ( @ENV{qw(TMPDIR TEMP TMP)} ) {
+
+    # A copy keeps the loop from creating a missing name in the environment.
+    my @named = @ENV{qw(TMPDIR TEMP TMP)};
+    for my $path (@named) {
         return absolute($path) if defined $path && !Scalar::Util::tainted($path) && -d $path && -w _;
     }
     return;

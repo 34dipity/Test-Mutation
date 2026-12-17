@@ -22,6 +22,15 @@ subtest 'temporary directory selection skips a writable ordinary file' => sub {
     is Test::Mutation::Tree::configured_temporary_root(), Test::Mutation::Tree::absolute("$directory"),
       'the first writable directory in the environment supplies the temporary root';
 };
+subtest 'temporary directory selection reads the environment without adding a name' => sub {
+    local $^O = 'MSWin32';
+    delete local @ENV{qw(TMPDIR TEMP TMP)};
+    is Test::Mutation::Tree::configured_temporary_root(), undef,
+      'an environment without the three names selects no root';
+
+    # The workspace restores these names after the selection, and a restored undefined entry reaches children as an empty variable.
+    is [ grep { exists $ENV{$_} } qw(TMPDIR TEMP TMP) ], [], 'the selection adds none of the three names';
+};
 {
     my @loaded;
     no warnings qw(once redefine);
