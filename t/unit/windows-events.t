@@ -458,6 +458,31 @@ subtest 'an already exited root keeps its status when the deadline also arrives'
       'the native root exit code decides the result even when all assertions passed';
 };
 
+# A run on the simulated clock that keeps the seconds of each wait and the moment of its end, even when it fails.
+sub timed ( $step, @results ) {
+    my ( @seconds, $now );
+    my $error = Raised::error(
+        sub {
+            exercise(
+                sub ($clock) {
+                    my $wait = $clock->can('wait_for');
+                    no warnings 'redefine';    ## no critic (TestingAndDebugging::ProhibitNoWarnings)
+                    local *WindowsEvents::Clock::wait_for = sub ( $timer, $select, $seconds ) {
+                        push @seconds, $seconds;
+                        my $ready = $wait->( $timer, $select, $seconds );
+                        $now = $timer->{now};
+                        return $ready;
+                    };
+                    $clock->{step} = $step;
+                    run_tasks( $clock, sub { }, task() );
+                },
+                @results
+            );
+        }
+    );
+    return { error => $error, seconds => \@seconds, now => $now };
+}
+
 subtest 'a slot holds its job until the job holds no process' => sub {
     my @events;
     my $first = job( 0, 0, [ ["1..1\nok 1\n"], [undef] ], [ [undef] ] );
@@ -486,40 +511,33 @@ subtest 'a slot holds its job until the job holds no process' => sub {
 subtest 'a job that keeps a process past the bound fails the run with a typed error' => sub {
     my $stuck = job( 0, 0, [ ["1..1\nok 1\n"], [undef] ], [ [undef] ] );
     $stuck->{undrained} = 1_000_000;
-    my $error = Raised::error(
-        sub {
-            exercise(
-                sub ($clock) {
-                    $clock->{step} = 10;
-                    run_tasks( $clock, sub { }, task() );
-                },
-                [ $stuck, 11 ]
-            );
-        }
-    );
-    is $error,
+    my $run = timed( 10, [ $stuck, 11 ] );
+    is $run->{error},
       [ 'environment', 'process-wait-failed', match qr/a process of a test outlived the end of its job/ ],
       'the run names the process that outlived its job';
+    is $run->{now}, 80, 'the run fails at the turn that reaches 60 seconds after the end of the root';
+    is [ $run->{seconds}->@[ 1 .. 5 ] ], [ ( float(0.05) ) x 5 ], 'the pool looks at the job again at its own interval';
+};
+
+subtest 'a job that empties waits for its open streams up to the drain deadline' => sub {
+    my $quiet = job( 0, 0, [ ["1..1\nok 1\n"] ], [ [] ] );
+    $quiet->{undrained} = 1;
+    my $run = timed( 0.5, [ $quiet, 11 ] );
+    is $run->{error}, undef, 'the run completes';
+    is [ $run->{seconds}->@[ 1, 2 ] ], [ float(0.05), float(0.5) ],
+      'after the job holds no process, the wait lasts until the drain deadline of the streams';
 };
 
 subtest 'a root that outlives the termination of its job fails the run with a typed error' => sub {
     my $deaf = job( 1, 1_000_000, [ [] ], [ [] ] );
     $deaf->{deaf} = 1;
-    my $error = Raised::error(
-        sub {
-            exercise(
-                sub ($clock) {
-                    $clock->{step} = 10;
-                    run_tasks( $clock, sub { }, task() );
-                },
-                [ $deaf, 11 ]
-            );
-        }
-    );
-    is $error,
+    my $run = timed( 10, [ $deaf, 11 ] );
+    is $run->{error},
       [ 'environment', 'process-wait-failed', match qr/the root process of a test outlived the end of its job/ ],
       'the run names the root that outlived its job';
-    is $deaf->{terminations}, 2, 'the deadline and the end of the run each terminate the job';
+    is $run->{now},           80, 'the run fails at the turn that reaches 60 seconds after the deadline';
+    is $run->{seconds}[1],    5,  'after the termination, the turn waits its longest wait for the end of the root';
+    is $deaf->{terminations}, 2,  'the deadline and the end of the run each terminate the job';
 };
 
 subtest 'the drain deadline releases native handles before starting another task' => sub {
