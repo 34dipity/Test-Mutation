@@ -45,8 +45,9 @@ subtest 'a run in copies counts each copy, walk, and command' => sub {
       run_fixture( project( 'lib/Small.pm' => $MODULE, 't/waits.t' => $WAITS ), jobs => 1, equivalence => 0 );
     is [ sort values statuses($result)->%* ], [ ('Killed') x 3 ], 'the test detects the three mutants';
     is $result->stats,
-      work( copies => 2, walks => 5, spawns => 4, baseline_tests => 1 ),
-      'one copy of the project and one of the job, two baseline walks, one walk and one test for each mutant, and no compile';
+      work( copies => 2, walks => 5, compiles => 1, spawns => 5, baseline_tests => 1 ),
+      'one copy of the project and one of the job, two baseline walks, one compile that observes the original, '
+      . 'and one walk and one test for each mutant';
 };
 
 subtest 'an in-place run backs up the project and checks for changes before returning' => sub {
@@ -56,7 +57,7 @@ subtest 'an in-place run backs up the project and checks for changes before retu
         equivalence => 0,
         in_place    => 1
     );
-    is $result->stats, work( copies => 1, walks => 6, spawns => 4, baseline_tests => 1 ), 'the counts';
+    is $result->stats, work( copies => 1, walks => 6, compiles => 1, spawns => 5, baseline_tests => 1 ), 'the counts';
 };
 
 subtest 'an undetected mutant shares one original compile with all mutants of its file' => sub {
@@ -89,8 +90,8 @@ subtest 'a test that fails side by side runs once more, alone' => sub {
     is $result->jobs,                    2, 'the tests pass with one working directory per job';
     is $result->stats->{baseline_tests}, 2, 'each original test ran once in the shared directory';
     cmp_ok $result->stats->{verifications}, '>=', 3, 'the serial failure check and both private copies ran';
-    is $result->stats->{spawns}, 2 + $result->stats->{verifications} + 3,
-      'the count includes each verification and each mutant test';
+    is $result->stats->{spawns}, 2 + $result->stats->{verifications} + 1 + 3,
+      'the count includes each verification, the compile of the original, and each mutant test';
 };
 
 subtest 'restoring the project after a mutant avoids rerunning unaffected tests' => sub {

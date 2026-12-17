@@ -71,6 +71,14 @@ subtest 'a second run reuses every measured result' => sub {
       'and stays silent without them';
 };
 
+subtest 'a run without the code comparison reuses every measured result too' => sub {
+    my $project = copy_of('calc');
+    my ($fresh) = run_fixture( $project, equivalence => 0 );
+    my ($again) = run_fixture( $project, equivalence => 0 );
+    is $again->reused,   $measured,        'every measured result comes from the cache';
+    is statuses($again), statuses($fresh), 'and the statuses are unchanged';
+};
+
 subtest 'a run with caching disabled measures again' => sub {
     my ($plain) = run_fixture( $root, cache => 0 );
     is $plain->reused, 0, 'no result comes from the cache';
