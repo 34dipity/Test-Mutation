@@ -12,8 +12,15 @@ use Test::Mutation::Runner;
 
 # The command ends every error with one line, also an error that no code of the command raises on purpose.
 
-my $root        = copy_of('calc');
-my %environment = %ENV;
+my $root = copy_of('calc');
+
+# On Windows, `Cwd::getcwd` writes the working directory into PWD, and the commands run in the project.
+sub variables () {
+    my %variables = %ENV;
+    delete $variables{PWD};
+    return \%variables;
+}
+my $environment = variables();
 
 sub command ( $failure, @arguments ) {
     my $here    = Cwd::getcwd();
@@ -62,7 +69,7 @@ is command( sub { return $quiet }, 'list' ),
   [ 0, q{}, "0 mutants\n" ], 'and the same command without a signal succeeds';
 
 # The command passes `%ENV` to its defaults, so a read of a missing name must leave the name missing.
-is \%ENV, \%environment, 'the commands leave the environment of their process as they found it';
+is variables(), $environment, 'the commands leave the environment of their process as they found it';
 
 # A signal outranks every other outcome, so a signal that arrives while the command plans ends it before a refusal.
 sub signalled_in_plan ( $signal, @arguments ) {

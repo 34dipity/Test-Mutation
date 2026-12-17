@@ -28,7 +28,7 @@ subtest 'temporary directory selection reads the environment without adding a na
     is Test::Mutation::Tree::configured_temporary_root(), undef,
       'an environment without the three names selects no root';
 
-    # The workspace restores these names after the selection, and a restored undefined entry reaches children as an empty variable.
+    # A run reads the three names through `%ENV` of its caller, so the read must leave `%ENV` as it found it.
     is [ grep { exists $ENV{$_} } qw(TMPDIR TEMP TMP) ], [], 'the selection adds none of the three names';
 };
 {
