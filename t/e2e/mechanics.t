@@ -97,7 +97,12 @@ subtest 'an absolute require loads the mutant placed in the job copy' => sub {
         'lib/Direct.pm:7 replaced * with /'             => 'Killed',
       },
       'statuses';
-    is $result->warnings, [], 'the load was observed in the job copy';
+    is $result->warnings,
+      [     'compiler inputs are unknown, so the affected sources get no stored verdict and no code comparison, '
+          . 'and no merge accepts the report' ],
+      'the load was observed in the job copy, and the one warning is about compiler inputs';
+    is $result->unknown_compiler_inputs, ['lib/Startup.pm'],
+      'the source with a statement that runs at load is the one source of unknown compiler inputs';
 };
 
 ok $result->conclusive, 'the run is conclusive';

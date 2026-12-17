@@ -494,7 +494,11 @@ sub _measure ( $run, $started ) {
     }
 
     Test::Mutation::Event::phase( $listener, 'conclude' );
-    $result{measurement_digest} = undef if $run->{missing_compiler_inputs};
+    my $unknown = _unknown_compiler_inputs($run);
+    if ($unknown) {
+        $result{measurement_digest} = undef;
+        _warn( $run, Test::Mutation::Message::warning('compiler-inputs-unknown') );
+    }
     my $compiler = $run->{compiler_inputs} || {};
     return {
         %result,
@@ -505,7 +509,16 @@ sub _measure ( $run, $started ) {
         reused          => $run->{reused} || 0,
         in_copies       => $config->in_place ? 0 : 1,
         stats           => $run->{stats},
+
+        unknown_compiler_inputs => $unknown,
     };
+}
+
+# The sources whose original compilation left its inputs unknown, for a run that drops its measurement digest.
+sub _unknown_compiler_inputs ($run) {
+    return unless $run->{missing_compiler_inputs};
+    my $compiled = $run->{original_compile};
+    return [ grep { !defined $compiled->{$_}{inputs} } sort keys %$compiled ];
 }
 
 sub _compiler_parser_versions () {

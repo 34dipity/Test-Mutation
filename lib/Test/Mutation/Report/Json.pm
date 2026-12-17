@@ -96,6 +96,7 @@ my $DOCUMENT = Dict [
           Dict [ map { $_ => $TRIAL_WORK{$_} ? Optional [PositiveOrZeroInt] : PositiveOrZeroInt } values %WORK_KEY ],
 
         compilerInputProtocol => Optional [PositiveInt],
+        unknownCompilerInputs => Optional [ ArrayRef [Str] ],
     ],
 ];
 
@@ -176,8 +177,9 @@ sub _facts ($result) {
             } $result->tests->@*
         ],
         stats => { map { $WORK_KEY{$_} => 0 + $result->stats->{$_} } keys %WORK_KEY },
-        defined $result->compiler_input_protocol
-        ? ( compilerInputProtocol => 0 + $result->compiler_input_protocol )
+        defined $result->compiler_input_protocol ? ( compilerInputProtocol => 0 + $result->compiler_input_protocol )
+        : (),
+        defined $result->unknown_compiler_inputs ? ( unknownCompilerInputs => $result->unknown_compiler_inputs )
         : (),
     };
 }
@@ -334,6 +336,7 @@ sub _result ($document) {
         stats              => { map { $_ => $facts->{stats}{ $WORK_KEY{$_} } || 0 } keys %WORK_KEY },
 
         compiler_input_protocol => $facts->{compilerInputProtocol},
+        unknown_compiler_inputs => $facts->{unknownCompilerInputs},
     );
 }
 

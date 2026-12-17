@@ -163,11 +163,14 @@ sub _check_inputs ( $whole, $name, $result ) {
     my $dependencies = $result->dependency_digest;
     my $compiler     = $result->compiler_inputs;
     my $changed = grep { exists $whole->{compiler}{$_} && $whole->{compiler}{$_} ne $compiler->{$_} } keys %$compiler;
-    Test::Mutation::Error::raise(
-        'input-malformed',
-        path   => $name,
-        reason => 'measurement inputs are missing, rerun every shard before merging'
-    ) if !defined $result->verified_measurement_digest || ( $result->tests->@* && !defined $dependencies );
+
+    # A rerun of the shards leaves unknown compiler inputs unknown, and one run needs no merge.
+    my $missing =
+      defined $result->unknown_compiler_inputs
+      ? 'measurement inputs are missing because compiler inputs are unknown, measure in one run without --shard'
+      : 'measurement inputs are missing, rerun every shard before merging';
+    Test::Mutation::Error::raise( 'input-malformed', path => $name, reason => $missing )
+      if !defined $result->verified_measurement_digest || ( $result->tests->@* && !defined $dependencies );
     Test::Mutation::Error::raise(
         'input-malformed',
         path   => $name,

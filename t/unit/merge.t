@@ -263,6 +263,21 @@ subtest 'an empty shard cannot hide conflicting inputs from two measured sibling
     }
 };
 
+subtest 'a part of unknown compiler inputs asks for one run in place of a rerun of the shards' => sub {
+    my $rerun   = 'report 1: measurement inputs are missing, rerun every shard before merging';
+    my $unsplit = 'report 1: measurement inputs are missing because compiler inputs are unknown, '
+      . 'measure in one run without --shard';
+    for my $case ( [ undef, $rerun ], [ [], $unsplit ], [ ['lib/A.pm'], $unsplit ] ) {
+        my ( $unknown, $message ) = @$case;
+        my $part = part( '1/2', \@first, measurement_digest => undef, unknown_compiler_inputs => $unknown );
+        is [ Raised::error( sub { merged( $part, part( '2/2', \@rest ) ) } )->@[ 1, 2 ] ],
+          [ 'input-malformed', $message ], 'the refusal names what a new measurement has to change';
+    }
+    my $whole = merged( part( '1/2', \@first, unknown_compiler_inputs => ['lib/A.pm'] ), part( '2/2', \@rest ) );
+    is [ $whole->tally->{total}, $whole->unknown_compiler_inputs ], [ 6, undef ],
+      'a part that names its measurement inputs merges, and the whole run lists no source';
+};
+
 subtest 'the whole run keeps the dependency evidence of its measured parts' => sub {
     my $unmeasured = sub ( $shard, $entries ) {
         return part( $shard, $entries, tests => [], dependency_digest => undef );

@@ -571,6 +571,12 @@ my @ROWS = (
         'A source file fails a syntax check of its own, so a mutant that fails to load counts as a compile error.'
     ],
     [
+        'compiler-inputs-unknown',
+        'warning',
+        'compiler inputs are unknown, so the affected sources get no stored verdict and no code comparison, and no merge accepts the report',
+        'A compilation may read a file that the run cannot name, so the run stores no verdict of the sources that the JSON report lists, compares none of their compiled code, and writes no measurement digest.'
+    ],
+    [
         'invalid-mutant',                'internal',
         'invalid mutant {id} in {path}', 'Perl rejected a replacement or a function that the replacement introduced.'
     ],

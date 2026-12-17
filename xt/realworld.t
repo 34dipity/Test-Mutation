@@ -41,6 +41,9 @@ sub copy ($data) {
     return JSON::PP->new->decode( JSON::PP->new->encode($data) );
 }
 
+my $UNKNOWN = 'compiler inputs are unknown, so the affected sources get no stored verdict and no code comparison, '
+  . 'and no merge accepts the report';
+
 subtest 'default mutators must load in at least nine tenths of the real distribution sample' => sub {
     my $archives = [ { run => 'Example', name => 'Example' }, { run => 'Other', name => 'Other' } ];
     my $records  = {
@@ -138,7 +141,8 @@ subtest 'the observation of a run is read from what the tools print' => sub {
     is RealWorld::warning_kind(
         'lib/A.pm: Perl decompiles the file to no stable text, so the run compares no compiled code of the file'),
       'no-stable-output', 'an unstable output of B::Deparse';
-    is RealWorld::warning_kind('no test files match'), 'other', 'any other warning';
+    is RealWorld::warning_kind($UNKNOWN),              'compiler-inputs', 'unknown compiler inputs';
+    is RealWorld::warning_kind('no test files match'), 'other',           'any other warning';
 
     my @lines = (
         '6 processors in the quota of the control group',
@@ -502,6 +506,11 @@ my @REJECTED        = (
     ],
     [
         $RUN,
+        sub ($r) { $r->{report}{warnings} = [$UNKNOWN] },
+        ['the run warns that compiler inputs are unknown']
+    ],
+    [
+        $RUN,
         sub ($r) { $r->{report}{warnings} = ['no test files match'] },
         ['the run gives a warning of another kind']
     ],
@@ -554,10 +563,10 @@ subtest 'the judge rejects an observation outside the expectation of its run' =>
     }
     is [ sort keys %rejected ], [ sort @KINDS ], 'every kind of finding has an observation that the judge rejects';
 
-    my $listed =
-      { $RUN->%*, expect => { $RUN->{expect}->%*, warnings => [ 'around-the-hook', 'no-stable-output', 'other' ] } };
-    my $warned = record();
-    $warned->{report}{warnings} = [ $LOADS, $UNSTABLE, 'no test files match' ];
+    my @accepted = qw(around-the-hook no-stable-output compiler-inputs other);
+    my $listed   = { $RUN->%*, expect => { $RUN->{expect}->%*, warnings => \@accepted } };
+    my $warned   = record();
+    $warned->{report}{warnings} = [ $LOADS, $UNSTABLE, $UNKNOWN, 'no test files match' ];
     is RealWorld::findings( $listed, $warned ), [], 'a warning of a kind that the run lists gives no finding';
 
     my $id       = '5ebd8caa0236';

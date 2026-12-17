@@ -42,10 +42,15 @@ PERL
         my $part_result = Test::Mutation::Report::Json::parse( Test::Mutation::Source::read_bytes($file) );
         is [ map { $_->{status} } $part_result->entries->@* ], [ $part == 1 ? 'Killed' : 'Survived' ],
           'the test observes the value assigned during compilation';
+        is $part_result->unknown_compiler_inputs, ['lib/Bound.pm'], 'the report lists the source of unknown inputs';
+        is scalar( grep { /\Acompiler inputs are unknown\b/ } $part_result->warnings->@* ), 1,
+          'the report holds one warning about them';
         push @reports, $file;
     }
     my $merge = ran( 2, $root, 'merge', @reports, '--format', 'json', '--report-dir', "$area/global-joined" );
-    like $merge->{stderr}, qr/measurement inputs are missing/, 'the compiled program cannot identify the phase input';
+    like $merge->{stderr},
+      qr/measurement inputs are missing because compiler inputs are unknown, measure in one run without --shard/,
+      'the compiled program cannot identify the phase input, and the refusal asks for one run';
 };
 
 subtest 'loading Perl source can read external data at file scope' => sub {
