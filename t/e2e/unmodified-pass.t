@@ -166,7 +166,7 @@ subtest 'a fixture CLI receives the outer mutation and its child keeps the calle
 package Test::Mutation::CLI;
 sub main {
     print "original driver\n";
-    my $child = 'print $CallerPreload::loaded ? "caller " : "missing "; print exists $INC{$ARGV[0]} ? "shim\n" : "plain\n"';
+    my $child = 'print $CallerPreload::loaded ? q{caller } : q{missing }; print exists $INC{$ARGV[0]} ? qq{shim\n} : qq{plain\n}';
     system {$^X} $^X, '-e', $child, @_ and die 'child failed';
     return 0;
 }

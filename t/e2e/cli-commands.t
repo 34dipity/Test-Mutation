@@ -258,6 +258,7 @@ subtest 'exec reports its own failures with the statuses of env' => sub {
     like $sealed->{stderr}, qr{\Amutation: cannot run \Q$root\E/lib: [^\n]+\n\z},
       'a command that exists and fails to run has status 126 and one line';
 
+    Capability::has_file_symlinks() or return;
     my $id = identifier('replaced + with -');
     symlink "$root/absent", "$root/lib/Missing.pm" or die "symlink: $!";
     my $unplaced = ran( 125, $root, 'exec', $id, '--', $^X, '-e', 'exit 0' );

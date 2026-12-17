@@ -1,6 +1,7 @@
 use v5.36;
 use Test2::V0;
 use lib 't/e2e/lib', 't/lib';
+use Capability;
 use Cwd        ();
 use File::Temp ();
 use JSON::PP   ();
@@ -125,6 +126,7 @@ subtest 'a usage error exits with status 2 and one line' => sub {
     like $invalid->{stderr}, qr/\Amutation: [^\n]*jobs[^\n]*\n\z/, 'one line that names the setting';
     is $invalid->{stdout}, q{}, 'no report';
 
+    Capability::has_directory_symlinks() or return;
     my $spaced = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) ) . '/with a space';
     mkdir $spaced or die "mkdir: $!";
     symlink Cwd::abs_path('lib'), "$spaced/lib" or die "symlink: $!";

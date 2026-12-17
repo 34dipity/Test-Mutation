@@ -95,7 +95,9 @@ TEST
       'the source in the working directory still matches';
 };
 subtest 'a quoted project path preserves the source filename and line coverage' => sub {
-    my $root = File::Temp::tempdir( CLEANUP => 1 ) . q{/build'path"};
+
+    # Windows takes no double quote in a name.
+    my $root = File::Temp::tempdir( CLEANUP => 1 ) . ( $^O eq 'MSWin32' ? q{/build'path} : q{/build'path"} );
     write_file( "$root/lib/Loaded.pm",
         "package Loaded;\nsub value { return \$_[0] + 1 }\nsub unused { return \$_[0] * 2 }\nsub location { return (__FILE__, __LINE__) }\n1;\n"
     );
