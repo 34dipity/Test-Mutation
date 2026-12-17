@@ -22,7 +22,8 @@ subtest 'mutants lists the mutants without running a test' => sub {
 
 subtest 'run measures a project and returns the result' => sub {
     my ( @events, @phases );
-    my $result = Test::Mutation::run(
+    my %environment = %ENV;
+    my $result      = Test::Mutation::run(
         root     => $root,
         jobs     => 2,
         on_event => sub ( $event, $data ) {
@@ -31,7 +32,8 @@ subtest 'run measures a project and returns the result' => sub {
         }
     );
     isa_ok $result, ['Test::Mutation::Result'], 'the result';
-    is $result->tally->{counts}{Killed}, 15, 'the killed mutants';
+    is \%ENV,                            \%environment, 'the run leaves the environment of its process as it found it';
+    is $result->tally->{counts}{Killed}, 15,            'the killed mutants';
     is \@phases, [qw(resolve analyze plan acquire build baseline mutants conclude release)],
       'each run phase arrives in order';
     is Test::Mutation::Runner::phases(), \@phases, 'the phase inventory matches the observed run';
