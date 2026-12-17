@@ -2634,7 +2634,7 @@ sub _encode_read_operands ( $source, $text ) {
 sub _hint_line ($line) {
     my $table = qr{charnames_(?:inverse_ords|name_aliases|ord_aliases)}x;
     my $key   = qr{(?:charnames'\} [ ]=[ ] 'CODE | $table'\} [ ]=[ ] 'HASH)}x;
-    return $line =~ s{\A ([ \t]* \$\^H\{' $key \( ) 0x[0-9a-fA-F]+ (?= \)'; \n? \z ) }{$1*}xr;
+    return $line =~ s{\A ([ \t]* \$\^H\{' $key \( ) 0x[0-9a-fA-F]+ (?= \)'; \R? \z ) }{$1*}xr;
 }
 
 sub _compile_task ( $run, $job, $kind, $file, $switch ) {

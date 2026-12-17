@@ -62,12 +62,18 @@ sub _recipient () {
     return $current->assert_return($$);
 }
 
+# Perl on Windows gives QUIT the number of BREAK, so a Ctrl+Break calls the handler of QUIT with the name BREAK.
+# The handler therefore reports the signal that the watch installed it for.
+sub _handler_of ($signal) {
+    return sub (@) { return _arrived($signal) };
+}
+
 signature_for watch => ( positional => [CodeRef], returns => Defined );
 
 sub watch ($code) {
     return $code->() if _owned_watch();
     local $HELD{watch} = { owner => $$, signal => undef, raised => 0, deferred => 0 };
-    local @SIG{@SIGNALS} = ( \&_arrived ) x @SIGNALS;
+    local @SIG{@SIGNALS} = map { _handler_of($_) } @SIGNALS;
     return $code->();
 }
 
@@ -132,6 +138,7 @@ Test::Mutation::Signals - end the work of a command once when a signal asks for 
 =head1 DESCRIPTION
 
 The signals C<HUP>, C<INT>, C<QUIT>, C<PIPE>, and C<TERM> ask a program to end.
+A Ctrl+Break in a Windows console counts as C<QUIT>.
 Under a watch, the handler notes the first of them, and the next check dies with a L<Test::Mutation::Interrupted>.
 Every place that holds a resource lets that value pass after its release.
 The work ends at a check and never where the signal happened to meet the code, so no library catches the interruption.

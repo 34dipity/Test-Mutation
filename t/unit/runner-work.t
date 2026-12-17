@@ -262,9 +262,11 @@ subtest 'compilation retains the selected interpreter, file and working tree' =>
 
     for my $key (qw(charnames charnames_inverse_ords charnames_name_aliases charnames_ord_aliases)) {
         my $type = $key eq 'charnames' ? 'CODE' : 'HASH';
-        my $line = "  \$^H{'$key'} = '$type(0xDeF0)';\n";
-        is $compile->{digest_line}->($line), $line =~ s/0xDeF0/*/r,
-          'standard character name addresses compare equally across Perl processes';
+        for my $end ( q{}, "\n", "\r\n" ) {
+            my $line = "  \$^H{'$key'} = '$type(0xDeF0)';$end";
+            is $compile->{digest_line}->($line), $line =~ s/0xDeF0/*/r,
+              'standard character name addresses compare equally across Perl processes';
+        }
     }
     my $other_hint = q{$^H{'another_plugin'} = 'CODE(0x2a)';};
     is $compile->{digest_line}->($other_hint), $other_hint, 'custom hints retain the full deparsed line';
