@@ -188,6 +188,81 @@ PERL
     is $opaque->measurement_digest, undef, 'a file opened indirectly by the distribution prevents input certification';
 };
 
+subtest 'the interpreter names the modules that its configuration loads from its own library' => sub {
+    my $area        = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
+    my $interpreter = "$area/interpreter";
+    my $vendor      = "$area/vendor";
+    write_file( "$vendor/Config.pm", <<'PERL' );
+package Config;
+our %Config = ( privlibexp => $ENV{TEST_INTERPRETER_LIBRARY}, archlibexp => undef, vendorlibexp => q{} );
+require InterpreterSetting;
+require OtherSetting;
+1;
+PERL
+    my $setting = write_file( "$interpreter/InterpreterSetting.pm", "package InterpreterSetting; 1;\n" );
+    write_file( "$vendor/OtherSetting.pm", "package OtherSetting; 1;\n" );
+    local $ENV{TEST_INTERPRETER_LIBRARY} = $interpreter;
+    local $ENV{PERL5LIB}                 = join $Config{path_sep}, $vendor, $interpreter;
+    local $ENV{PERL5OPT}                 = '-MConfig';
+    is Test::Mutation::Runner::_interpreter_configuration( $^X, $area ),    ## no critic (Subroutines::ProtectPrivateSubs)
+      { Test::Mutation::Tree::absolute($setting) => 1 },
+      'a module from the library of the interpreter belongs to its configuration';
+    is Test::Mutation::Runner::_interpreter_configuration( "$area/missing-perl", $area ),    ## no critic (Subroutines::ProtectPrivateSubs)
+      {}, 'an interpreter that cannot start names no module';
+    write_file( "$vendor/Config.pm", "print qq{d$interpreter\\0m$setting};\ndie qq{broken configuration\\n};\n" );
+    is Test::Mutation::Runner::_interpreter_configuration( $^X, $area ),                     ## no critic (Subroutines::ProtectPrivateSubs)
+      {}, 'a configuration that fails names no module';
+};
+
+subtest 'a module of the interpreter configuration keeps its reads outside the inputs' => sub {
+    my $area = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
+    my $source =
+      "package Defaults;\nsub settings_file { return 'settings' }\nopen my \$in, '<', settings_file() or die;\n1;\n";
+    my $listed = write_file( "$area/listed/Defaults.pm", $source );
+    my $other  = write_file( "$area/other/Defaults.pm",  $source );
+    my $run    = { interpreter_configuration => { Test::Mutation::Tree::absolute($listed) => 1 } };
+    ## no critic (Subroutines::ProtectPrivateSubs)
+    is Test::Mutation::Runner::_loaded_read_operands( $run, $other ), q{?},
+      'another module that shows a read stays unknown';
+    is Test::Mutation::Runner::_loaded_read_operands( $run, $listed ), q{}, 'the configuration module shows no read';
+    ## use critic
+};
+
+subtest 'a file opened by the configuration of the interpreter leaves the inputs known' => sub {
+    local $ENV{PERL5OPT} = '-Mstrict';
+    my $area      = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
+    my $project   = "$area/project";
+    my $vendor    = "$area/vendor";
+    my $library   = "$area/interpreter-vendor";
+    my $libraries = join $Config{path_sep}, $vendor, $library, grep { defined } $ENV{PERL5LIB};
+    local $ENV{PERL5LIB}                 = $libraries;
+    local $ENV{REAL_PERL_CONFIG}         = $INC{'Config.pm'};
+    local $ENV{TEST_INTERPRETER_LIBRARY} = $library;
+    local $ENV{TEST_DISTRIBUTION_FILE}   = write_file( "$area/distribution-data", "setting\n" );
+    write_file( "$vendor/Config.pm", <<'PERL' );
+require $ENV{REAL_PERL_CONFIG};
+my %copy = %Config::Config;
+untie %Config::Config;
+%Config::Config = ( %copy, vendorlibexp => $ENV{TEST_INTERPRETER_LIBRARY}, vendorarchexp => q{} );
+require InterpreterDefaults;
+1;
+PERL
+    write_file( "$library/InterpreterDefaults.pm", <<'PERL' );
+package InterpreterDefaults;
+sub settings_file { return $ENV{TEST_DISTRIBUTION_FILE} }
+open my $settings, '<', settings_file() or die $!;
+our $value = <$settings>;
+close $settings or die $!;
+1;
+PERL
+    write_file( "$project/lib/Bounds.pm",
+        "package Bounds;\nuse lib \$ENV{TEST_INTERPRETER_LIBRARY};\nsub inside { return \$_[0] < 3 }\n1;\n" );
+    write_file( "$project/t/bounds.t", "use Test::More tests => 1;\nuse Bounds;\nok Bounds::inside(1);\n" );
+    my ($result) = run_fixture( $project, cache => 0, jobs => 1 );
+    is $result->baseline_failures,    [],    'the target can use the configuration of the interpreter';
+    isnt $result->measurement_digest, undef, 'the read of the interpreter configuration leaves the inputs known';
+};
+
 subtest 'a mutant that empties the file operand supplies its own compile-time inputs' => sub {
     my $root = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
     write_file( "$root/limit.dat",    "7\n" );
