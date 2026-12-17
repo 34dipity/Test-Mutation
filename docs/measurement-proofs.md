@@ -246,6 +246,7 @@ The test still loads nothing of the mutant, and it observes what it observed on 
 `CleanBaseline` asks for a passing baseline run without an anomaly.
 `LoadsButNeverReaches` asks for a complete line trace, a mutant that compiles, and a passing run.
 `sameObservationsSameVerdict` takes equal observations as its premise `sameCode`.
+The run compares compiled code for plain declarations alone, because a setting of a test can give other code another program.
 `detectorWithDeterminism` takes a trial that repeats the observation of the normal order as its premise `determinism`.
 Lean checks each conclusion from its premises, and the premises remain properties of the tests of each project.
 

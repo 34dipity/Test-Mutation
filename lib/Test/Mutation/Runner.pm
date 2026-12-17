@@ -2608,9 +2608,13 @@ sub _remember_compiler_inputs ( $run, $job, $task, $result ) {
     }
     else {
         $run->{missing_compiler_inputs} = 1 if $payload->{kind} ne 'code-mutant';
-        $result->{opaque_reads}         = 1 if length $read_operands;
-        $result->{digest}               = q{};
         $job->{unbound_compiler}        = 1;
+    }
+
+    # A setting of a test can change the program of any code beyond plain declarations, so such code keeps no digest.
+    if ( !defined $inputs || $requested{q} ) {
+        $result->{opaque_reads} = 1 if length $read_operands;
+        $result->{digest}       = q{};
     }
     return;
 }

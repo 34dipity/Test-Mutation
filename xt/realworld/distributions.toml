@@ -27,7 +27,7 @@ options = ["--shard", "1/4"]
 [TOML-Tiny.expect]
 mutants = [147, 147]
 score = [72.4, 72.5]
-warnings = ["compiler-inputs"]
+warnings = []
 seconds = 300
 
 [Readonly]
@@ -44,7 +44,7 @@ options = []
 mutants = [227, 227]
 score = [73.5, 73.6]
 verdicts = { "feecbfde5760" = "NoCoverage" }
-warnings = ["compiler-inputs"]
+warnings = []
 seconds = 30
 
 [Params-Util]
@@ -61,7 +61,7 @@ options = []
 mutants = [224, 224]
 score = [84.3, 84.4]
 verdicts = { "742371dd02f2" = "NoCoverage" }
-warnings = ["compiler-inputs"]
+warnings = []
 seconds = 30
 
 ["Params-Util with blib"]
@@ -81,7 +81,7 @@ switch = ["-Iblib/lib", "-Iblib/arch"]
 mutants = [224, 224]
 score = [84.3, 84.4]
 verdicts = { "742371dd02f2" = "NoCoverage" }
-warnings = ["compiler-inputs"]
+warnings = []
 seconds = 30
 
 [Variable-Magic]
@@ -98,7 +98,7 @@ options = []
 compile = { "5ebd8caa0236" = "compile-phase" }
 mutants = [16, 16]
 score = [93.3, 93.4]
-warnings = ["compiler-inputs"]
+warnings = []
 seconds = 30
 
 ["Variable-Magic with blib"]
@@ -118,7 +118,7 @@ switch = ["-Iblib/lib", "-Iblib/arch"]
 compile = { "5ebd8caa0236" = "compile-phase" }
 mutants = [16, 16]
 score = [93.3, 93.4]
-warnings = ["compiler-inputs"]
+warnings = []
 seconds = 30
 
 [Moo]
@@ -134,7 +134,7 @@ options = ["--shard", "1/4"]
 [Moo.expect]
 mutants = [297, 297]
 score = [64.6, 64.7]
-warnings = ["compiler-inputs"]
+warnings = []
 seconds = 120
 
 ["Moo by mutant ID"]
@@ -151,7 +151,7 @@ options = ["--mutant", "0aab79c15dd2"]
 mutants = [1, 1]
 score = [0, 0]
 verdicts = { "0aab79c15dd2" = "NoCoverage" }
-warnings = ["compiler-inputs"]
+warnings = []
 seconds = 120
 
 [URI]
@@ -203,7 +203,7 @@ test-exclude = ["t/cli/dist.t"]
 ["CPAN-Audit without the test outside its list".expect]
 mutants = [109, 109]
 score = [64.2, 64.3]
-warnings = ["compiler-inputs"]
+warnings = []
 seconds = 120
 
 [Module-Runtime]
@@ -219,7 +219,7 @@ options = []
 [Module-Runtime.expect]
 mutants = [83, 83]
 score = [73.4, 73.5]
-warnings = ["compiler-inputs"]
+warnings = []
 seconds = 30
 
 [Module-Runtime.expect.verdicts]
@@ -241,5 +241,5 @@ options = ["--enable", "early-exit", "--mutant", "a69ddf608877"]
 mutants = [1, 1]
 score = [0, 0]
 verdicts = { "a69ddf608877" = "Survived" }
-warnings = ["compiler-inputs"]
+warnings = []
 seconds = 30

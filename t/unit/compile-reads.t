@@ -82,6 +82,18 @@ subtest 'an imported module must preserve an environment-derived file operand' =
     is $at_load->(q{package Data; use Settings apply_settings(); 1;}), undef, 'an import argument can execute a helper';
 };
 
+subtest 'a declaration of literal values gives one program under every setting' => sub {
+    my $at_load =
+      sub ($text) { return scalar Test::Mutation::Syntax::PPI::compile_reads( "package Data; $text 1;", 1 ) };
+    is $at_load->($_), [], "$_ holds literal values"
+      for q{our $VERSION = '0.01';}, q{our $VERSION = 0.01;}, q{my $name = "data";}, q{our @ISA = qw(Exporter);},
+      q{our @EXPORT_OK = ( 'size', "name" );}, q{my $table = [ 'size' => 3 ];}, q{our $NAME = q(data);};
+    is $at_load->($_), undef, "$_ holds another value"
+      for q{our $VERSION = "$ENV{VERSION}";}, q{our $LIMIT = $ENV{LIMIT};}, q{our $SIZE = size();},
+      q{our $SIZE = 1 + 2;}, q{our ($SIZE) = 3;}, q{local $ENV{TABLE} = 'other';}, q{our $VERSION;},
+      q{$VERSION = '0.01';}, q{use Settings "$ENV{NAME}";};
+};
+
 subtest 'lexical changes to other features preserve native class declarations' => sub {
     my $reads = sub ($change) {
         my $source = "use experimental 'class'; $change class Model { method value { 7 } } 1;";

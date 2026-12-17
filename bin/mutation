@@ -81,7 +81,7 @@ C<TEST_MUTATION_GENERATION> selects its shim when a test starts another measurem
 
 =head1 COMPILER INPUTS
 
-A run stores the verdicts of a source for a later run and compares its compiled code only when it can name every file that the compilation of the source reads.
+A run stores the verdicts of a source for a later run only when it can name every file that the compilation of the source reads.
 The compiler reports each module that it loads.
 Code that runs while Perl compiles or loads a file can read another file, and the run looks for the name of a read in that code.
 
@@ -91,15 +91,19 @@ A C<method> of a class counts as a statement outside a sub.
 A read is a C<do> of a file, a file test such as C<-e>, an angle operator such as C<< <$handle> >>, a command in backticks, or one of these builtins:
 C<open>, C<sysopen>, C<opendir>, C<dbmopen>, C<read>, C<sysread>, C<readline>, C<readdir>, C<getc>, C<readlink>, C<stat>, C<lstat>, C<glob>, C<readpipe>, C<system>, and C<exec>.
 A call of C<chdir> counts as a read, because it changes the file that a relative path names.
-The variable C<$^C> and the path F<B/Deparse.pm> count as reads too, because a comparison sets the compile mode and loads the deparser.
+The variable C<$^C> and the path F<B/Deparse.pm> count as reads too, because code that asks for the compile mode or the deparser can load other files in a test.
 The operator C<< <DATA> >> counts as no read, because the file itself holds its data section.
 The inputs stay known when such code names no read in the source and in each loaded module outside the core library directories of Perl.
 A version line, a table, and a call of an imported sub keep them known.
 
 A read in such code leaves the inputs unknown, apart from a phase block that opens a literal path or C<$ENV{NAME}> for reading.
 The run names the file of that block for a source of plain declarations.
-Such a source and each module that it loads hold only package lines, subs, class and phase blocks, C<use> lines with literal arguments, and a statement of one number.
+Such a source and each module that it loads hold only package lines, subs, class and phase blocks, C<use> lines with literal arguments, variables that a declaration gives literal values, and a statement of one number.
 A source that fails a syntax check of its own has unknown inputs as well.
+
+The run compares compiled code for a source of plain declarations alone.
+A setting of a test can give other code another program, as an environment variable behind a constant does.
+In a source with other code, a mutant that compiles to the code of the original counts as a survivor, and the run prints no warning about it.
 
 The run assumes that all other code reads no file that changes between two runs.
 Such code includes a sub of another file, a callback that such a sub calls, C<AUTOLOAD>, C<DESTROY>, and an evaluated string.
