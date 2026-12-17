@@ -23,7 +23,9 @@ my $DEPENDENCIES  = '/opt/dependencies';
 my $TOOL_LIBRARY  = '/opt/mutation/lib/perl5';
 my $WORK          = '/work';
 my @PROVE         = qw(prove -lr t);
+my @MUTATION      = ( $^X, "-I$TOOL_LIBRARY", "-I$REPOSITORY/lib", "$REPOSITORY/bin/mutation" );
 my %COMPILE_PROBE = ( Moo => '24aa5ed551a7', 'Variable-Magic' => '5ebd8caa0236' );
+my $REPEATED      = 'Readonly';
 
 # A command that hangs must not hold the harness, and no honest run here needs half an hour.
 my $LIMIT      = 1800;
@@ -184,11 +186,7 @@ sub kept ($lines) {
 sub measured ( $run, $place, $jobs ) {
     my ($tree) = prepared( $run, $place );
     spew( "$tree/mutation.toml", $run->{config} ) if defined $run->{config};
-    my @command = (
-        $^X, "-I$TOOL_LIBRARY", "-I$REPOSITORY/lib", "$REPOSITORY/bin/mutation", 'run', '--jobs', $jobs,
-        $run->{options}->@*
-    );
-    my $result = run_command( $tree, \@command, "$place/mutation" );
+    my $result = run_command( $tree, [ @MUTATION, 'run', '--jobs', $jobs, $run->{options}->@* ], "$place/mutation" );
     my $path   = "$tree/mutation-report/mutation.json";
     my $report = -e $path ? RealWorld::report( JSON::PP->new->utf8->decode( slurp($path) ) ) : undef;
     return (
@@ -203,6 +201,26 @@ sub measured ( $run, $place, $jobs ) {
         },
         $report
     );
+}
+
+# What two runs in one tree reuse, and what the reports of two shards merge into.
+sub repeated ( $run, $place, $jobs ) {
+    my ( $tree, $failure ) = prepared( $run, $place );
+    die "$run->{name}: cannot build the repeated runs\n" if $failure;
+    my $outcome = sub ( $name, @arguments ) {
+        my $result = run_command( $tree, [ @MUTATION, @arguments, '--report-dir', "$place/$name" ], "$place/command" );
+        my $path   = "$place/$name/mutation.json";
+        my $data   = -e $path ? JSON::PP->new->utf8->decode( slurp($path) ) : {};
+        my %status = map { $_->{id} => $_->{testMutation}{status} }
+          map { $_->{mutants}->@* } values %{ $data->{files} || {} };
+        return { exit => $result->{exit}, reused => $data->{testMutation}{reused}, statuses => \%status };
+    };
+    my @run   = ( 'run', '--jobs', $jobs );
+    my %again = map { $_ => $outcome->( $_, @run ) } qw(first second);
+    my @parts = map { "part-$_" } 1, 2;
+    $again{ $parts[ $_ - 1 ] } = $outcome->( $parts[ $_ - 1 ], @run, '--no-cache', '--shard', "$_/2" ) for 1, 2;
+    $again{merged}             = $outcome->( 'merged', 'merge', map { "$place/$_/mutation.json" } @parts );
+    return \%again;
 }
 
 # The processors that the container may use: the quota of its control group, or every processor without one.
@@ -232,6 +250,7 @@ sub observed ( $run, $environment ) {
           measured( { %$run, options => [ '--mutant', $id ] }, "$place/compile", $environment->{jobs} );
         $probe = { exit => $command->{exit}, mutants => $selected ? $selected->{mutants} : [] };
     }
+    my $repeat = $run->{run} eq $REPEATED ? repeated( $run, "$place/repeat", $environment->{jobs} ) : undef;
     File::Path::remove_tree($place);
     return {
         run         => $run->{run},
@@ -247,8 +266,9 @@ sub observed ( $run, $environment ) {
         prove    => $prove,
         mutation => $mutation,
         report   => $report,
-        ( defined $probe ? ( compile_probe => $probe ) : () ),
-        ( defined $loads ? ( loads         => $loads ) : () ),
+        ( defined $probe  ? ( compile_probe => $probe )  : () ),
+        ( defined $repeat ? ( repeat        => $repeat ) : () ),
+        ( defined $loads  ? ( loads         => $loads )  : () ),
     };
 }
 

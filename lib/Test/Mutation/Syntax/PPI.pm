@@ -282,6 +282,10 @@ sub _names_read ( $token, $call ) {
     return 0 if $text eq '<DATA>' || $token->isa('PPI::Token::Prototype');
 
     return 1 if $text =~ /\A-[a-zA-Z]\z/ || grep { $token->isa($_) } @READ_TOKEN;
+
+    # Code that asks for the compile mode or the deparser can load other files in a test.
+    return 1 if $text =~ m{\A\$\^C\z|\bB/Deparse\b};
+
     my $code = _embedded_code( $token, $MAY_READ ) or return 1;
     return scalar grep { _shows_read( $_, 1, $call ) } @$code;
 }
@@ -298,11 +302,26 @@ sub _fixed_module_load ($document) {
             next;
         }
         next unless _runs_at_load($statement);
-        next if $native_class && _fixed_class_load($statement);
+        next if _literal_declaration($statement) || $native_class && _fixed_class_load($statement);
         my @value = grep { !_is_semicolon($_) } $statement->schildren;
         return 0 unless @value == 1 && $value[0]->isa('PPI::Token::Number');
     }
     return 1;
+}
+
+# A declaration with literal values gives its variable the same value under every setting.
+sub _literal_declaration ($statement) {
+    my ( undef, $name, $equals, @values ) = $statement->schildren;
+    return 0 unless $statement->isa('PPI::Statement::Variable') && _is_operator( $equals, q{=} );
+    return 0 unless $name->isa('PPI::Token::Symbol');
+    return !grep { $_->significant && !_is_fixed_value($_) } map { $_->tokens } @values;
+}
+
+sub _is_fixed_value ($token) {
+    return 1 if _is_operator( $token, q{,}, '=>' );
+    return 1 if $token->isa('PPI::Token::Quote::Double') && !$token->interpolations;
+    return
+      scalar grep { $token->isa("PPI::Token::$_") } qw(Number Quote::Single Quote::Literal QuoteLike::Words Structure);
 }
 
 sub _class_feature ( $statement, $enabled ) {
@@ -1892,6 +1911,7 @@ The optional true argument also checks the file-scope statements and import hook
 Returns true when code that runs while Perl compiles or loads the text names a read.
 A read is a builtin that reads a file or runs a command, a file test, a readline, or a C<do> of a file.
 The name C<chdir> counts as a read, because the observer of the compilation resolves each path after the last change of the directory.
+The variable C<$^C> and the path F<B/Deparse.pm> count as reads, because code that asks for the compile mode or the deparser can load other files in a test.
 The operator C<< <DATA> >> counts as no read, because the text itself holds its data section.
 Such code is each statement outside a sub, each phase block, the arguments of each C<use> and C<no> line, and the bodies of C<import> and C<unimport>.
 A sub of the text joins that code when such code calls it by name, and so does code inside a string or a pattern.
