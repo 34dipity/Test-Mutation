@@ -218,8 +218,8 @@ sub documentation ($text) {
     return { text => join( q{}, @pod ), blocks => \@blocks, references => \@references };
 }
 
-# Perl runs the handler of a signal at its next safe point, so a signal that lands just before a sleep starts waits for the whole sleep.
-# A sleep of a second or more in the block of a handler, after the handler, lets the handler of a signal run that late.
+# Perl runs the handler of a signal at its next safe point, so a signal that lands just before a wait starts waits for the whole wait.
+# A wait of a second or more in the block of a handler, after the handler, lets the handler of a signal run that late.
 # A watchdog of the process itself and the hooks of warnings and deaths are no signals from another process.
 my %OWN_SIGNAL = map { $_ => 1 } qw(__WARN__ __DIE__ ALRM);
 
@@ -230,14 +230,14 @@ sub late_handlers ($code) {
 sub _late_handlers ( $document, $offset ) {
     $document->index_locations;
     my @found;
-    my @sleeps = _long_sleeps($document);
+    my @waits = _long_waits($document);
     for my $handler ( _handlers($document) ) {
         my ( $name, $statement ) = @$handler;
-        for my $sleep ( grep { _block_of( $_->[1] ) == _block_of($statement) && _follows( $_->[1], $statement ) }
-            @sleeps )
+        for
+          my $wait ( grep { _block_of( $_->[1] ) == _block_of($statement) && _follows( $_->[1], $statement ) } @waits )
         {
-            push @found, sprintf '%s handler before a sleep of %s seconds at line %d', $name, $sleep->[0],
-              $offset + $sleep->[1]->line_number;
+            push @found, sprintf '%s handler before a wait %s at line %d', $name, $wait->[0],
+              $offset + $wait->[1]->line_number;
         }
     }
     for my $literal ( _all( $document, 'PPI::Token::HereDoc', 'PPI::Token::Quote' ) ) {
@@ -269,17 +269,51 @@ sub _handlers ($document) {
     return @handlers;
 }
 
-sub _long_sleeps ($document) {
-    my @sleeps;
-    for my $word ( grep { $_->content =~ /\A(?:CORE::|Time::HiRes::)?sleep\z/ } _all( $document, 'PPI::Token::Word' ) )
-    {
+# A wait of a second or more: a sleep or a pause without a bound, a sleep of literal seconds, or a select with a literal timeout.
+sub _long_waits ($document) {
+    my @waits;
+    for my $word ( _all( $document, 'PPI::Token::Word' ) ) {
+        my ($call) = $word->content =~ /\A(?:CORE::|Time::HiRes::|POSIX::)?(sleep|select|pause)\z/ or next;
         my $before = $word->sprevious_sibling;
-        my $after  = $word->snext_sibling;
-        next if $before && $before->content eq '->' || !$after;
-        my ($seconds) = $after->content =~ /\A\(?\s*(\d+(?:\.\d+)?)/;
-        push @sleeps, [ $seconds, $word ] if defined $seconds && $seconds >= 1;
+        next if $before && $before->content eq '->';
+        my @arguments = _arguments($word);
+        my $timeout   = $call eq 'select' ? $arguments[3] : $arguments[0];
+        next if $call eq 'select' && @arguments != 4;
+        if ( !$timeout || $call eq 'pause' ) {
+            push @waits, [ 'with no bound', $word ];
+            next;
+        }
+        next if @$timeout != 1 || !$timeout->[0]->isa('PPI::Token::Number');
+        my $seconds = $timeout->[0]->literal;
+        push @waits, [ "of $seconds seconds", $word ] if $seconds >= 1;
     }
-    return @sleeps;
+    return @waits;
+}
+
+# The arguments of a call as lists of elements, read from its parentheses or up to the end of its statement or a modifier.
+sub _arguments ($word) {
+    my $next = $word->snext_sibling;
+    my @elements;
+    if ( $next && $next->isa('PPI::Structure::List') ) {
+        @elements = map { $_->schildren } $next->schildren;
+    }
+    else {
+        for ( my $element = $next ; $element ; $element = $element->snext_sibling ) {
+            last
+              if $element->isa('PPI::Token::Structure')
+              || $element->content =~ /\A(?:for|foreach|while|until|if|unless)\z/;
+            push @elements, $element;
+        }
+    }
+    my @arguments = ( [] );
+    for my $element (@elements) {
+        if ( $element->isa('PPI::Token::Operator') && $element->content eq q{,} ) {
+            push @arguments, [];
+            next;
+        }
+        push @{ $arguments[-1] }, $element;
+    }
+    return grep { @$_ } @arguments;
 }
 
 sub _follows ( $later, $earlier ) {
@@ -297,11 +331,18 @@ sub _block_of ($node) {
 sub _script ($literal) {
     if ( $literal->isa('PPI::Token::HereDoc') ) {
         my $text = join q{}, $literal->heredoc;
-        return $literal->content =~ /<<~?\s*'/ ? $text : $text =~ s/\\(.)/$1/gr;
+        return $literal->content =~ /<<~?\s*'/ ? $text : _unescaped($text);
     }
     my $text = $literal->string;
-    return $literal->isa('PPI::Token::Quote::Single')
-      || $literal->isa('PPI::Token::Quote::Literal') ? $text : $text =~ s/\\(.)/$1/gr;
+    return $literal->isa('PPI::Token::Quote::Single') || $literal->isa('PPI::Token::Quote::Literal')
+      ? $text
+      : _unescaped($text);
+}
+
+my %ESCAPE = ( n => "\n", t => "\t", r => "\r" );
+
+sub _unescaped ($text) {
+    return $text =~ s{\\(.)}{exists $ESCAPE{$1} ? $ESCAPE{$1} : $1}gesr;
 }
 
 1;
