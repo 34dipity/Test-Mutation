@@ -40,8 +40,29 @@ subtest 'a wait of a second or more after a handler in its block is a late handl
       [ match qr/\ATERM handler before a wait of 1 seconds/ ], 'a usleep of exactly one second';
 };
 
+# Perl flattens a parenthesized list, also behind a unary plus, into the arguments of select.
+subtest 'a select reads its arguments as Perl does' => sub {
+    for my $wait (
+        'select((undef, undef, undef, 30))',
+        'select(((undef, undef, undef, 30)))',
+        'select ((undef, undef, undef, 30))',
+        'select +(undef, undef, undef, 30)',
+        'select(+(undef, undef, undef, 30))',
+        'select($read => undef, undef, 30)',
+      )
+    {
+        is [ Sources::late_handlers(qq{\$SIG{TERM} = sub { exit 0 }; $wait;}) ],
+          [ match qr/\ATERM handler before a wait of 30 seconds/ ], $wait;
+    }
+    is [ Sources::late_handlers(q{$SIG{TERM} = sub { exit 0 }; select((select($log), $| = 1)[0]);}) ], [],
+      'a select of a handle from a slice';
+    is [ Sources::late_handlers(q{$SIG{TERM} = sub { exit 0 }; select(($in, $out, $error, $log)[$which]);}) ], [],
+      'a select of a handle from a slice of four';
+};
+
 # Perl reads the argument of a named unary operator up to a looser operator and the argument of a list operator to the end of the list.
 # The prototype of Time::HiRes::sleep depends on its release, and POSIX::sleep has none.
+# A wait with a scalar prototype takes the last value of a parenthesized list.
 subtest 'a wait whose timeout is no single literal is a late handler under either reading' => sub {
     for my $wait (
         'sleep 30 || die "interrupted"',
@@ -51,6 +72,7 @@ subtest 'a wait whose timeout is no single literal is a late handler under eithe
         'sleep $delay',
         q{sleep '30'},
         'select undef, undef, undef, $timeout',
+        'Time::HiRes::usleep((50_000, 30_000_000))',
       )
     {
         is [ Sources::late_handlers(qq{\$SIG{TERM} = sub { exit 0 }; $wait;}) ],

@@ -280,6 +280,7 @@ sub _long_waits ($document) {
           or next;
         next if !_calls($word);
         my @arguments = _arguments($word);
+        @arguments = _flattened(@arguments) if $call eq 'select';
         next if $call eq 'select' && @arguments != 4;
         my $length =
           $call eq 'pause'
@@ -310,27 +311,38 @@ sub _calls ($word) {
 # A named unary operator reads a prefix of the first argument, so one literal there is the timeout under either reading.
 sub _arguments ($word) {
     my $next = $word->snext_sibling;
+    return _split( map { $_->schildren } $next->schildren ) if $next && $next->isa('PPI::Structure::List');
     my @elements;
-    if ( $next && $next->isa('PPI::Structure::List') ) {
-        @elements = map { $_->schildren } $next->schildren;
+    for ( my $element = $next ; $element ; $element = $element->snext_sibling ) {
+        last
+          if $element->isa('PPI::Token::Structure')
+          || $element->content =~ /\A(?:for|foreach|while|until|if|unless|and|or|xor)\z/;
+        push @elements, $element;
     }
-    else {
-        for ( my $element = $next ; $element ; $element = $element->snext_sibling ) {
-            last
-              if $element->isa('PPI::Token::Structure')
-              || $element->content =~ /\A(?:for|foreach|while|until|if|unless|and|or|xor)\z/;
-            push @elements, $element;
-        }
-    }
+    return _split(@elements);
+}
+
+# Elements split at each comma or fat comma into the arguments of a list.
+sub _split (@elements) {
     my @arguments = ( [] );
     for my $element (@elements) {
-        if ( $element->isa('PPI::Token::Operator') && $element->content eq q{,} ) {
+        if ( $element->isa('PPI::Token::Operator') && $element->content =~ /\A(?:,|=>)\z/ ) {
             push @arguments, [];
             next;
         }
         push @{ $arguments[-1] }, $element;
     }
     return grep { @$_ } @arguments;
+}
+
+# The arguments of a list operator, whose one parenthesized argument, also behind a unary plus, Perl flattens into the list.
+# A wait with a scalar prototype takes the last value of such a list instead, so its timeout stays one nested list.
+sub _flattened (@arguments) {
+    return @arguments if @arguments != 1;
+    my @elements = @{ $arguments[0] };
+    shift @elements   if @elements == 2 && $elements[0]->isa('PPI::Token::Operator') && $elements[0]->content eq '+';
+    return @arguments if @elements != 1 || !$elements[0]->isa('PPI::Structure::List');
+    return _flattened( _split( map { $_->schildren } $elements[0]->schildren ) );
 }
 
 sub _follows ( $later, $earlier ) {
