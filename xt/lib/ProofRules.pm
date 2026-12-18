@@ -4381,7 +4381,7 @@ sub _test_buffer_rules ( $tap_source, $pool_source ) {
         overlongTestEndsAsOverflow => body( $pool, '_overlong' ) eq
           '{return$task->{tap_verdict}&&Test::Mutation::Tap::overlong($tap);}'
           && index( body( $pool, '_overflowed' ), '{return_overlong($task,$slot->{tap})||' ) == 0
-          && index( body( $pool, '_result' ),     '||_overlong($slot->{task},$tap)&&' ) >= 0,
+          && index( body( $pool, '_result' ),     '||(_overlong($slot->{task},$tap)||_dropped($slot))&&' ) >= 0,
     );
 }
 
@@ -4805,7 +4805,7 @@ my %JOB_REVIEWED = (
     pool => {
         _flush       => '0961367ef0714e62e88c471cda1ef6bd805bf0da657316858b8939c00411f20e',
         _idle_action => '196e6f64f12c20c2f74e98dc28f1957c637160e31ba6597ac5fd91b4f2c30994',
-        _result      => '802d20b0cdce097c5be710de02fafb45feb230a267c0bdde3e788cf929061548',
+        _result      => '69d33f78f9243a1edc19abf54c6bc11099a7a25c63b2f6c6b0048e614cc89ca7',
         _start       => 'adcaaef40dc6eb79f6d82dbb5a0a6d90cd380813a7eecdb286e9696378865d7b',
         run          => 'f15b7e8cf68bacb9586a7e6239c3ce3652f75ff32b6b0e4ecef88fd3dd9160b6',
     },
