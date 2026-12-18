@@ -25,6 +25,14 @@ sub direct_skips ($code) {
     return [ map { sprintf 'line %d calls %s', $_->line_number, $_->content } @calls ];
 }
 
+# cmd.exe fails a redirect to /dev/null and runs nothing, so a probe of a capability reads nothing on Windows.
+sub null_redirects ($code) {
+    my $document = PPI::Document->new( \$code ) or die "the test file does not parse\n";
+    my @commands = grep { $_->content =~ m{>\s*/dev/null} }
+      map { @{ $document->find($_) || [] } } 'PPI::Token::QuoteLike::Command', 'PPI::Token::QuoteLike::Backtick';
+    return [ map { sprintf 'line %d redirects a shell command to /dev/null', $_->line_number } @commands ];
+}
+
 sub lexical_scope ($element) {
     my $scope = $element->parent;
     $scope = $scope->parent
@@ -155,6 +163,17 @@ subtest 'the gate rejects a test that skips on its own' => sub {
     is direct_skips("snapshot( root => \$root, skip => ['.git'] );\n"), [], 'a key of a list';
 };
 
+subtest 'the gate rejects a shell command that redirects to /dev/null' => sub {
+    is null_redirects("my \$git = length qx{git --version 2>/dev/null};\n"),
+      ['line 1 redirects a shell command to /dev/null'], 'a probe in qx';
+    is null_redirects("ok 1;\nmy \$online = `getconf _NPROCESSORS_ONLN 2> /dev/null`;\n"),
+      ['line 2 redirects a shell command to /dev/null'], 'a probe in backticks';
+    is null_redirects("my \$null = File::Spec->devnull;\nmy \$git = length qx{git --version 2>\"\$null\"};\n"), [],
+      'the null device of File::Spec';
+    is null_redirects("system 'git', '-c', 'core.hooksPath=/dev/null', 'init';\nmy \$t = q{2>/dev/null};\n"), [],
+      'a path argument of git and a string';
+};
+
 subtest 'signal callbacks require a capability gate on their execution path' => sub {
     my $callback = "capture( signal_when => sub { return 'TERM' } );\n";
     is ungated_signal_callbacks($callback), ['ungated signal callback'], 'an unconditional callback is rejected';
@@ -180,14 +199,17 @@ subtest 'signal callbacks require a capability gate on their execution path' => 
 my @files = map { Library::tests($_)->@* } 't', 'xt';
 my @found;
 my @ungated_signal_callbacks;
+my @null_redirects;
 for my $file ( grep { !m{\At/(?:fixtures|corpus)/} } @files ) {
     open my $handle, '<:encoding(UTF-8)', $file or die "read $file: $!";
     my $code = do { local $/ = undef; readline $handle };
     close $handle or die "close $file: $!";
     push @found,                    map { "$file: $_" } direct_skips($code)->@*;
     push @ungated_signal_callbacks, map { "$file: $_" } ungated_signal_callbacks($code)->@* if $file ne __FILE__;
+    push @null_redirects,           map { "$file: $_" } null_redirects($code)->@*;
 }
 is \@found,                    [], 'no test skips without naming a capability';
+is \@null_redirects,           [], 'every shell command in a test redirects to the null device of File::Spec';
 is \@ungated_signal_callbacks, [], 'every test with a signal callback names its POSIX capability';
 Gate::checked( 'test files', scalar @files, at_least => 80 );
 
