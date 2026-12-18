@@ -1,7 +1,8 @@
 use v5.36;
 use Test2::V0;
-use Config     qw(%Config);
-use File::Temp ();
+use Config      qw(%Config);
+use File::Temp  ();
+use Time::HiRes ();
 use lib 't/e2e/lib', 't/lib';
 use Capability;
 use Fixture qw(write_file);
@@ -47,6 +48,7 @@ my @ids      = map { $_->id } grep { $_->mutator eq 'arithmetic' } $selected->mu
 is scalar @ids, 2, 'each test exercises one selected addition';
 
 # Another process holds the write lock until the noisy test drains, and Windows offers no fork for it.
+# The holder marks the lock in a file, so the test reads no output of a child that loads the store.
 write_file( "$control/hold.pl", <<'HOLD' );
 use v5.36;
 use Time::HiRes ();
@@ -56,8 +58,6 @@ my $db = Test::Mutation::Store::database($path);
 $db->do('BEGIN IMMEDIATE');
 open my $locked, '>', "$control/locked" or die "mark the lock: $!";
 close $locked or die "close the lock marker: $!";
-STDOUT->autoflush(1);
-print "locked\n" or die "announce the lock: $!";
 my $until = Time::HiRes::time() + 3;
 Time::HiRes::sleep(0.01) while !-e "$control/drained" && Time::HiRes::time() < $until;
 my $drained = -e "$control/drained";
@@ -67,8 +67,10 @@ HOLD
 
 sub hold_until_drained ($path) {
     local $ENV{PERL5LIB} = join $Config{path_sep}, grep { !ref } @INC;
-    open my $child, '-|', $^X, "$control/hold.pl", $path, $control or die "start the lock holder: $!";
-    defined readline $child or die "wait for write lock: $!";
+    open my $child, '|-', $^X, "$control/hold.pl", $path, $control or die "start the lock holder: $!";
+    my $until = Time::HiRes::time() + 60;
+    Time::HiRes::sleep(0.01) while !-e "$control/locked" && Time::HiRes::time() < $until;
+    -e "$control/locked" or die "the lock holder took no write lock\n";
     return $child;
 }
 
