@@ -234,7 +234,7 @@ for my $file (@$files) {
     push @found, SelfMutationCaptureGate::violations( $file, $code )->@*;
 }
 my $exceptions = {
-    't/e2e/repeated-verdicts.t:217 captures a child through an unbounded single pipe' =>
+    't/e2e/repeated-verdicts.t:218 captures a child through an unbounded single pipe' =>
       'the child loads no project module and prints one hash key from eight single-byte literals',
     't/unit/git.t:29 captures a child through an unbounded single pipe' =>
       'Git prints one object identifier from the temporary test repository',

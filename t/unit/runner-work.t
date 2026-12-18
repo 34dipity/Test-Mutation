@@ -8,6 +8,7 @@ use File::Spec::Win32 ();
 use File::Temp        ();
 use lib 't/lib';
 use ManualClock;
+use StoredVerdicts;
 use lib 't/e2e/lib';
 use Fixture qw(copy_of);
 use lib 't/shim/lib';
@@ -532,7 +533,7 @@ subtest 'a durable published result completes its checkpoint without another wai
     my $run = {
         sources  => $selection->sources,
         listener => sub ( $event, $record ) {
-            push @published, Test::Mutation::Store::load($path)->{ $record->{mutant}->id }{status};
+            push @published, StoredVerdicts::load($path)->{ $record->{mutant}->id }{status};
             return;
         }
     };

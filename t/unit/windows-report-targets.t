@@ -8,6 +8,7 @@ use lib 't/e2e/lib', 't/lib';
 use Capability;
 use Fixture qw(write_file);
 use Test::Mutation::Report::Publication;
+use Receipts;
 use Test::Mutation::Store::Key;
 
 subtest 'a CP932 directory and its linked report remain input paths' => sub {
@@ -48,8 +49,7 @@ subtest 'a published report reached by a file link remains in a real project cop
     my $root = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
     my $copy = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
     write_file( "$root/$name/mutation.json", 'published bytes' );
-    Test::Mutation::Report::Publication::record( $root, "$root/$name",
-        { 'mutation.json' => Digest::SHA::sha256_hex('published bytes') } );
+    Receipts::record( $root, "$root/$name", { 'mutation.json' => Digest::SHA::sha256_hex('published bytes') } );
     symlink "$name/mutation.json", "$root/input" or die "link input: $!";
     my $outputs = Test::Mutation::Store::Key::published_outputs( $root, [], [] );
     is $outputs, ["$name/.test-mutation-outputs"], 'the linked file and its parent directory remain visible';

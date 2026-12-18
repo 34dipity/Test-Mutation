@@ -48,6 +48,7 @@ BEGIN {
 
 use Test::Mutation::Workspace;
 use Test::Mutation::Report::Publication;
+use Receipts;
 
 my $parent  = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
 my $project = File::Temp::tempdir( CLEANUP => 1 );
@@ -69,7 +70,7 @@ subtest 'failed reads and partial writes cannot certify report files' => sub {
     my $root    = File::Temp::tempdir( CLEANUP => 1 );
     my $digests = { 'mutation.json' => 'b' x 64 };
     local $io_package = 'Test::Mutation::Report::Publication';
-    Test::Mutation::Report::Publication::record( $root, $root, $digests );
+    Receipts::record( $root, $root, $digests );
     {
         local $read_fault = 1;
         my $found;
@@ -79,7 +80,7 @@ subtest 'failed reads and partial writes cannot certify report files' => sub {
     }
     for my $fault (qw(short failed)) {
         local $write_fault = $fault;
-        like dies { Test::Mutation::Report::Publication::record( $root, $root, $digests ) },
+        like dies { Receipts::record( $root, $root, $digests ) },
           qr/\Acannot write .*\.test-mutation-outputs: /, "a $fault write prevents successful publication";
     }
 };

@@ -4,6 +4,7 @@ use Cwd        ();
 use File::Temp ();
 use lib 't/lib';
 use Capability;
+use Receipts;
 use lib 't/e2e/lib';
 use Fixture qw(copy_of run_fixture write_file);
 use Test::Mutation::Merge;
@@ -77,8 +78,7 @@ PERL
     run_fixture( $root, %settings, cache => 1 );
     my $report = Test::Mutation::Report::Json::render( $before_report, high => 80, low => 60 );
     write_file( "$previous/mutation.json", $report );
-    Test::Mutation::Report::Publication::record( $root, $previous,
-        { 'mutation.json' => Digest::SHA::sha256_hex($report) } );
+    Receipts::record( $root, $previous, { 'mutation.json' => Digest::SHA::sha256_hex($report) } );
     my ($published) = run_fixture( $root, %settings );
     is $published->measurement_digest, $before_report->measurement_digest, 'the only new files are generated reports';
     is subtraction($published), subtraction($before_report), 'a reported directory cannot change an isolated verdict';

@@ -7,6 +7,7 @@ use Capability;
 use Fixture qw(copy_of run_fixture statuses write_file);
 use Test::Mutation::Report::Terminal;
 use Test::Mutation::Store;
+use StoredVerdicts;
 
 my $root     = copy_of('calc');
 my ($first)  = run_fixture($root);
@@ -39,7 +40,7 @@ subtest 'a new compiler input protocol rechecks the original tests and their ver
 subtest 'a legacy cache reuses only independently verifiable observations' => sub {
     my $directory = "$root/.mutation";
     my $database  = "$directory/measurement.sqlite";
-    my $records   = Test::Mutation::Store::load($database);
+    my $records   = StoredVerdicts::load($database);
     my $originals = Test::Mutation::Store::originals($database);
     delete $_->{observations} for values %$records;
     my ( $unidentified, $different ) = sort keys %$records;

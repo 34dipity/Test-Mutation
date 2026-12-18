@@ -12,6 +12,7 @@ use POSIX ();
 use Test::Mutation::Message;
 use Test::Mutation::Record;
 use Test::Mutation::Report::Publication;
+use Receipts;
 use Test::Mutation::Runner;
 use Test::Mutation::Select;
 use Test::Mutation::Settings;
@@ -646,8 +647,7 @@ PERL
     write_file( "$root/ordinary/sentinel",       "project input\n" );
     my $published = "published report\n";
     write_file( "$root/history/mutation.json", $published );
-    Test::Mutation::Report::Publication::record( $root, "$root/history",
-        { 'mutation.json' => Digest::SHA::sha256_hex($published) } );
+    Receipts::record( $root, "$root/history", { 'mutation.json' => Digest::SHA::sha256_hex($published) } );
     local $ENV{HARNESS_ACTIVE}  = undef;
     local $ENV{HARNESS_VERSION} = undef;
     delete @ENV{qw(HARNESS_ACTIVE HARNESS_VERSION)};

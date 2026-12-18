@@ -23,6 +23,7 @@ BEGIN {
 
 use lib 't/lib';
 use Capability;
+use Receipts;
 use lib 't/e2e/lib';
 use Fixture qw(write_file);
 use Test::Mutation::Store::Key;
@@ -43,7 +44,7 @@ subtest 'publication operations validate the names and digests they accept' => s
     isa_ok dies { Test::Mutation::Store::Key::published_outputs( $directory, [], [ [] ] ) }, ['Error::TypeTiny'],
       'every linked input needs a path string';
     isa_ok
-      dies { Test::Mutation::Report::Publication::record( $directory, $directory, { 'mutation.json' => 'short' } ) },
+      dies { Receipts::record( $directory, $directory, { 'mutation.json' => 'short' } ) },
       ['Error::TypeTiny'], 'a published checksum must contain a complete SHA-256 digest';
 };
 
@@ -64,8 +65,7 @@ subtest 'a concurrent publication presents one version of the record and report'
     my $path      = "$directory/mutation.json";
     my $publish   = sub ($bytes) {
         write_file( $path, $bytes );
-        Test::Mutation::Report::Publication::record( $directory, $directory,
-            { 'mutation.json' => Digest::SHA::sha256_hex($bytes) } );
+        Receipts::record( $directory, $directory, { 'mutation.json' => Digest::SHA::sha256_hex($bytes) } );
         return;
     };
     require Test::Mutation::Report::Publication;
@@ -124,7 +124,7 @@ subtest 'only published bytes at their recorded paths leave the project input' =
     );
     my %digests = map { $_ => Digest::SHA::sha256_hex( $payload{$_} ) } keys %payload;
     write_file( "$output/$_", $payload{$_} ) for keys %payload;
-    Test::Mutation::Report::Publication::record( $root, $output, \%digests );
+    Receipts::record( $root, $output, \%digests );
     is tree(), $before, 'nested directories with only published artifacts leave the inputs alone';
     write_file( "$output/z-data", 'first' );
     isnt tree(), $before, 'a sibling after the published artifacts remains an input';
@@ -178,7 +178,7 @@ subtest 'a report in a Unicode directory has the same record for characters and 
     my $json      = 'published report';
     write_file( "$directory/mutation.json", $json );
     my $digest = Digest::SHA::sha256_hex($json);
-    Test::Mutation::Report::Publication::record( $root, $directory, { 'mutation.json' => $digest } );
+    Receipts::record( $root, $directory, { 'mutation.json' => $digest } );
     for my $relative ( $name, $bytes ) {
         is Test::Mutation::Report::Publication::outputs( $directory, $relative )->{'mutation.json'}, $digest,
           'the published report matches its relative name';
@@ -214,8 +214,6 @@ subtest 'an unresolved project or destination creates no publication receipt' =>
         my $values = { 'mutation.json' => 'b' x 64 };
         is Test::Mutation::Report::Publication::stage_receipt( @$locations, $values ), undef,
           'the unresolved path supplies no staged receipt';
-        is Test::Mutation::Report::Publication::record( @$locations, $values ), undef,
-          'the publisher accepts the unresolved path without writing a receipt';
     }
     ok !-e "$inside/.test-mutation-outputs", 'the unresolved project leaves the existing destination untouched';
 };
@@ -239,7 +237,7 @@ subtest 'publishing preserves a user file with the metadata name and leaves exte
     write_file( "$directory/.test-mutation-outputs", 'project data' );
     my $payload = { 'mutation.json' => 'c' x 64 };
     my $before  = tree();
-    Test::Mutation::Report::Publication::record( $root, $directory, $payload );
+    Receipts::record( $root, $directory, $payload );
     is tree(), $before, 'an existing unrelated file stays unchanged';
     for my $name (qw(link directory)) {
         next if $name eq 'link' && !Capability::has_file_symlinks();
@@ -252,20 +250,12 @@ subtest 'publishing preserves a user file with the metadata name and leaves exte
             mkdir $marker or die "directory: $!";
         }
         my $original = tree();
-        Test::Mutation::Report::Publication::record( $root, "$root/$name", $payload );
+        Receipts::record( $root, "$root/$name", $payload );
         is tree(), $original, "a $name at the metadata path survives publication";
     }
     my $outside = File::Temp::tempdir( CLEANUP => 1 );
-    Test::Mutation::Report::Publication::record( $root, $outside, $payload );
+    Receipts::record( $root, $outside, $payload );
     ok !-e "$outside/.test-mutation-outputs", 'publishing outside the measured tree needs no metadata';
-};
-
-subtest 'a publication reports an error when its destination is a file' => sub {
-    my $destination = write_file( "$root/plain-file", 'ordinary input' );
-    my $failure     = dies {
-        Test::Mutation::Report::Publication::record( $root, $destination, { 'mutation.json' => 'c' x 64 } );
-    };
-    is $failure, object { call id => 'file-unwritable' }, 'the caller learns why recording the report failed';
 };
 
 subtest 'only a regular publication record in its own directory identifies generated files' => sub {
@@ -274,14 +264,14 @@ subtest 'only a regular publication record in its own directory identifies gener
     my $directory = "$root/$name";
     write_file( "$directory/mutation.json", 'saved report' );
     my $digest = Digest::SHA::sha256_hex('saved report');
-    Test::Mutation::Report::Publication::record( $root, $directory, { 'mutation.json' => $digest } );
+    Receipts::record( $root, $directory, { 'mutation.json' => $digest } );
     my $marker = "$directory/.test-mutation-outputs";
     rename $marker, "$directory/previous" or die "move the record: $!";
     symlink 'previous', $marker or die "link the record: $!";
     is Test::Mutation::Report::Publication::outputs( $directory, $name ), {},
       'a symbolic link to an earlier record leaves the files in the measurement';
     my $replacement = { 'mutation.json' => 'b' x 64 };
-    is warnings { Test::Mutation::Report::Publication::record( $root, $directory, $replacement ) }, [],
+    is warnings { Receipts::record( $root, $directory, $replacement ) }, [],
       'skipping a linked record reports no filehandle warnings';
     unlink $marker or die "remove the link: $!";
     rename "$directory/previous", $marker or die "restore the record: $!";
@@ -306,23 +296,26 @@ subtest 'a file moved onto the metadata path during publication survives' => sub
         my $directory = "$root/race-$existing";
         my $marker    = "$directory/.test-mutation-outputs";
         my $other     = write_file( "$directory/operand", 'a concurrent input' );
-        Test::Mutation::Report::Publication::record( $root, $directory, $payload ) if $existing;
+        Receipts::record( $root, $directory, $payload ) if $existing;
         my $hash  = \&Digest::SHA::sha256_hex;
         my $moved = 0;
+        my $outcome;
         {
             no warnings 'redefine';
             local *Digest::SHA::sha256_hex = sub (@bytes) {
                 if ( !$moved++ ) {
-                    if ( $^O eq 'MSWin32' ) {
+                    if ( $^O eq 'MSWin32' && -e $marker ) {
                         rename $marker, "$directory/previous" or die "move the open record: $!";
                     }
                     rename $other, $marker or die "publish concurrent input: $!";
                 }
                 return $hash->(@bytes);
             };
-            Test::Mutation::Report::Publication::record( $root, $directory, $payload );
+            $outcome = Receipts::attempt( $root, $directory, $payload );
         }
         ok $moved, 'the input moved onto the path while recording the publication';
+        is $outcome, hash { field outcome => 'Unchanged'; etc },
+          "the publisher leaves the concurrent input in place when an earlier record exists: $existing";
         is Test::Mutation::Store::Key::file($marker), Digest::SHA::sha256_hex('a concurrent input'),
           "the concurrent input wins when an earlier record exists: $existing";
     }
@@ -335,14 +328,14 @@ subtest 'publishing one format retains the other format and preserves hard-linke
         my $name = "mutation.$format";
         my $text = -f "$directory/$name" ? 'revised' : 'original';
         write_file( "$directory/$name", $text );
-        Test::Mutation::Report::Publication::record( $root, $directory, { $name => Digest::SHA::sha256_hex($text) } );
+        Receipts::record( $root, $directory, { $name => Digest::SHA::sha256_hex($text) } );
         is tree(), $before, "publishing $text $name preserves measurements";
     }
     my $marker = "$directory/.test-mutation-outputs";
     my $data   = "$directory/input";
     link $marker, $data or die "link metadata: $!";
     my $original = Test::Mutation::Store::Key::file($data);
-    Test::Mutation::Report::Publication::record( $root, $directory, { 'mutation.json' => 'b' x 64 } );
+    Receipts::record( $root, $directory, { 'mutation.json' => 'b' x 64 } );
     is Test::Mutation::Store::Key::file($data), $original, 'a second hard link retains its original bytes';
     is Test::Mutation::Report::Publication::outputs( $directory, 'formats' ), {},
       'a hard-linked metadata file cannot certify output paths';
@@ -354,7 +347,7 @@ subtest 'a project copy keeps a relative link target and reports dangling links 
     my %files     = ( 'mutation.json' => 'json data', 'mutation.html' => 'html data' );
     write_file( "$directory/$_", $files{$_} ) for keys %files;
     my %keys = map { $_ => Digest::SHA::sha256_hex( $files{$_} ) } keys %files;
-    Test::Mutation::Report::Publication::record( $project, $directory, \%keys );
+    Receipts::record( $project, $directory, \%keys );
     if ( Capability::has_file_symlinks() ) {
         symlink 'history/mutation.json', "$project/input"    or die "link report: $!";
         symlink 'missing',               "$project/dangling" or die "link missing input: $!";
@@ -380,7 +373,7 @@ subtest 'finding published paths reads only files that could still match a publi
     my $history = "$project/history";
     my $data    = 'archived result';
     write_file( "$history/$_", $data ) for qw(mutation.html mutation.json);
-    Test::Mutation::Report::Publication::record( $project, $history,
+    Receipts::record( $project, $history,
         { map { $_ => Digest::SHA::sha256_hex($data) } qw(mutation.html mutation.json) } );
     chmod 0755, "$history/mutation.html" or die "set executable mode: $!";
     write_file( "$project/spec/mutation.json", 'project data' );
@@ -418,8 +411,7 @@ subtest 'unreadable entries cannot hide a verified report in another directory' 
     my $history = "$project/history";
     my $digest  = Digest::SHA::sha256_hex('report bytes');
     write_file( "$history/$_", 'report bytes' ) for qw(mutation.html mutation.json);
-    Test::Mutation::Report::Publication::record( $project, $history,
-        { 'mutation.html' => $digest, 'mutation.json' => $digest } );
+    Receipts::record( $project, $history, { 'mutation.html' => $digest, 'mutation.json' => $digest } );
     write_file( "$project/$_/mutation.json", 'private' ) for qw(unlisted unsearchable);
     chmod 0111, "$project/unlisted"      or die "restrict listing: $!";
     chmod 0444, "$project/unsearchable"  or die "restrict search: $!";
@@ -444,8 +436,7 @@ subtest 'unreadable entries cannot hide a verified report in another directory' 
 subtest 'a socket at a former report path is never opened as a report' => sub {
     my $directory = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
     my $path      = write_file( "$directory/mutation.json", 'previous output' );
-    Test::Mutation::Report::Publication::record( $directory, $directory,
-        { 'mutation.json' => Digest::SHA::sha256_hex('previous output') } );
+    Receipts::record( $directory, $directory, { 'mutation.json' => Digest::SHA::sha256_hex('previous output') } );
     unlink $path               or die "remove report: $!";
     my $caller = Cwd::getcwd() or die "read the current directory: $!";
     chdir $directory           or die "enter the socket directory: $!";

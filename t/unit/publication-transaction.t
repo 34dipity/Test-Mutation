@@ -97,6 +97,7 @@ use Samples;
 use Wrapped;
 use Test::Mutation::CLI;
 use Test::Mutation::Report::Publication;
+use Receipts;
 use Test::Mutation::Settings;
 use Test::Mutation::Source;
 use Test::Mutation::Store::Key;
@@ -111,7 +112,7 @@ my @paths     = ( ( map { "$directory/mutation.$_" } qw(json html) ), "$director
 sub seed () {
     my @previous = ( "previous json\n", "previous html\n" );
     write_file( $paths[$_], $previous[$_] ) for 0 .. $#previous;
-    Test::Mutation::Report::Publication::record(
+    Receipts::record(
         $root,
         $directory,
         {
@@ -715,7 +716,7 @@ subtest 'a rollback removes an installed format with no preceding file' => sub {
     seed();
     unlink $paths[0] or die "remove preceding JSON report: $!";
     unlink $paths[2] or die "remove preceding publication receipt: $!";
-    Test::Mutation::Report::Publication::record( $root, $directory,
+    Receipts::record( $root, $directory,
         { 'mutation.html' => Digest::SHA::sha256_hex( Test::Mutation::Source::read_bytes( $paths[1] ) ) } );
     my $before = stable();
     local $deny_target          = $paths[1];
@@ -828,9 +829,9 @@ subtest 'receipt reads and direct writes report incomplete I/O' => sub {
     }
     for my $written ( undef, 1 ) {
         local $receipt_write = sub { $! = Errno::EIO(); return $written };    ## no critic (Variables::RequireLocalizedPunctuationVars)
-        is dies { Test::Mutation::Report::Publication::record( $root, $directory, {} ) },
+        is dies { Test::Mutation::Report::Publication::stage_receipt( $root, $directory, {} ) },
           object { call id => 'file-unwritable'; call message => match qr/[.]test-mutation-outputs/ },
-          'the direct writer reports a failed or short receipt write';
+          'staging reports a failed or short receipt write';
     }
 };
 

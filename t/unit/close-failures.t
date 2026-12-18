@@ -38,6 +38,9 @@ use Test::Mutation::Source;
 use Test::Mutation::Record;
 use Test::Mutation::Report::Html;
 use Test::Mutation::Report::Publication;
+use lib 't/lib';
+use Receipts;
+use StoredVerdicts;
 
 my $directory = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
 
@@ -88,8 +91,8 @@ my $record = {
 };
 my $cache = "$directory/cache.json";
 is Test::Mutation::Store::save( $cache, { abc => $record } ), 1,       'the cache is written';
-is [ keys Test::Mutation::Store::load($cache)->%* ],          ['abc'], 'and read back';
-is failing_in( qr/::Store::_read\z/, sub { Test::Mutation::Store::load($cache) } ), {},
+is [ keys StoredVerdicts::load($cache)->%* ],                 ['abc'], 'and read back';
+is failing_in( qr/::Store::_read\z/, sub { StoredVerdicts::load($cache) } ), {},
   'a cache that does not close counts as no cache';
 like dies {
     failing_in( qr/::Store::_merge_records\z/, sub { Test::Mutation::Store::save( $cache, { abc => $record } ) } )
@@ -129,11 +132,7 @@ like dies {
 }, qr/\Acannot close \S+mutation-test-elements[.]js: /, 'a viewer script that does not close is an error';
 
 my $published = { 'mutation.json' => 'b' x 64 };
-like dies {
-    failing_in( qr/::Publication::record\z/,
-        sub { Test::Mutation::Report::Publication::record( $directory, $directory, $published ) } )
-}, qr/\Acannot close .*\.test-mutation-outputs: /, 'a failed close prevents successful publication';
-Test::Mutation::Report::Publication::record( $directory, $directory, $published );
+Receipts::record( $directory, $directory, $published );
 like dies {
     failing_in( qr/::Publication::outputs\z/, sub { Test::Mutation::Report::Publication::outputs( $directory, q{.} ) } )
 }, qr/\Acannot close .*\.test-mutation-outputs: /, 'a read handle that fails to close cannot identify published files';

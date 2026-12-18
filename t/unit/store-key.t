@@ -21,6 +21,7 @@ use Test::Mutation::Select;
 use Test::Mutation::Settings;
 use Test::Mutation::Source;
 use Test::Mutation::Store;
+use StoredVerdicts;
 use Test::Mutation::Store::Key;
 use Test::Mutation::Syntax::PPI;
 use Test::Mutation::Tree;
@@ -321,7 +322,7 @@ PERL
     my $enabled  = Test::Mutation::Settings::of_call( { %settings, cache => 1 } );
     Test::Mutation::Runner::run( $enabled, sub { return } );
     my $file   = "$project/.mutation/measurement.sqlite";
-    my $before = Test::Mutation::Store::load($file);
+    my $before = StoredVerdicts::load($file);
     my @other  = sort grep { $before->{$_}{path} eq $support } keys %$before;
     ok @other, 'the complete run saved verdicts outside the selection';
 
@@ -354,7 +355,7 @@ PERL
     my $uncached = Test::Mutation::Settings::of_call( { %settings, cache => 0 } );
     my $later    = Test::Mutation::Select::resolve( config => $uncached, paths => { $support => [] } );
     is [ sort keys $later->sources->%* ], [$support], 'an earlier unselected file leaves later sources available';
-    my $after = Test::Mutation::Store::load($file);
+    my $after = StoredVerdicts::load($file);
     is [ @{$after}{@other} ], [ @{$before}{@other} ], 'a narrowed run retains every cached verdict outside its scope';
 };
 

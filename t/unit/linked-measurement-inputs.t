@@ -19,6 +19,7 @@ use lib 't/lib', 't/e2e/lib';
 use Capability;
 use Fixture qw(write_file);
 use Test::Mutation::Report::Publication;
+use Receipts;
 use Test::Mutation::Store::Key;
 use Test::Mutation::Tree;
 
@@ -64,8 +65,7 @@ subtest 'a workspace link retains the complete Windows directory name' => sub {
 
 my $reports = "$project/history";
 write_file( "$reports/mutation.json", 'published' );
-Test::Mutation::Report::Publication::record( $project, $reports,
-    { 'mutation.json' => Digest::SHA::sha256_hex('published') } );
+Receipts::record( $project, $reports, { 'mutation.json' => Digest::SHA::sha256_hex('published') } );
 my $published = Test::Mutation::Store::Key::published_outputs( $project, [], [] );
 is [ sort @$published ],
   [qw(history history/.test-mutation-outputs history/mutation.json)],
