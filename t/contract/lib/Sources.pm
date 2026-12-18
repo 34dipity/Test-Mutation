@@ -223,6 +223,9 @@ sub documentation ($text) {
 # A watchdog of the process itself and the hooks of warnings and deaths are no signals from another process.
 my %OWN_SIGNAL = map { $_ => 1 } qw(__WARN__ __DIE__ ALRM);
 
+# Operators that bind tighter than a named unary operator such as sleep, so they continue its argument.
+my %TIGHTER = map { $_ => 1 } qw(-> ++ -- ** =~ !~ * / % x + - . << >>);
+
 sub late_handlers ($code) {
     return _late_handlers( _document($code), 0 );
 }
@@ -274,9 +277,8 @@ sub _long_waits ($document) {
     my @waits;
     for my $word ( _all( $document, 'PPI::Token::Word' ) ) {
         my ($call) = $word->content =~ /\A(?:CORE::|Time::HiRes::|POSIX::)?(sleep|select|pause)\z/ or next;
-        my $before = $word->sprevious_sibling;
-        next if $before && $before->content eq '->';
-        my @arguments = _arguments($word);
+        next if !_calls($word);
+        my @arguments = _arguments( $word, $call eq 'sleep' );
         my $timeout   = $call eq 'select' ? $arguments[3] : $arguments[0];
         next if $call eq 'select' && @arguments != 4;
         if ( !$timeout || $call eq 'pause' ) {
@@ -290,8 +292,17 @@ sub _long_waits ($document) {
     return @waits;
 }
 
-# The arguments of a call as lists of elements, read from its parentheses or up to the end of its statement or a modifier.
-sub _arguments ($word) {
+# A word that calls a function, rather than a method, the name of a sub, or a quoted hash key.
+sub _calls ($word) {
+    my ( $before, $after, $parent ) = ( $word->sprevious_sibling, $word->snext_sibling, $word->parent );
+    return 0 if $before && ( $before->content eq '->' || $before->content eq 'sub' );
+    return 0 if $after  && $after->content eq '=>';
+    return !( $parent->parent && $parent->parent->isa('PPI::Structure::Subscript') && $parent->schildren == 1 );
+}
+
+# The arguments of a call as lists of elements, read from its parentheses or up to the end of its expression.
+# A low-precedence logical operator ends the arguments of any call, and a looser operator ends the argument of a named unary operator.
+sub _arguments ( $word, $unary ) {
     my $next = $word->snext_sibling;
     my @elements;
     if ( $next && $next->isa('PPI::Structure::List') ) {
@@ -301,7 +312,8 @@ sub _arguments ($word) {
         for ( my $element = $next ; $element ; $element = $element->snext_sibling ) {
             last
               if $element->isa('PPI::Token::Structure')
-              || $element->content =~ /\A(?:for|foreach|while|until|if|unless)\z/;
+              || $element->content =~ /\A(?:for|foreach|while|until|if|unless|and|or|xor)\z/
+              || $unary && $element->isa('PPI::Token::Operator') && !$TIGHTER{ $element->content };
             push @elements, $element;
         }
     }
