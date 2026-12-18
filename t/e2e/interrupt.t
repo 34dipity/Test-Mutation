@@ -66,7 +66,7 @@ $SIG{TERM} = sub {
 open my $ready, '>', $ENV{MUTATION_INTERRUPT_READY} or die "open: $!";
 print {$ready} $$ or die "write: $!";
 close $ready or die "close: $!";
-sleep 30;
+select undef, undef, undef, 0.05 for 1 .. 600;
 ok 1, 'slept';
 TEST
         my $scratch = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );

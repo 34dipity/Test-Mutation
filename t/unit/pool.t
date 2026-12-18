@@ -134,7 +134,7 @@ print {$ready} "ready\n" or die $!;
 close $ready or die $!;
 $| = 1;
 print "1..1\n";
-sleep 30;
+select undef, undef, undef, 0.05 for 1 .. 600;
 PERL
     my $clock = ManualClock->new(
         steps => [ ManualClock::after_ready( "$path.ready", sub ( $clock, @ ) { $clock->move(0.5) } ) ] );
@@ -352,7 +352,7 @@ subtest 'a signal ends the polite tasks, the stubborn tasks, and their children'
     ) or return;
     my $note   = q{open my $out, '>', "$0.pid"; print {$out} $$; close $out;};
     my $polite = script( 'polite.t',
-        qq{\$SIG{TERM} = sub { open my \$out, '>', "\$0.cleaned"; print {\$out} 1; close \$out; exit 0 };\n$note sleep 30;}
+        qq{\$SIG{TERM} = sub { open my \$out, '>', "\$0.cleaned"; print {\$out} 1; close \$out; exit 0 };\n$note select undef, undef, undef, 0.05 for 1 .. 600;}
     );
     my $stubborn = script( 'deaf.t', qq{\$SIG{TERM} = 'IGNORE';\n$note sleep 30;} );
     my $family   = script( 'family.t',
@@ -489,7 +489,7 @@ print "1..1\nok 1\n";
 open my $ready, '>', "$0.ready" or die $!;
 print {$ready} "ready\n" or die $!;
 close $ready or die $!;
-sleep 30;
+select undef, undef, undef, 0.05 for 1 .. 600;
 PERL
     my $clock = ManualClock->new(
         steps => [ ManualClock::after_ready( "$path.ready", sub ( $clock, @ ) { $clock->move(0.5) } ) ] );
