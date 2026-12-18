@@ -13,6 +13,7 @@ use Test::Mutation::Attribution;
 use Test::Mutation::Build;
 use Test::Mutation::CommandOutcome;
 use Test::Mutation::Config;
+use Test::Mutation::Environment;
 use Test::Mutation::Store;
 use Test::Mutation::Store::History;
 use Test::Mutation::Coverage;
@@ -1114,8 +1115,8 @@ sub run_command ( $config, $source, $mutant, $command ) {
             env     => \%ENV,
         )->{env};
         delete $environment->@{qw(HARNESS_ACTIVE HARNESS_VERSION)};
-        local @ENV{ keys %$environment } = values %$environment;
-        return _run_command_outcome( $run, $command, $where );
+        return Test::Mutation::Environment::scoped( $environment,
+            sub { return _run_command_outcome( $run, $command, $where ) } );
     };
 
     # A signal for the tool alone waits while the command runs, and it ends the work once the work directory is gone.
@@ -2555,9 +2556,12 @@ sub _loaded_read_operands ( $run, $file ) {
 
 # A portable Perl loads its configuration through modules of its own library, and one of them reads a file.
 sub _interpreter_configuration ( $perl, $cwd ) {
-    delete local $ENV{PERL5OPT};
     my $attempt = Test::Mutation::Try::attempt(
-        sub { return Test::Mutation::Pool::capture( [ $perl, '-e', $CONFIGURATION_PROBE ], $cwd ) } );
+        sub {
+            return Test::Mutation::Environment::scoped( { PERL5OPT => undef },
+                sub { return Test::Mutation::Pool::capture( [ $perl, '-e', $CONFIGURATION_PROBE ], $cwd ) } );
+        }
+    );
     my $result = $attempt->{value};
     return {} if !$result || $result->{exit} || $result->{signal};
     my ( @libraries, @modules, %configuration );

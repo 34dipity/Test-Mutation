@@ -190,6 +190,14 @@ sub environment ($code) {
     for my $initial ( $text =~ /my\s+%env\s*=\s*[(]([^;]+)[)];/g ) {
         push @names, $initial =~ /\b($ENVIRONMENT_NAME)\s*=>/g;
     }
+
+    # The hash of changes may hold a value with braces, such as q{C}, so the scan takes the whole balanced hash.
+    while ( $text =~ /Environment::scoped\(\s*(\{(?:[^{}]++|(?1))*\})/g ) {
+        push @names, $1 =~ /\b($ENVIRONMENT_NAME)\s*=>/g;
+    }
+    for my $removed ( $text =~ /Environment::scoped\(\s*\{\s*map\s*\{\s*\$_\s*=>\s*undef\s*\}\s*qw\(([^)]*)\)/g ) {
+        push @names, split q{ }, $removed;
+    }
     my %names = map { $_ => 1 } @names;
     return [ sort keys %names ];
 }

@@ -5,6 +5,7 @@ use Fcntl           qw(:DEFAULT :flock);
 use File::Spec      ();
 use Types::Standard qw(Bool Enum FileHandle InstanceOf Int Str);
 use Type::Params    qw(signature_for);
+use Test::Mutation::Environment;
 use Test::Mutation::Error;
 use Test::Mutation::Tree;
 use Test::Mutation::Try;
@@ -56,8 +57,9 @@ sub _temporary_parent ($project) {
     Test::Mutation::Error::raise( 'directory-missing', path => $project ) if !defined $root;
     my $selected = Test::Mutation::Tree::configured_temporary_root();
     $selected = File::Spec->tmpdir unless defined $selected;
-    delete local @ENV{qw(TMPDIR TMP TEMP)};
-    for my $candidate ( $selected, File::Spec->tmpdir ) {
+    my $fallback = Test::Mutation::Environment::scoped( { map { $_ => undef } qw(TMPDIR TMP TEMP) },
+        sub { return File::Spec->tmpdir } );
+    for my $candidate ( $selected, $fallback ) {
         my $path = Test::Mutation::Tree::physical($candidate) or next;
         return $path unless Test::Mutation::Tree::contains( $root, $path );
     }

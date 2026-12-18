@@ -111,4 +111,13 @@ for my $case ( [ 'valid', 1, "$records/12-34" ], [ 'longer', 5, q{} ] ) {
     }
     is $directory, $expected, "the complete $mode reply determines the identity with a $chunk-byte input record";
 }
+{
+    # Reading through `grep` leaves an undefined entry in %ENV, and the lookup empties %ENV for its helper.
+    my @read = grep { defined } $ENV{SHIM_UNDEFINED_SETTING};
+    write_file( "$records/scenario", 'valid' );
+    @attempts = ();
+    Test::Mutation::Shim::native_record_directory( $records, $^X, $helper );
+    is system( $^X, '-e', 'exit exists $ENV{SHIM_UNDEFINED_SETTING}' ), 0,
+      'after a lookup, a later child finds no variable for an undefined entry of the caller';
+}
 done_testing;

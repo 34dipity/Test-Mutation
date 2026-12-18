@@ -1,6 +1,6 @@
 package Test::Mutation::Environment;
 use v5.36;
-use Types::Standard qw(ArrayRef Dict Str);
+use Types::Standard qw(ArrayRef CodeRef Defined Dict HashRef Maybe Str);
 use Type::Params    qw(signature_for);
 
 our $VERSION = '0.001';
@@ -47,6 +47,22 @@ sub rows () {
     return [ map { { name => $_->[0], meaning => $_->[1] } } @variables ];
 }
 
+signature_for scoped => ( positional => [ HashRef [ Maybe [Str] ], CodeRef ], returns => Defined );
+
+sub scoped ( $changes, $code ) {
+    my %before = %ENV;
+    my @names  = keys %$changes;
+    my @given  = grep { defined $changes->{$_} } @names;
+
+    # On Linux and macOS, the end of a scope writes a restored undefined entry as an empty variable, so such an entry leaves first.
+    delete @ENV{ grep { exists $before{$_} && !defined $before{$_} } @names };
+    delete local @ENV{@names};
+
+    # The `delete local` above restores each name, also the ones that the next line sets.
+    @ENV{@given} = @{$changes}{@given};    ## no critic (Variables::RequireLocalizedPunctuationVars)
+    return $code->();
+}
+
 1;
 
 __END__
@@ -61,5 +77,11 @@ Test::Mutation::Environment - describe the environment of a measurement
 
 Returns the variable names and their roles in a measurement.
 A lowercase n in a variable name represents the positive integer assigned to the shim generation.
+
+=head2 scoped
+
+Runs the code with each named variable set to its text, or removed for an undefined value, and returns the defined value of the code.
+At the end, each name gets its earlier value back.
+An entry of C<%ENV> with an undefined value counts as a missing name, so the process environment holds no empty variable for it afterward.
 
 =cut
