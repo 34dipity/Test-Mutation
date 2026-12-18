@@ -34,6 +34,13 @@ like $smoke, qr/\bgmake install\b/,                      'the Windows smoke inst
 like $smoke, qr{\bperl xt/bin/check-installed-driver\b}, 'the installed command and API run the consumer example';
 like $smoke, qr/\bgmake test TEST_FILES=/,               'the Windows smoke runs focused source tests';
 
+# The test harness of MakeMaker expands each pattern of the list, so a test runs when a name or a pattern matches its path.
+my ($listed)    = $smoke =~ /\bTEST_FILES="([^"]*)"/;
+my $patterns    = join '|', map { quotemeta =~ s{\\[*]}{[^/]*}gr } split q{ }, $listed // q{};
+my $listed_test = qr/\A(?:$patterns)\z/;
+ok 't/contract/messages.t' =~ $listed_test && 't/contract/lib/Space.pm' !~ $listed_test,
+  'a pattern of the smoke matches the tests of one directory';
+
 my @native = grep {
     Test::Mutation::Source::read_bytes($_) =~ /Capability::(?:need|has)\(\s*(?:'windows-native'|"windows-native")/
 } Library::tests('t')->@*;
@@ -70,7 +77,7 @@ for my $test (@maintained) {
     ok -f $test, "the maintained Windows test exists: $test";
 }
 for my $test ( @native, @maintained ) {
-    like $smoke, qr/\Q$test\E/, "the Windows smoke includes $test";
+    like $test, $listed_test, "the Windows smoke includes $test";
 }
 my $tasks = TOML::Tiny::from_toml( Test::Mutation::Source::read_bytes('mise.toml') )->{tasks};
 is $tasks->{'check-ci-interpreters'}{run}, 'perl xt/bin/check-ci-interpreters',
