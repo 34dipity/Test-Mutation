@@ -1,5 +1,6 @@
 package Sources;
 use v5.36;
+use List::Util ();
 use PPI;
 
 # What the source text of the library says: its messages, its lists of statuses, its variables of the environment,
@@ -215,6 +216,92 @@ sub documentation ($text) {
         push @references, map { s/\A\s+|\s+\z//gr } grep { defined } $paragraph =~ /C<<\s+(.+?)\s+>>|C<([^<>]+)>/g;
     }
     return { text => join( q{}, @pod ), blocks => \@blocks, references => \@references };
+}
+
+# Perl runs the handler of a signal at its next safe point, so a signal that lands just before a sleep starts waits for the whole sleep.
+# A sleep of a second or more in the block of a handler, after the handler, lets the handler of a signal run that late.
+# A watchdog of the process itself and the hooks of warnings and deaths are no signals from another process.
+my %OWN_SIGNAL = map { $_ => 1 } qw(__WARN__ __DIE__ ALRM);
+
+sub late_handlers ($code) {
+    return _late_handlers( _document($code), 0 );
+}
+
+sub _late_handlers ( $document, $offset ) {
+    $document->index_locations;
+    my @found;
+    my @sleeps = _long_sleeps($document);
+    for my $handler ( _handlers($document) ) {
+        my ( $name, $statement ) = @$handler;
+        for my $sleep ( grep { _block_of( $_->[1] ) == _block_of($statement) && _follows( $_->[1], $statement ) }
+            @sleeps )
+        {
+            push @found, sprintf '%s handler before a sleep of %s seconds at line %d', $name, $sleep->[0],
+              $offset + $sleep->[1]->line_number;
+        }
+    }
+    for my $literal ( _all( $document, 'PPI::Token::HereDoc', 'PPI::Token::Quote' ) ) {
+        my $script = _script($literal);
+        next if $script !~ /\$SIG\{/;
+        my $inner = PPI::Document->new( \$script ) or next;
+        push @found, _late_handlers( $inner, $offset + $literal->line_number );
+    }
+    return @found;
+}
+
+sub _all ( $document, @classes ) {
+    return @{
+        $document->find(
+            sub ( $top, $node ) {
+                List::Util::any { $node->isa($_) } @classes;
+            }
+          )
+          || []
+    };
+}
+
+sub _handlers ($document) {
+    my @handlers;
+    for my $statement ( _all( $document, 'PPI::Statement' ) ) {
+        my ($name) = $statement->content =~ /\A\s*(?:local\s+)?\$SIG\{\s*['"]?(\w+)['"]?\s*\}\s*=\s*sub\b/;
+        push @handlers, [ $name, $statement ] if defined $name && !$OWN_SIGNAL{$name};
+    }
+    return @handlers;
+}
+
+sub _long_sleeps ($document) {
+    my @sleeps;
+    for my $word ( grep { $_->content =~ /\A(?:CORE::|Time::HiRes::)?sleep\z/ } _all( $document, 'PPI::Token::Word' ) )
+    {
+        my $before = $word->sprevious_sibling;
+        my $after  = $word->snext_sibling;
+        next if $before && $before->content eq '->' || !$after;
+        my ($seconds) = $after->content =~ /\A\(?\s*(\d+(?:\.\d+)?)/;
+        push @sleeps, [ $seconds, $word ] if defined $seconds && $seconds >= 1;
+    }
+    return @sleeps;
+}
+
+sub _follows ( $later, $earlier ) {
+    my ( $at, $from ) = map { $_->location } $later, $earlier;
+    return ( $at->[0] <=> $from->[0] || $at->[1] <=> $from->[1] ) >= 0;
+}
+
+sub _block_of ($node) {
+    my $parent = $node->parent;
+    $parent = $parent->parent while !$parent->isa('PPI::Structure::Block') && !$parent->isa('PPI::Document');
+    return $parent;
+}
+
+# The text of a script that a test writes or runs: an interpolating literal reads as its unescaped text.
+sub _script ($literal) {
+    if ( $literal->isa('PPI::Token::HereDoc') ) {
+        my $text = join q{}, $literal->heredoc;
+        return $literal->content =~ /<<~?\s*'/ ? $text : $text =~ s/\\(.)/$1/gr;
+    }
+    my $text = $literal->string;
+    return $literal->isa('PPI::Token::Quote::Single')
+      || $literal->isa('PPI::Token::Quote::Literal') ? $text : $text =~ s/\\(.)/$1/gr;
 }
 
 1;
