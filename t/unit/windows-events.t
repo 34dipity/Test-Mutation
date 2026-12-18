@@ -121,6 +121,19 @@ subtest 'a capture on Windows reports the end of its job at the deadline' => sub
     ok $p->{ended}, 'the native job received the termination request';
 };
 
+subtest 'a capture that ended before the pool looked reports the bytes past its bound' => sub {
+    my $spent = job( 0, 0, [ [ 'x' x 11 ], [undef] ], [ [undef] ] );
+    my $r     = exercise(
+        sub ($clock) {
+            run_tasks( $clock, sub { }, task( capture => 1, output_limit => 10 ) );
+        },
+        [ $spent, 11 ]
+    );
+    is $r->{result}[1][0],
+      hash { field exit => 0; field timed_out => 0; field overflowed => 1; field output => 'x' x 10; etc },
+      'the result reports the overflow with the bytes up to the bound';
+};
+
 subtest 'kernel readiness feeds complete stdout and stderr to the common pool' => sub {
     my $p = job( 0, 1, [ ['1..'], ["1\nok 1\n"], [undef] ], [ [], ['error'], [undef] ] );
     my $r = exercise(

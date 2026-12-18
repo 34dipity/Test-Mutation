@@ -387,6 +387,10 @@ sub _overflowed ( $slot, $task ) {
       || $slot->{printed} > $task->{output_limit};
 }
 
+sub _dropped ($slot) {
+    return $slot->{task}{capture} && $slot->{printed} > $slot->{task}{output_limit};
+}
+
 sub _overlong ( $task, $tap ) {
     return $task->{tap_verdict} && Test::Mutation::Tap::overlong($tap);
 }
@@ -581,8 +585,9 @@ sub _result ($slot) {
     my $tap = Test::Mutation::Tap::finish( $slot->{tap} );
 
     # A test that ended before the pool looked keeps one cause, and an overlong stream gives none of its own.
+    # A capture that dropped bytes past its bound overflowed, however soon it ended.
     my $overflowed = $slot->{overflowed}
-      || _overlong( $slot->{task}, $tap ) && !$slot->{stopped} && !$slot->{timed_out};
+      || ( _overlong( $slot->{task}, $tap ) || _dropped($slot) ) && !$slot->{stopped} && !$slot->{timed_out};
     my $limited = $slot->{timed_out} || $overflowed;
     return {
         exit       => $slot->{status} >> 8,

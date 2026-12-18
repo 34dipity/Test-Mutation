@@ -3749,7 +3749,7 @@ sub _verdict_statements ( $verdict, $tap, $pool, $runner, $score ) {
           && body( $tap, 'failed_already' ) eq q[{return$state->{phase}eq'failed'||$state->{bailed}?1:0;}],
         poolEndingIsRead => index(
             body( $pool, '_result' ),
-            q[my$overflowed=$slot->{overflowed}||_overlong($slot->{task},$tap)&&!$slot->{stopped}]
+            q[my$overflowed=$slot->{overflowed}||(_overlong($slot->{task},$tap)||_dropped($slot))&&!$slot->{stopped}]
               . q[&&!$slot->{timed_out};my$limited=$slot->{timed_out}||$overflowed;]
           ) >= 0
           && index( body( $pool, '_result' ),

@@ -70,6 +70,8 @@ subtest 'a capture keeps every byte up to its bound and none past it' => sub {
     is $kept->($exact), [ 0, 0, 1000 ], 'a command that writes exactly the bound and lives on keeps every byte';
     my ($over) = captured( '$| = 1; print "x" x 600; print STDERR "y" x 401; sleep 30', output_limit => 1000 );
     is $kept->($over), [ 1, 0, 1000 ], 'a command that writes one byte past the bound keeps the bound';
+    my ($spent) = captured( 'print "x" x 600; print STDERR "y" x 401', output_limit => 1000 );
+    is $kept->($spent), [ 1, 0, 1000 ], 'a command that writes past the bound and ends at once reports the overflow';
 };
 
 done_testing;
