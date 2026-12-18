@@ -127,7 +127,7 @@ PERL
       'a single bounded read from an external probe';
     is violations("my \$description = 'open my child pipe; local \$/; readline child';\n"), [],
       'a string cannot introduce a child pipe';
-    is violations("my \$version = qx{git --version 2>/dev/null};\n"), [], 'a silenced fixed-output probe';
+    is violations("my \$version = qx{git --version 2>\"\$null\"};\n"), [], 'a silenced fixed-output probe';
     is violations("open my \$ps, q{-|}, 'ps', '-axo', 'pid=,command=' or die \$!; my \@rows = <\$ps>;\n"), [],
       'a bounded external process snapshot';
     my $bounded_handles = <<'PERL';

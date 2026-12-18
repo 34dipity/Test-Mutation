@@ -196,21 +196,31 @@ subtest 'signal callbacks require a capability gate on their execution path' => 
       [], 'a forced Windows adapter path cannot deliver a POSIX signal';
 };
 
-my @files = map { Library::tests($_)->@* } 't', 'xt';
+sub source ($file) {
+    open my $handle, '<:encoding(UTF-8)', $file or die "read $file: $!";
+    my $code = do { local $/ = undef; readline $handle };
+    close $handle or die "close $file: $!";
+    return $code;
+}
+
+my @files   = map { Library::tests($_)->@* } 't', 'xt';
+my @helpers = map { Library::modules($_)->@* } 't/lib', 'xt/lib', 'xt/discovery/lib';
 my @found;
 my @ungated_signal_callbacks;
 my @null_redirects;
 for my $file ( grep { !m{\At/(?:fixtures|corpus)/} } @files ) {
-    open my $handle, '<:encoding(UTF-8)', $file or die "read $file: $!";
-    my $code = do { local $/ = undef; readline $handle };
-    close $handle or die "close $file: $!";
+    my $code = source($file);
     push @found,                    map { "$file: $_" } direct_skips($code)->@*;
     push @ungated_signal_callbacks, map { "$file: $_" } ungated_signal_callbacks($code)->@* if $file ne __FILE__;
     push @null_redirects,           map { "$file: $_" } null_redirects($code)->@*;
 }
-is \@found,                    [], 'no test skips without naming a capability';
-is \@null_redirects,           [], 'every shell command in a test redirects to the null device of File::Spec';
+for my $file (@helpers) {
+    push @null_redirects, map { "$file: $_" } null_redirects( source($file) )->@*;
+}
+is \@found,          [], 'no test skips without naming a capability';
+is \@null_redirects, [], 'every shell command in a test or its helpers redirects to the null device of File::Spec';
 is \@ungated_signal_callbacks, [], 'every test with a signal callback names its POSIX capability';
-Gate::checked( 'test files', scalar @files, at_least => 80 );
+Gate::checked( 'test files',   scalar @files,   at_least => 80 );
+Gate::checked( 'test helpers', scalar @helpers, at_least => 60 );
 
 done_testing;
