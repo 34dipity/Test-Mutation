@@ -1,8 +1,10 @@
 use v5.36;
 use Test2::V0;
+use Config     qw(%Config);
 use Cwd        ();
 use File::Temp ();
 use lib 't/e2e/lib', 't/shim/lib', 't/lib';
+use Capability;
 use ShimHarness ();
 use Fixture     qw(write_file);
 use Raised;
@@ -71,7 +73,8 @@ subtest 'built commands keep their installation-specific interpreter and source 
       "#!/opt/perl\nprint 11;\n", 'only the body changes below an installed shebang';
     is Test::Mutation::Source::read_bytes("$tree/blib/bin/tool"), $changed,
       'an exact executable copy receives all replacement bytes';
-    is( [ ( stat "$tree/bin/tool" )[2] & oct '7777' ], [ oct '751' ], 'the source remains executable' );
+    is( [ ( stat "$tree/bin/tool" )[2] & oct '7777' ], [ oct '751' ], 'the source remains executable' )
+      if Capability::has( 'posix-processes', $^O ne 'MSWin32', 'a Windows file has no execute bits' );
 
     for my $other ( "#!/opt/perl\nprint 71;\n", "print 7;\n", q{} ) {
         write_file( "$tree/bin/tool",         $source );
@@ -111,6 +114,7 @@ MODULE
 };
 
 subtest 'exec can load the same module without tracing its second interpreter' => sub {
+    Capability::has( 'posix-processes', $^O ne 'MSWin32', 'a POSIX exec keeps the process' ) or return;
     my $project = ShimHarness::project();
     my $source  = "$project/lib/Example.pm";
     write_file( $source, "package Example;\nsub before { 23 }\nsub after { 47 }\n1;\n" );
@@ -492,12 +496,13 @@ subtest 'the original run records whether its tests changed the job copy' => sub
 subtest 'reproducing a mutant preserves inherited Perl options and library paths' => sub {
     my $project       = Fixture::copy_of('calc');
     my $library_dir   = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
+    my $separator     = $Config{path_sep};
     my $config        = Test::Mutation::Settings::of_call( { root => $project, in_place => 1 } );
     my $selection     = Test::Mutation::Select::resolve( config => $config );
     my ($subtraction) = grep { $_->description eq 'replaced + with -' } $selection->mutants->@*;
     my $program       = write_file( "$library_dir/observe.pl", <<'PERL' );
 use Calc;
-open my $out, '>', $ARGV[0] or die "write: $!";
+open my $out, '>:raw', $ARGV[0] or die "write: $!";
 print {$out} join "\n", Calc::add(6, 4), $ENV{PERL5OPT} // q{}, $ENV{PERL5LIB} // q{};
 close $out or die "close: $!";
 PERL
@@ -511,12 +516,14 @@ PERL
         is $status, 0, "$label options allow the command to run";
         my ( $value, $flags, $paths ) = split /\n/, Test::Mutation::Source::read_bytes($output), -1;
         is $value, 2, 'the child loads the specified subtraction mutant';
-        unlike $flags, qr/\A\s|\s\z/,     'absent options introduce no empty switch';
-        unlike $paths, qr/(?:\A|:):|:\z/, 'absent library paths introduce no implicit working directory';
+        unlike $flags, qr/\A\s|\s\z/, 'absent options introduce no empty switch';
+        unlike $paths, qr/(?:\A|\Q$separator\E)\Q$separator\E|\Q$separator\E\z/,
+          'absent library paths introduce no implicit working directory';
 
         if ( length( $options // q{} ) ) {
             ok scalar( grep { $_ eq $options } split /\s+/, $flags ), 'the child inherits the requested switch';
-            ok scalar( grep { $_ eq $libraries } split /:/, $paths ), 'the child inherits the requested library';
+            ok scalar( grep { $_ eq $libraries } split /\Q$separator\E/, $paths ),
+              'the child inherits the requested library';
         }
     }
 };

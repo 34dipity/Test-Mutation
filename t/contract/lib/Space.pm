@@ -64,9 +64,10 @@ sub accepts ( $setting, $command ) {
     return Test::Mutation::Commands::of($command)->accepts( $setting->name );
 }
 
+# The store replaces its file by a rename and locks a file beside it, so the cache lives in a directory of its own.
 sub cache_keeps ($status) {
-    my $file   = File::Temp->new;
-    my %record = (
+    my $directory = File::Temp->newdir;
+    my %record    = (
         inputs    => q{},
         status    => $status,
         reason    => Test::Mutation::Status::of($status)->reasons->[0],
@@ -76,7 +77,7 @@ sub cache_keeps ($status) {
         duration  => 0,
         code      => undef
     );
-    return Test::Mutation::Store::save( $file->filename, { record => \%record } );
+    return Test::Mutation::Store::save( "$directory/cache", { record => \%record } );
 }
 
 my $SCRATCH = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );

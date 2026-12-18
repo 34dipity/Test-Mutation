@@ -246,7 +246,7 @@ subtest 'an unavailable observation cannot yield a detected or surviving mutant'
 require Small;
 my $dir = $ENV{"TEST_MUTATION_RECORD_G$generation"};
 opendir my $entries, $dir or die $!;
-unlink "$dir/$_" or die $! for grep { /[.]rec\z/ } readdir $entries;
+truncate "$dir/$_", 0 or die $! for grep { /[.]rec\z/ } readdir $entries;
 closedir $entries or die $!;
 PERL
     );
