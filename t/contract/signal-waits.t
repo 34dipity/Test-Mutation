@@ -28,8 +28,34 @@ subtest 'a wait of a second or more after a handler in its block is a late handl
       [ match qr/\ATERM handler before a wait of 30 seconds/ ], 'a sleep before a low-precedence or';
     is [ Sources::late_handlers(q{$SIG{TERM} = sub { exit 0 }; select undef, undef, undef, 30 or die "interrupted";}) ],
       [ match qr/\ATERM handler before a wait of 30 seconds/ ], 'a select before a low-precedence or';
-    is [ Sources::late_handlers(q{$SIG{TERM} = sub { exit 0 }; sleep 30 || die "interrupted";}) ],
-      [ match qr/\ATERM handler before a wait of 30 seconds/ ], 'a sleep before an operator that ends its argument';
+    is [ Sources::late_handlers(q{$SIG{TERM} = sub { exit 0 }; select undef, undef, undef, undef;}) ],
+      [ match qr/\ATERM handler before a wait with no bound/ ], 'a select with an undefined timeout';
+    is [ Sources::late_handlers(q{$SIG{TERM} = sub { exit 0 }; select(undef, undef, undef, undef);}) ],
+      [ match qr/\ATERM handler before a wait with no bound/ ], 'a select in parentheses with an undefined timeout';
+    is [ Sources::late_handlers(q{$SIG{TERM} = sub { exit 0 }; Time::HiRes::usleep(5_000_000);}) ],
+      [ match qr/\ATERM handler before a wait of 5 seconds/ ], 'a usleep of five million microseconds';
+    is [ Sources::late_handlers(q{$SIG{TERM} = sub { exit 0 }; Time::HiRes::nanosleep 2e9;}) ],
+      [ match qr/\ATERM handler before a wait of 2 seconds/ ], 'a nanosleep of two billion nanoseconds';
+    is [ Sources::late_handlers(q{$SIG{TERM} = sub { exit 0 }; Time::HiRes::usleep 1_000_000;}) ],
+      [ match qr/\ATERM handler before a wait of 1 seconds/ ], 'a usleep of exactly one second';
+};
+
+# Perl reads the argument of a named unary operator up to a looser operator and the argument of a list operator to the end of the list.
+# The prototype of Time::HiRes::sleep depends on its release, and POSIX::sleep has none.
+subtest 'a wait whose timeout is no single literal is a late handler under either reading' => sub {
+    for my $wait (
+        'sleep 30 || die "interrupted"',
+        'Time::HiRes::sleep 1 && 0.05',
+        'POSIX::sleep 0 || 30',
+        'sleep 2 * 30',
+        'sleep $delay',
+        q{sleep '30'},
+        'select undef, undef, undef, $timeout',
+      )
+    {
+        is [ Sources::late_handlers(qq{\$SIG{TERM} = sub { exit 0 }; $wait;}) ],
+          [ match qr/\ATERM handler before a wait without a literal timeout/ ], $wait;
+    }
 };
 
 subtest 'a wait that runs a handler at once is no late handler' => sub {
@@ -56,8 +82,10 @@ subtest 'a wait that runs a handler at once is no late handler' => sub {
     is [ Sources::late_handlers(q{$SIG{TERM} = sub { exit 0 }; sub pause { return 0 }}) ], [], 'a sub named pause';
     is [ Sources::late_handlers(q{$SIG{TERM} = sub { exit 0 }; sleep 0.05 or die "interrupted";}) ], [],
       'a short sleep before a low-precedence or';
-    is [ Sources::late_handlers(q{$SIG{TERM} = sub { exit 0 }; Time::HiRes::sleep 1 / 20 for 1 .. 600;}) ], [],
-      'a sleep whose argument a tighter operator continues';
+    is [ Sources::late_handlers(q{$SIG{TERM} = sub { exit 0 }; Time::HiRes::usleep(50_000) for 1 .. 600;}) ], [],
+      'short slices of usleep';
+    is [ Sources::late_handlers(q{$SIG{TERM} = sub { exit 0 }; sleep 0.05, $slept++;}) ], [],
+      'a short sleep before a comma';
 };
 
 subtest 'no test sleeps long after it installs a handler' => sub {

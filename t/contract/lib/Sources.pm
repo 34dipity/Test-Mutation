@@ -219,12 +219,12 @@ sub documentation ($text) {
 }
 
 # Perl runs the handler of a signal at its next safe point, so a signal that lands just before a wait starts waits for the whole wait.
-# A wait of a second or more in the block of a handler, after the handler, lets the handler of a signal run that late.
+# A wait in the block of a handler, after the handler, keeps the handler of a signal short only with a literal timeout below a second.
 # A watchdog of the process itself and the hooks of warnings and deaths are no signals from another process.
 my %OWN_SIGNAL = map { $_ => 1 } qw(__WARN__ __DIE__ ALRM);
 
-# Operators that bind tighter than a named unary operator such as sleep, so they continue its argument.
-my %TIGHTER = map { $_ => 1 } qw(-> ++ -- ** =~ !~ * / % x + - . << >>);
+# The units of the timeout of each wait in a second.
+my %UNITS = ( sleep => 1, select => 1, usleep => 1e6, nanosleep => 1e9 );
 
 sub late_handlers ($code) {
     return _late_handlers( _document($code), 0 );
@@ -272,24 +272,30 @@ sub _handlers ($document) {
     return @handlers;
 }
 
-# A wait of a second or more: a sleep or a pause without a bound, a sleep of literal seconds, or a select with a literal timeout.
+# Every wait but one with a single literal timeout below a second, described for a report.
 sub _long_waits ($document) {
     my @waits;
     for my $word ( _all( $document, 'PPI::Token::Word' ) ) {
-        my ($call) = $word->content =~ /\A(?:CORE::|Time::HiRes::|POSIX::)?(sleep|select|pause)\z/ or next;
+        my ($call) = $word->content =~ /\A(?:CORE::|Time::HiRes::|POSIX::)?(sleep|usleep|nanosleep|select|pause)\z/
+          or next;
         next if !_calls($word);
-        my @arguments = _arguments( $word, $call eq 'sleep' );
-        my $timeout   = $call eq 'select' ? $arguments[3] : $arguments[0];
+        my @arguments = _arguments($word);
         next if $call eq 'select' && @arguments != 4;
-        if ( !$timeout || $call eq 'pause' ) {
-            push @waits, [ 'with no bound', $word ];
-            next;
-        }
-        next if @$timeout != 1 || !$timeout->[0]->isa('PPI::Token::Number');
-        my $seconds = $timeout->[0]->literal;
-        push @waits, [ "of $seconds seconds", $word ] if $seconds >= 1;
+        my $length =
+          $call eq 'pause'
+          ? 'with no bound'
+          : _length( $call eq 'select' ? $arguments[3] : $arguments[0], $UNITS{$call} );
+        push @waits, [ $length, $word ] if defined $length;
     }
     return @waits;
+}
+
+# The length of a wait with a timeout, or nothing for a single literal below a second.
+sub _length ( $timeout, $units ) {
+    return 'with no bound'             if !$timeout      || @$timeout == 1 && $timeout->[0]->content eq 'undef';
+    return 'without a literal timeout' if @$timeout != 1 || !$timeout->[0]->isa('PPI::Token::Number');
+    my $seconds = $timeout->[0]->literal / $units;
+    return $seconds >= 1 ? "of $seconds seconds" : undef;
 }
 
 # A word that calls a function, rather than a method, the name of a sub, or a quoted hash key.
@@ -300,9 +306,9 @@ sub _calls ($word) {
     return !( $parent->parent && $parent->parent->isa('PPI::Structure::Subscript') && $parent->schildren == 1 );
 }
 
-# The arguments of a call as lists of elements, read from its parentheses or up to the end of its expression.
-# A low-precedence logical operator ends the arguments of any call, and a looser operator ends the argument of a named unary operator.
-sub _arguments ( $word, $unary ) {
+# The arguments of a call as lists of elements, read from its parentheses or as Perl reads the arguments of a list operator.
+# A named unary operator reads a prefix of the first argument, so one literal there is the timeout under either reading.
+sub _arguments ($word) {
     my $next = $word->snext_sibling;
     my @elements;
     if ( $next && $next->isa('PPI::Structure::List') ) {
@@ -312,8 +318,7 @@ sub _arguments ( $word, $unary ) {
         for ( my $element = $next ; $element ; $element = $element->snext_sibling ) {
             last
               if $element->isa('PPI::Token::Structure')
-              || $element->content =~ /\A(?:for|foreach|while|until|if|unless|and|or|xor)\z/
-              || $unary && $element->isa('PPI::Token::Operator') && !$TIGHTER{ $element->content };
+              || $element->content =~ /\A(?:for|foreach|while|until|if|unless|and|or|xor)\z/;
             push @elements, $element;
         }
     }
