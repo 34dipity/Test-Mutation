@@ -447,12 +447,14 @@ sub _finished ( $slot, $now ) {
 }
 
 # A Windows job holds its slot until it holds no process, so no process of one test runs beside the next test of the slot.
+# The bound counts from the first termination of the job: the request of the pool, which comes before the end of the root, or that end.
 sub _emptied ( $slot, $now ) {
     if ( !$slot->{job} || $slot->{job}->drained ) {
         delete $slot->{looked};
         return 1;
     }
-    _outlived('a process of a test') if $now >= $slot->{ended} + $JOB_STOP_SECONDS;
+    my $stopped = defined $slot->{asked} ? $slot->{asked} : $slot->{ended};
+    _outlived('a process of a test') if $now >= $stopped + $JOB_STOP_SECONDS;
     $slot->{looked} = $now;
     return 0;
 }

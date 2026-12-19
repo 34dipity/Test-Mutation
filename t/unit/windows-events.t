@@ -532,6 +532,17 @@ subtest 'a job that keeps a process past the bound fails the run with a typed er
     is [ $run->{seconds}->@[ 1 .. 5 ] ], [ ( float(0.05) ) x 5 ], 'the pool looks at the job again at its own interval';
 };
 
+subtest 'the bound of a job counts from its first termination when the root ends late' => sub {
+    my $slow = job( 1, 5, [ [] ], [ [] ] );
+    $slow->{deaf}      = 1;
+    $slow->{undrained} = 1_000_000;
+    my $run = timed( 10, [ $slow, 11 ] );
+    is $run->{error},
+      [ 'environment', 'process-wait-failed', match qr/a process of a test outlived the end of its job/ ],
+      'the run names the process that outlived its job';
+    is $run->{now}, 80, 'the run fails 60 seconds after the deadline, though the root ended 50 seconds after it';
+};
+
 subtest 'a job that empties waits for its open streams up to the drain deadline' => sub {
     my $quiet = job( 0, 0, [ ["1..1\nok 1\n"] ], [ [] ] );
     $quiet->{undrained} = 1;
