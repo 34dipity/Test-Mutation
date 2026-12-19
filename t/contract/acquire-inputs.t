@@ -59,6 +59,7 @@ BEGIN {
 }
 
 use lib 't/contract/lib', 't/e2e/lib', 't/lib';
+use PhysicalPath;
 use Capability;
 use Fixture qw(write_file);
 use Raised;
@@ -67,7 +68,7 @@ use Test::Mutation::Git;
 use Test::Mutation::Settings;
 use Test::Mutation::Select;
 
-my $project = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
+my $project = PhysicalPath::temporary();
 write_file( "$project/lib/Addition.pm", 'package Addition; sub sum { $_[0] + $_[1] } 1;' );
 my $output = "$project/reports";
 mkdir $output or die $!;

@@ -1,11 +1,11 @@
 use v5.36;
 use Test2::V0;
 use Config     qw(%Config);
-use Cwd        ();
 use File::Temp ();
 use Fcntl      qw(:flock);
 use POSIX      ();
 use lib 't/lib';
+use PhysicalPath;
 use Capability;
 
 our ( $write_fault, $read_fault, $after_read, $close_fault );    ## no critic (Variables::ProhibitPackageVars)
@@ -50,7 +50,7 @@ use Test::Mutation::Workspace;
 use Test::Mutation::Report::Publication;
 use Receipts;
 
-my $parent  = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
+my $parent  = PhysicalPath::temporary();
 my $project = File::Temp::tempdir( CLEANUP => 1 );
 local $ENV{TMPDIR} = $parent;
 

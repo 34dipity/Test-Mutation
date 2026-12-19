@@ -5,6 +5,7 @@ use File::Temp  ();
 use File::Spec  ();
 use Cwd         ();
 use lib 't/e2e/lib', 't/lib';
+use PhysicalPath;
 use Fixture qw(write_file);
 use Raised;
 use Capability;
@@ -21,7 +22,7 @@ use Test::Mutation::Tree;
 use Test::Mutation::Workspace;
 
 # Parallel test processes draw the same temporary names from the date seed of Test2, so removed directories stay in a private root.
-local @ENV{qw(TMPDIR TMP TEMP)} = ( Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) ) ) x 3;
+local @ENV{qw(TMPDIR TMP TEMP)} = ( PhysicalPath::temporary() ) x 3;
 
 # The runner owns the control states and their effects between test processes.
 ## no critic (Subroutines::ProtectPrivateSubs Variables::ProtectPrivateVars)

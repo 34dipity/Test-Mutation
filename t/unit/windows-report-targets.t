@@ -5,6 +5,7 @@ use Digest::SHA ();
 use Encode      ();
 use File::Temp  ();
 use lib 't/e2e/lib', 't/lib';
+use PhysicalPath;
 use Capability;
 use Fixture qw(write_file);
 use Test::Mutation::Report::Publication;
@@ -46,8 +47,8 @@ subtest 'a published report reached by a file link remains in a real project cop
     my $label = chr(0x5831) . chr(0x544a);
     my $name  = Encode::encode( "cp$page", $label );
     $name = 'reports' if index( $name, '?' ) >= 0;
-    my $root = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
-    my $copy = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
+    my $root = PhysicalPath::temporary();
+    my $copy = PhysicalPath::temporary();
     write_file( "$root/$name/mutation.json", 'published bytes' );
     Receipts::record( $root, "$root/$name", { 'mutation.json' => Digest::SHA::sha256_hex('published bytes') } );
     symlink "$name/mutation.json", "$root/input" or die "link input: $!";

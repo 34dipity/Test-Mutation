@@ -1,16 +1,16 @@
 use v5.36;
 use Test2::V0;
-use Cwd        ();
-use File::Temp ();
+use Cwd ();
 use lib 't/e2e/lib';
 use Fixture        qw(interrupt_on_marker ran run_fixture write_file);
 use Test::Mutation ();
 use Test::Mutation::Store;
 use lib 't/lib';
+use PhysicalPath;
 use StoredVerdicts;
 use Test::Mutation::Report::Json;
 
-my $root  = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
+my $root  = PhysicalPath::temporary();
 my $adder = "package Adder;\nsub add_one { return \$_[0] + 1 }\n1;\n";
 write_file( "$root/lib/Adder.pm", $adder );
 write_file( "$root/t/add.t",      <<'PERL' );
@@ -52,7 +52,7 @@ PERL
 
 my ($mutant) = grep { $_->original eq '+' } Test::Mutation::mutants( root => $root )->@*;
 my $id       = $mutant->id;
-my $outside  = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
+my $outside  = PhysicalPath::temporary();
 local $ENV{OBSERVATIONS} = "$outside/observations";
 my %settings = ( jobs => 1, cache => 1, equivalence => 0, mutant => [$id] );
 
@@ -156,8 +156,8 @@ subtest 'each attempt starts in a restored or replacement copy' => sub {
 };
 
 subtest 'a nested measurement still observes changes to its enclosing project' => sub {
-    my $outer = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
-    my $inner = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
+    my $outer = PhysicalPath::temporary();
+    my $inner = PhysicalPath::temporary();
     write_file( "$outer/lib/Adder.pm", $adder );
     write_file( "$inner/lib/Scale.pm", "package Scale;\nsub double { return \$_[0] * 2 }\n1;\n" );
     write_file( "$inner/t/scale.t",    <<'TEST' );
@@ -224,7 +224,7 @@ subtest 'the original passes under two hash orders that detect the same mutant d
     is scalar keys %seed_for, 2, 'separate Perl processes select two different first keys';
     my ( $passes, $fails ) = sort keys %seed_for;
     return if !defined $fails;
-    my $project = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
+    my $project = PhysicalPath::temporary();
     write_file( "$project/lib/Adder.pm", "package Adder;\nsub add_one { return \$_[0] + 1 }\n1;\n" );
     write_file( "$project/t/order.t",
             "use Test::More tests => 1;\nuse Adder;\n$keys\n"

@@ -1,9 +1,8 @@
 use v5.36;
 use Test2::V0;
-use Config     qw(%Config);
-use Cwd        ();
-use File::Temp ();
-use lib 't/e2e/lib';
+use Config qw(%Config);
+use lib 't/e2e/lib', 't/lib';
+use PhysicalPath;
 use Fixture qw(ran run_fixture tree_digest write_file);
 use Test::Mutation::Settings;
 use Test::Mutation::Source;
@@ -12,7 +11,7 @@ my $module = "package Built;\nsub value { return \$_[0] + 2 }\nsub unused { retu
 my $test   = "use Test::More tests => 1;\nuse lib 'blib/lib';\nuse Built;\nis Built::value(3), 5;\n";
 
 sub project () {
-    my $root = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
+    my $root = PhysicalPath::temporary();
     write_file( "$root/lib/Built.pm", $module );
     write_file( "$root/t/built.t",    $test );
     return $root;
@@ -72,7 +71,7 @@ subtest 'a generated copy that does not update has a reason' => sub {
 
 subtest 'a product that a repeated placement leaves behind ends the read check' => sub {
     my $root   = project();
-    my $states = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
+    my $states = PhysicalPath::temporary();
     write_file( "$root/.proverc",  "-b\n" );
     write_file( "$root/t/built.t", <<'TEST' );
 use Test::More tests => 2;

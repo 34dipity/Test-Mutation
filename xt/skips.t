@@ -33,6 +33,19 @@ sub null_redirects ($code) {
     return [ map { sprintf 'line %d redirects a shell command to /dev/null', $_->line_number } @commands ];
 }
 
+# On Windows, Cwd::abs_path keeps a short name such as RUNNER~1 in a temporary directory, where the driver reports the long name.
+my %TEMPORARY_DIRECTORIES = map { $_ => 1 } qw(tempdir File::Temp::tempdir);
+
+sub short_temporaries ($code) {
+    my $document = PPI::Document->new( \$code ) or die "the test file does not parse\n";
+    my @calls    = grep {
+        my $list  = $_->snext_sibling;
+        my $first = $list && $list->isa('PPI::Structure::List') && $list->find_first('PPI::Token::Word');
+        $first && $TEMPORARY_DIRECTORIES{ $first->content }
+    } grep { $_->content =~ /\A(?:Cwd::)?abs_path\z/ } @{ $document->find('PPI::Token::Word') || [] };
+    return [ map { sprintf 'line %d resolves a temporary directory with Cwd::abs_path', $_->line_number } @calls ];
+}
+
 sub lexical_scope ($element) {
     my $scope = $element->parent;
     $scope = $scope->parent
@@ -174,6 +187,16 @@ subtest 'the gate rejects a shell command that redirects to /dev/null' => sub {
       'a path argument of git and a string';
 };
 
+subtest 'the gate rejects a temporary directory that Cwd::abs_path resolves' => sub {
+    is short_temporaries("my \$root = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );\n"),
+      ['line 1 resolves a temporary directory with Cwd::abs_path'], 'a qualified call';
+    is short_temporaries("ok 1;\nmy \$root = abs_path( tempdir( CLEANUP => 1 ) );\n"),
+      ['line 2 resolves a temporary directory with Cwd::abs_path'], 'an imported call';
+    is short_temporaries("my \$root = PhysicalPath::temporary();\nmy \$lib = Cwd::abs_path('lib');\n"), [],
+      'the physical path of a temporary directory and another directory';
+    is short_temporaries("my \$t = q{Cwd::abs_path( File::Temp::tempdir() )};\n"), [], 'a string';
+};
+
 subtest 'signal callbacks require a capability gate on their execution path' => sub {
     my $callback = "capture( signal_when => sub { return 'TERM' } );\n";
     is ungated_signal_callbacks($callback), ['ungated signal callback'], 'an unconditional callback is rejected';
@@ -203,24 +226,30 @@ sub source ($file) {
     return $code;
 }
 
-my @files   = map { Library::tests($_)->@* } 't', 'xt';
-my @helpers = map { Library::modules($_)->@* } 't/lib', 'xt/lib', 'xt/discovery/lib';
+my @files   = map  { Library::tests($_)->@* } 't', 'xt';
+my @helpers = grep { !m{\A(?:t/fixtures|t/corpus|xt/controls)/} } map { Library::modules($_)->@* } 't', 'xt';
 my @found;
 my @ungated_signal_callbacks;
 my @null_redirects;
+my @short_temporaries;
 for my $file ( grep { !m{\At/(?:fixtures|corpus)/} } @files ) {
     my $code = source($file);
     push @found,                    map { "$file: $_" } direct_skips($code)->@*;
     push @ungated_signal_callbacks, map { "$file: $_" } ungated_signal_callbacks($code)->@* if $file ne __FILE__;
     push @null_redirects,           map { "$file: $_" } null_redirects($code)->@*;
+    push @short_temporaries,        map { "$file: $_" } short_temporaries($code)->@*;
 }
 for my $file (@helpers) {
-    push @null_redirects, map { "$file: $_" } null_redirects( source($file) )->@*;
+    my $code = source($file);
+    push @null_redirects,    map { "$file: $_" } null_redirects($code)->@*;
+    push @short_temporaries, map { "$file: $_" } short_temporaries($code)->@*;
 }
 is \@found,          [], 'no test skips without naming a capability';
 is \@null_redirects, [], 'every shell command in a test or its helpers redirects to the null device of File::Spec';
+is \@short_temporaries, [],
+  'every temporary directory of a test or its helpers takes its physical path from PhysicalPath';
 is \@ungated_signal_callbacks, [], 'every test with a signal callback names its POSIX capability';
 Gate::checked( 'test files',   scalar @files,   at_least => 80 );
-Gate::checked( 'test helpers', scalar @helpers, at_least => 60 );
+Gate::checked( 'test helpers', scalar @helpers, at_least => 70 );
 
 done_testing;

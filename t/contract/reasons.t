@@ -3,6 +3,7 @@ use Test2::V0;
 use Cwd        ();
 use File::Temp ();
 use lib 't/contract/lib', 't/e2e/lib', 't/lib';
+use PhysicalPath;
 use Fixture qw(copy_of with_driver_shims write_file);
 use Gate;
 use Samples;
@@ -41,7 +42,7 @@ sub ungiven ( $pairs, $given ) {
 }
 
 sub project (%files) {
-    my $root = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
+    my $root = PhysicalPath::temporary();
     write_file( "$root/$_", $files{$_} ) for sort keys %files;
     return $root;
 }

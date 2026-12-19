@@ -8,6 +8,7 @@ use Cwd            ();
 use Digest::SHA    ();
 use Time::HiRes    ();
 use lib 't/lib';
+use PhysicalPath;
 use Bounded;
 use Capability;
 use Raised;
@@ -70,7 +71,7 @@ isnt Test::Mutation::Store::Key::environment( { ANSWER => q{} } ), Test::Mutatio
   'an empty variable differs from an absent variable';
 
 subtest 'a search directory retains its identity when missing parents appear' => sub {
-    my $project = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
+    my $project = PhysicalPath::temporary();
     my $library = "$project/dependencies/vendor/lib";
     my $search  = { PERL5LIB => $library };
     my ( $ended, $missing ) =
@@ -103,7 +104,7 @@ subtest 'an unresolved search directory keeps its checkout location' => sub {
     return unless Capability::has_file_symlinks();
     my @keys;
     for ( 1 .. 2 ) {
-        my $project = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
+        my $project = PhysicalPath::temporary();
         symlink 'missing/parent/lib', "$project/library" or die "link missing library: $!";
         push @keys, Test::Mutation::Store::Key::environment( { PERL5LIB => "$project/library" }, $project );
     }
@@ -111,7 +112,7 @@ subtest 'an unresolved search directory keeps its checkout location' => sub {
 };
 
 subtest 'a search directory outside the checkout keeps its location' => sub {
-    my $base  = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
+    my $base  = PhysicalPath::temporary();
     my $links = Capability::has_directory_symlinks();
     for my $site (qw(first second)) {
         write_file( "$base/$site/repo/bin/tool", 'local' );
@@ -246,7 +247,7 @@ subtest 'the project key follows directory aliases independently and terminates 
 };
 
 subtest 'the interpreter key requires the binary and configuration of the Perl that actually ran' => sub {
-    my $scratch       = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
+    my $scratch       = PhysicalPath::temporary();
     my $perl          = Cwd::abs_path($^X);
     my $binary        = Test::Mutation::Store::Key::file($perl);
     my $configuration = Config::config_sh();
@@ -307,7 +308,7 @@ subtest 'the interpreter key requires the binary and configuration of the Perl t
 };
 
 subtest 'a narrowed run keeps other cached verdicts and only reads additional inputs for the cache' => sub {
-    my $project = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
+    my $project = PhysicalPath::temporary();
     my ( $chosen, $support ) = qw(lib/Chosen.pm lib/Support.pm);
     write_file( "$project/$chosen",    "package Chosen;\nsub total { return \$_[0] + 2 }\n1;\n" );
     write_file( "$project/$support",   "package Support;\nsub total { return \$_[0] - 2 }\n1;\n" );
@@ -360,7 +361,7 @@ PERL
 };
 
 subtest 'a verdict depends on a complete original test and its external include directories' => sub {
-    my $parent  = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
+    my $parent  = PhysicalPath::temporary();
     my $project = "$parent/project";
     my $outside = "$parent/project-extra";
     write_file( "$project/lib/Value.pm", "package Value;\n1;\n" );

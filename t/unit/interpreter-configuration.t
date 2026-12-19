@@ -1,13 +1,13 @@
 use v5.36;
 use Test2::V0;
-use Cwd        ();
-use File::Temp ();
-use lib 't/e2e/lib';
+use Cwd ();
+use lib 't/e2e/lib', 't/lib';
+use PhysicalPath;
 use Fixture qw(write_file);
 use Test::Mutation::Pool;
 use Test::Mutation::Store::Key;
 
-my $directory = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
+my $directory = PhysicalPath::temporary();
 my $selected  = "$directory/alternate perl";
 write_file( $selected, "selected program\n" );
 my $actual = Cwd::abs_path($^X);

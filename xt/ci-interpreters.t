@@ -1,10 +1,9 @@
 use v5.36;
 use Test2::V0;
 use CPAN::Meta::YAML ();
-use Cwd              ();
-use File::Temp       ();
 use TOML::Tiny       ();
 use lib 't/lib', 't/e2e/lib';
+use PhysicalPath;
 use Fixture qw(write_file);
 use Gate;
 use Library;
@@ -95,7 +94,7 @@ is $driver_step->{env}{CHECK_COMMAND},
   'perl -S prove -lr -j2 t/unit t/shim t/assumptions t/contract t/discovery t/e2e xt/release-archive.t',
   'the hosted driver supplies the command that runs inside the private PID namespace';
 
-my $scratch = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
+my $scratch = PhysicalPath::temporary();
 my $docker  = write_file( "$scratch/docker", <<'SH' );
 #!/bin/sh
 set -eu

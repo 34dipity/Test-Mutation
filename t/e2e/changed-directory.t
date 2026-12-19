@@ -1,13 +1,13 @@
 use v5.36;
 use Test2::V0;
-use Cwd        ();
 use File::Temp ();
-use lib 't/e2e/lib';
+use lib 't/e2e/lib', 't/lib';
+use PhysicalPath;
 use Fixture qw(run_fixture statuses write_file);
 
 # prove names its library directories in full, so a test may change its directory before it loads a module.
 
-my $root = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
+my $root = PhysicalPath::temporary();
 write_file( "$root/lib/Late.pm",
     "package Late;\nuse strict;\nuse warnings;\nsub next_one { return \$_[0] + 1 }\n1;\n" );
 write_file( "$root/t/late.t", <<"PERL" );

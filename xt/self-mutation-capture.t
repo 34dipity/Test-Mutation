@@ -238,7 +238,7 @@ my $exceptions = {
       'the child loads no project module and prints one hash key from eight single-byte literals',
     't/unit/git.t:29 captures a child through an unbounded single pipe' =>
       'Git prints one object identifier from the temporary test repository',
-    't/unit/launch.t:75 captures a child through an unbounded single pipe' =>
+    't/unit/launch.t:74 captures a child through an unbounded single pipe' =>
       'the child loads a temporary fixture module and prints one digit',
     't/unit/since-diff-settings.t:65 captures a child through an unbounded single pipe' =>
       'Git prints one object identifier from the temporary test repository',

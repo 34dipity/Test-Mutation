@@ -4,6 +4,7 @@ use Config;
 use Cwd        ();
 use File::Temp ();
 use lib 't/e2e/lib', 't/lib';
+use PhysicalPath;
 use Capability;
 use Fixture qw(run_fixture statuses write_file);
 use Raised;
@@ -21,7 +22,7 @@ my $TEST   = "use Test::More tests => 1;\nuse Small;\nis Small::next_one(2), 3, 
 my $WORK_DIRECTORY = qr/\Amutation-[[:alnum:]]{6} in the temporary directory\z/;
 
 sub project (%files) {
-    my $root = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
+    my $root = PhysicalPath::temporary();
     write_file( "$root/$_", $files{$_} ) for sort keys %files;
     return $root;
 }
@@ -128,7 +129,7 @@ subtest 'a suppressed mutant among others is ignored, and the others run in the 
 };
 
 subtest 'an error of the listener stops the run and leaves no work directory' => sub {
-    my $temporary = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
+    my $temporary = PhysicalPath::temporary();
     local $ENV{TMPDIR} = $temporary;
     my $root   = project( 'lib/Small.pm' => $MODULE, 't/small.t' => $TEST );
     my $config = Test::Mutation::Settings::of_call( { root => $root, jobs => 1 } );
@@ -501,7 +502,7 @@ subtest 'a project that cannot be copied stops the run with the name of the othe
     Capability::need( 'unprivileged', $> != 0, 'the superuser reads every file' );
     my $root = project( 'lib/Small.pm' => $MODULE, 't/small.t' => $TEST, 'private/key.txt' => 'secret' );
     chmod 0, "$root/private/key.txt" or die "chmod: $!";
-    my $scratch = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
+    my $scratch = PhysicalPath::temporary();
     like dies { run_fixture( $root, jobs => 1, temporary => $scratch ) },
       qr{\Acannot copy the project: cannot copy \Q$root\E/private/key[.]txt to \S+: [^;]+; --in-place runs the tests in the project itself\n\z},
       'the error names the file and the option';

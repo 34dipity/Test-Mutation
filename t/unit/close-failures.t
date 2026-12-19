@@ -1,7 +1,5 @@
 use v5.36;
 use Test2::V0;
-use Cwd        ();
-use File::Temp ();
 
 # A close that fails means lost data or an unread error, so the library checks every close.
 # The override below closes the handle and then reports a failure to the subroutine that the pattern names.
@@ -39,10 +37,11 @@ use Test::Mutation::Record;
 use Test::Mutation::Report::Html;
 use Test::Mutation::Report::Publication;
 use lib 't/lib';
+use PhysicalPath;
 use Receipts;
 use StoredVerdicts;
 
-my $directory = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
+my $directory = PhysicalPath::temporary();
 
 sub write_file ( $name, $text ) {
     open my $handle, '>:raw', "$directory/$name" or die "write $name: $!";
@@ -60,7 +59,9 @@ my $recent = write_file( 'recent', 'contents whose digest is required' );
 like dies {
     failing_in( qr/::Tree::_signature\z/,
         sub { Test::Mutation::Tree::snapshot( root => $directory, skip => [], known => {} ) } )
-}, qr/cannot close \Q$recent\E/, 'a failed close invalidates the measured file signature';
+},
+  qr/cannot close \Q$recent\E/,
+  'a failed close invalidates the measured file signature';
 
 like dies {
     failing_in( qr/::Key::file\z/, sub { Test::Mutation::Store::Key::file($recent) } )

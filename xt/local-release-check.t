@@ -1,15 +1,15 @@
 use v5.36;
 use Test2::V0;
 use Cwd         ();
-use File::Temp  ();
 use Time::HiRes ();
 use TOML::Tiny  ();
 use lib 't/lib', 't/e2e/lib';
+use PhysicalPath;
 use Fixture qw(write_file);
 use Gate;
 use Test::Mutation::Source ();
 
-my $scratch     = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
+my $scratch     = PhysicalPath::temporary();
 my $project     = "$scratch/project";
 my $log         = "$scratch/events";
 my $require_log = "$scratch/required-capabilities";

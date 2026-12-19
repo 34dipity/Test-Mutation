@@ -1,17 +1,16 @@
 use v5.36;
 use Test2::V0;
-use Cwd         ();
 use Digest::SHA ();
 use File::Path  ();
-use File::Temp  ();
 use lib 't/lib';
+use PhysicalPath;
 use Capability;
 use Test::Mutation::Report::Publication;
 use Receipts;
 use Test::Mutation::Store::Key;
 
-my $root  = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
-my $other = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
+my $root  = PhysicalPath::temporary();
+my $other = PhysicalPath::temporary();
 my $dir   = "$root/artifacts/reports";
 File::Path::make_path( $dir, "$other/elsewhere" );
 my $marker = '.test-mutation-outputs';

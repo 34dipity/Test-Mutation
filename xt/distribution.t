@@ -6,10 +6,10 @@ use IO::Uncompress::Gunzip ();
 use Config                 qw(%Config);
 use Cwd                    ();
 use File::Path             ();
-use File::Temp             ();
 use JSON::PP               ();
 use Module::CPANfile;
 use lib 't/lib', 't/e2e/lib';
+use PhysicalPath;
 use Fixture qw(write_file);
 use Gate;
 use Test::Mutation;
@@ -106,7 +106,7 @@ subtest 'an update of a Perl prerequisite waits for its locked version' => sub {
 };
 
 my $root    = Cwd::getcwd();
-my $scratch = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
+my $scratch = PhysicalPath::temporary();
 
 open my $list, q{-|}, 'git', 'ls-files', '--cached', '--others', '--exclude-standard', '-z' or die "git: $!";
 my @files = split /\0/, do { local $/ = undef; readline $list };

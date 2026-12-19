@@ -5,6 +5,7 @@ use Cwd         ();
 use File::Temp  ();
 use Time::HiRes ();
 use lib 't/e2e/lib', 't/lib';
+use PhysicalPath;
 use BoundedProcessCapture qw(capture_owned_process);
 use Capability;
 use Fixture qw(copy_of write_file);
@@ -69,7 +70,7 @@ close $ready or die "close: $!";
 select undef, undef, undef, 0.05 for 1 .. 600;
 ok 1, 'slept';
 TEST
-        my $scratch = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
+        my $scratch = PhysicalPath::temporary();
         local $ENV{TMPDIR} = $scratch;
 
         my $child;
@@ -104,7 +105,7 @@ TEST
 
 subtest 'a signal during the mutant runs keeps the finished results' => sub {
     my $root    = copy_of('calc');
-    my $scratch = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
+    my $scratch = PhysicalPath::temporary();
     local $ENV{TMPDIR} = $scratch;
     write_file( "$root/t/interrupt.t", <<'TEST' );
 use Test::More tests => 3;

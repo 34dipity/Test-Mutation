@@ -22,13 +22,14 @@ BEGIN {
 }
 
 use lib 't/lib';
+use PhysicalPath;
 use Capability;
 use Receipts;
 use lib 't/e2e/lib';
 use Fixture qw(write_file);
 use Test::Mutation::Store::Key;
 
-my $root = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
+my $root = PhysicalPath::temporary();
 
 sub tree ( $inside = $root ) {
     return Test::Mutation::Store::Key::tree( $inside, [], 1 );
@@ -61,7 +62,7 @@ subtest 'project data can describe a mutation framework' => sub {
 };
 
 subtest 'a concurrent publication presents one version of the record and report' => sub {
-    my $directory = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
+    my $directory = PhysicalPath::temporary();
     my $path      = "$directory/mutation.json";
     my $publish   = sub ($bytes) {
         write_file( $path, $bytes );
@@ -102,7 +103,7 @@ subtest 'a concurrent publication presents one version of the record and report'
 };
 
 subtest 'an explicitly excluded report needs no content read' => sub {
-    my $directory = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
+    my $directory = PhysicalPath::temporary();
     my $path      = write_file( "$directory/mutation.json", 'ignored input' );
     my $file      = \&Test::Mutation::Store::Key::file;
     no warnings 'redefine';
@@ -342,7 +343,7 @@ subtest 'publishing one format retains the other format and preserves hard-linke
 };
 
 subtest 'a project copy keeps a relative link target and reports dangling links without warnings' => sub {
-    my $project   = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
+    my $project   = PhysicalPath::temporary();
     my $directory = "$project/history";
     my %files     = ( 'mutation.json' => 'json data', 'mutation.html' => 'html data' );
     write_file( "$directory/$_", $files{$_} ) for keys %files;
@@ -369,7 +370,7 @@ subtest 'a project copy keeps a relative link target and reports dangling links 
 };
 
 subtest 'finding published paths reads only files that could still match a publication' => sub {
-    my $project = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
+    my $project = PhysicalPath::temporary();
     my $history = "$project/history";
     my $data    = 'archived result';
     write_file( "$history/$_", $data ) for qw(mutation.html mutation.json);
@@ -407,7 +408,7 @@ subtest 'finding published paths reads only files that could still match a publi
 
 subtest 'unreadable entries cannot hide a verified report in another directory' => sub {
     Capability::has( 'unprivileged', $> != 0, 'the fixture needs restricted directory permissions' ) or return;
-    my $project = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
+    my $project = PhysicalPath::temporary();
     my $history = "$project/history";
     my $digest  = Digest::SHA::sha256_hex('report bytes');
     write_file( "$history/$_", 'report bytes' ) for qw(mutation.html mutation.json);
@@ -434,7 +435,7 @@ subtest 'unreadable entries cannot hide a verified report in another directory' 
 };
 
 subtest 'a socket at a former report path is never opened as a report' => sub {
-    my $directory = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
+    my $directory = PhysicalPath::temporary();
     my $path      = write_file( "$directory/mutation.json", 'previous output' );
     Receipts::record( $directory, $directory, { 'mutation.json' => Digest::SHA::sha256_hex('previous output') } );
     unlink $path               or die "remove report: $!";
@@ -487,7 +488,7 @@ subtest 'a failed directory close propagates with and without report locking' =>
 
 subtest 'a failed directory read retains its lock release failure' => sub {
     require Test::Mutation::Report::Publication;
-    my $directory = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
+    my $directory = PhysicalPath::temporary();
     write_file( "$directory/mutation.json", 'report bytes' );
     my $primary = dies {
         Test::Mutation::Error::raise( 'file-unreadable', path => 'mutation.json', reason => 'injected primary' );

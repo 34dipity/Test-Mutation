@@ -1,6 +1,7 @@
 package Space;
 use v5.36;
-use Cwd         ();
+use lib 't/lib';
+use PhysicalPath;
 use Digest::SHA ();
 use File::Temp  ();
 use Fixture     ();
@@ -80,7 +81,7 @@ sub cache_keeps ($status) {
     return Test::Mutation::Store::save( "$directory/cache", { record => \%record } );
 }
 
-my $SCRATCH = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
+my $SCRATCH = PhysicalPath::temporary();
 Fixture::write_file( "$SCRATCH/quiet.toml", "format = []\n" );
 
 # The exit status that `mutation run` decides for a result, with no report and no test.
@@ -551,7 +552,7 @@ sub _git ( $root, @arguments ) {
 
 # A project of two modules and one test, with the files that the case changes: a text replaces a file, and nothing removes it.
 sub tree (%change) {
-    my $root  = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
+    my $root  = PhysicalPath::temporary();
     my %files = ( %TINY, %change );
     Fixture::write_file( "$root/$_", $files{$_} ) for grep { defined $files{$_} } sort keys %files;
     return $root;

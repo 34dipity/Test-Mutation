@@ -1,7 +1,5 @@
 use v5.36;
 use Test2::V0;
-use Cwd        ();
-use File::Temp ();
 use lib 't/e2e/lib';
 use Fixture qw(interrupt_on_marker run_fixture write_file);
 use Test::Mutation::Report::Json;
@@ -9,6 +7,7 @@ use Test::Mutation::Runner;
 use Test::Mutation::Settings;
 use Test::Mutation::Store;
 use lib 't/lib';
+use PhysicalPath;
 use StoredVerdicts;
 
 sub begin_verification ( $path, $ids ) {
@@ -16,7 +15,7 @@ sub begin_verification ( $path, $ids ) {
     return Test::Mutation::Store::begin_verification( $path, $ids, $snapshot->{generation} );
 }
 
-my $parent = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
+my $parent = PhysicalPath::temporary();
 my $root   = "$parent/project";
 local $ENV{CHECK_CHANGED_VALUE} = "$parent/check";
 write_file( "$root/lib/Value.pm", "package Value;\nsub plus { return \$_[0] + 1 }\n1;\n" );

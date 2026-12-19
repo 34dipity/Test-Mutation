@@ -1,8 +1,7 @@
 use v5.36;
 use Test2::V0;
-use Cwd        ();
-use File::Temp ();
 use lib 't/lib';
+use PhysicalPath;
 use Capability;
 use Receipts;
 use lib 't/e2e/lib';
@@ -12,7 +11,7 @@ use Test::Mutation::Report::Json;
 use Test::Mutation::Report::Publication;
 use Digest::SHA ();
 
-my $root = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
+my $root = PhysicalPath::temporary();
 write_file( "$root/lib/Calc.pm", <<'PERL' );
 package Calc;
 sub add { my ( $left, $right ) = @_; return $left + $right }
@@ -161,7 +160,7 @@ subtest 'cache entries describe the input bytes actually run in the copy' => sub
     my %settings = (
         root      => $root,
         cache     => 1,
-        cache_dir => Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) ),
+        cache_dir => PhysicalPath::temporary(),
         test      => ['t/add.t'],
         jobs      => 1
     );
@@ -182,7 +181,7 @@ subtest 'cache entries describe the input bytes actually run in the copy' => sub
     my $later = Test::Mutation::run(%settings);
     is subtraction($later), 'Killed', 'the later measurement of one cannot reuse the old subtraction verdict';
     for my $relative (qw(t/add.t lib/Calc.pm)) {
-        my %fresh = ( %settings, cache_dir => Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) ) );
+        my %fresh = ( %settings, cache_dir => PhysicalPath::temporary() );
         my $path  = "$root/$relative";
         my $bytes = Test::Mutation::Source::read_bytes($path);
         Test::Mutation::run(
@@ -205,7 +204,7 @@ subtest 'cache entries describe the input bytes actually run in the copy' => sub
 subtest 'a copied project link keeps its declared target even when two targets contain identical bytes' => sub {
     Capability::has_directory_symlinks() or return;
     my $project = copy_of('calc');
-    my $other   = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
+    my $other   = PhysicalPath::temporary();
     write_file( "$project/linked/operand", "1\n" );
     write_file( "$other/linked/operand",   "1\n" );
     my $error = dies {
