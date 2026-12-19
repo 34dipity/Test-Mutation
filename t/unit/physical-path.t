@@ -25,4 +25,9 @@ subtest 'a separator replaces no byte of a character of a double-byte code page'
     is long_name( 932, "C:\\Users\\\x83\x5c\\Temp" ), "C:/Users/\x83\x5c/Temp", 'the character keeps both bytes';
 };
 
+# Win32 returns a string of characters when the code page of the host can't write a character of the name.
+subtest 'a long name in characters keeps its characters' => sub {
+    is long_name( 1252, "C:\\Users\\\x{674e}\\Temp" ), "C:/Users/\x{674e}/Temp", 'only the separators change';
+};
+
 done_testing;

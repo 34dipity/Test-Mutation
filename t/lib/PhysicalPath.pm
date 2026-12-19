@@ -16,6 +16,12 @@ sub resolve {
     my $long = Win32::GetLongPathName($physical);
     die sprintf "no long name for %s: %s\n", $physical, $^E if !defined $long;
 
+    # Win32 returns characters for a name that the ANSI code page can't write, as the driver reads in Test::Mutation::Windows::Path.
+    if ( utf8::is_utf8($long) ) {
+        ( my $name = $long ) =~ tr{\\}{/};
+        return $name;
+    }
+
     # Win32 returns the bytes of the ANSI code page, where a double-byte character can end in the byte of a backslash.
     require Encode;
     my $code_page = Win32::GetACP();
