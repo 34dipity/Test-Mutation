@@ -64,6 +64,11 @@ subtest 'witnesses encode Unicode paths and preserve byte paths without transcod
     push @paths, "work/\xff"
       if Capability::has( 'posix-processes', $^O ne 'MSWin32',
         'a Windows path holds only characters of its code page' );
+
+    # A Windows witness writes the bytes of the ANSI code page of the host, so the case pins that code page to UTF-8.
+    require Win32 if $^O eq 'MSWin32';
+    no warnings qw(once redefine);
+    local *Win32::GetACP = sub { return 65001 };
     for my $path (@paths) {
         my $bytes         = utf8::is_utf8($path) ? Encode::encode_utf8($path) : $path;
         my $hex           = unpack 'H*', $bytes;
