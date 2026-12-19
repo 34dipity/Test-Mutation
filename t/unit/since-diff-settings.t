@@ -1,11 +1,11 @@
 use v5.36;
 use Test2::V0;
-use Cwd        ();
 use File::Path ();
 use File::Spec ();
 use File::Temp ();
 
 use lib 't/lib';
+use PhysicalPath;
 use Capability;
 use Test::Mutation::Git;
 
@@ -58,6 +58,18 @@ my @SETTINGS = (
 
 sub git ( $root, @arguments ) {
     system( 'git', '-C', $root, @arguments ) == 0 or die "git @arguments failed\n";
+    return;
+}
+
+# A setting goes into the configuration file of the repository, because Perl on Windows passes an argument with its own quotes to git as two arguments.
+sub configure ( $root, $name, $value ) {
+    my ( $section, $subsection, $key ) = $name =~ /\A([^.]+)(?:\.(.+))?\.([^.]+)\z/ or die "no setting in $name";
+    my $header =
+      defined $subsection ? sprintf( '[%s "%s"]', $section, $subsection =~ s/(["\\])/\\$1/gr ) : "[$section]";
+    open my $config, '>>:raw', "$root/.git/config" or die "open the configuration: $!";
+    printf {$config} qq{%s\n\t%s = "%s"\n}, $header, $key, $value =~ s/(["\\])/\\$1/gr
+      or die "write the configuration: $!";
+    close $config or die "close the configuration: $!";
     return;
 }
 
@@ -125,7 +137,7 @@ sub expected_lines ( $old, $old_newline, $new, $new_newline ) {
 }
 
 for my $case ( 1 .. 30 ) {
-    my $root = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
+    my $root = PhysicalPath::temporary();
     git( $root, 'init', '-q' );
     my @chosen   = ( sort { rand() <=> 0.5 } @NAMES )[ 0 .. 1 + int rand 3 ];
     my @settings = map { $SETTINGS[ int rand @SETTINGS ]->@* } 1 .. 1 + int rand 4;
@@ -189,7 +201,7 @@ for my $case ( 1 .. 30 ) {
         my $lines = expected_lines( $file->{old}, $file->{newline}, $new, $newline );
         $expected{$target} = $lines if @$lines;
     }
-    git( $root, 'config', @$_ ) for @settings;
+    configure( $root, @$_ ) for @settings;
     write_bytes( "$root/.git/info/attributes", "* diff=drop\n" );
 
     # Git lets the inherited context length of GIT_DIFF_OPTS override -U, so every other case sets one.
