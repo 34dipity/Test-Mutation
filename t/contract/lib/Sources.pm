@@ -236,9 +236,8 @@ sub _late_handlers ( $document, $offset ) {
     my @waits = _long_waits($document);
     for my $handler ( _handlers($document) ) {
         my ( $name, $statement ) = @$handler;
-        for
-          my $wait ( grep { _block_of( $_->[1] ) == _block_of($statement) && _follows( $_->[1], $statement ) } @waits )
-        {
+        my $block = _block_of($statement);
+        for my $wait ( grep { _within( $_->[1], $block ) && _follows( $_->[1], $statement ) } @waits ) {
             push @found, sprintf '%s handler before a wait %s at line %d', $name, $wait->[0],
               $offset + $wait->[1]->line_number;
         }
@@ -354,6 +353,24 @@ sub _block_of ($node) {
     my $parent = $node->parent;
     $parent = $parent->parent while !$parent->isa('PPI::Structure::Block') && !$parent->isa('PPI::Document');
     return $parent;
+}
+
+# A loop or a condition runs in the scope of its block, and the body of a sub or of a phase block such as BEGIN runs in its own.
+sub _within ( $node, $block ) {
+    my $inner = _block_of($node);
+    until ( $inner == $block ) {
+        return 0 if $inner->isa('PPI::Document') || _own_scope($inner);
+        $inner = _block_of($inner);
+    }
+    return 1;
+}
+
+sub _own_scope ($block) {
+    my $before = $block->sprevious_sibling;
+    return
+         $block->parent->isa('PPI::Statement::Sub')
+      || $block->parent->isa('PPI::Statement::Scheduled')
+      || ( $before && $before->content eq 'sub' );
 }
 
 # The text of a script that a test writes or runs: an interpolating literal reads as its unescaped text.

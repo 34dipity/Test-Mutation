@@ -38,6 +38,10 @@ subtest 'a wait of a second or more after a handler in its block is a late handl
       [ match qr/\ATERM handler before a wait of 2 seconds/ ], 'a nanosleep of two billion nanoseconds';
     is [ Sources::late_handlers(q{$SIG{TERM} = sub { exit 0 }; Time::HiRes::usleep 1_000_000;}) ],
       [ match qr/\ATERM handler before a wait of 1 seconds/ ], 'a usleep of exactly one second';
+    is [ Sources::late_handlers(q{$SIG{TERM} = sub { exit 0 }; while (1) { sleep 30; }}) ],
+      [ match qr/\ATERM handler before a wait of 30 seconds/ ], 'a sleep in a loop after the handler';
+    is [ Sources::late_handlers(q{$SIG{TERM} = sub { exit 0 }; for my $try ( 1 .. 3 ) { if ($try) { sleep 30 } }}) ],
+      [ match qr/\ATERM handler before a wait of 30 seconds/ ], 'a sleep in a condition inside a loop';
 };
 
 # Perl flattens a parenthesized list, also behind a unary plus, into the arguments of select.
@@ -108,6 +112,13 @@ subtest 'a wait that runs a handler at once is no late handler' => sub {
       'short slices of usleep';
     is [ Sources::late_handlers(q{$SIG{TERM} = sub { exit 0 }; sleep 0.05, $slept++;}) ], [],
       'a short sleep before a comma';
+    is [ Sources::late_handlers(q{$SIG{TERM} = sub { exit 0 }; while (1) { select undef, undef, undef, 0.05 }}) ], [],
+      'short slices of select in a loop';
+    is [ Sources::late_handlers(q{$SIG{TERM} = sub { exit 0 }; sub later { sleep 30 }}) ], [], 'a sleep in a named sub';
+    is [ Sources::late_handlers(q{$SIG{TERM} = sub { exit 0 }; my $later = sub { while (1) { sleep 30 } };}) ], [],
+      'a sleep in a loop of another anonymous sub';
+    is [ Sources::late_handlers(q{$SIG{TERM} = sub { exit 0 }; BEGIN { sleep 30 }}) ], [],
+      'a sleep in a BEGIN block, which runs before the handler';
 };
 
 subtest 'no test sleeps long after it installs a handler' => sub {
