@@ -61,6 +61,18 @@ sub git ( $root, @arguments ) {
     return;
 }
 
+# A setting goes into the configuration file of the repository, because Perl on Windows passes an argument with its own quotes to git as two arguments.
+sub configure ( $root, $name, $value ) {
+    my ( $section, $subsection, $key ) = $name =~ /\A([^.]+)(?:\.(.+))?\.([^.]+)\z/ or die "no setting in $name";
+    my $header =
+      defined $subsection ? sprintf( '[%s "%s"]', $section, $subsection =~ s/(["\\])/\\$1/gr ) : "[$section]";
+    open my $config, '>>:raw', "$root/.git/config" or die "open the configuration: $!";
+    printf {$config} qq{%s\n\t%s = "%s"\n}, $header, $key, $value =~ s/(["\\])/\\$1/gr
+      or die "write the configuration: $!";
+    close $config or die "close the configuration: $!";
+    return;
+}
+
 sub git_value ( $root, @arguments ) {
     open my $pipe, q{-|}, 'git', '-C', $root, '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
       @arguments
@@ -189,7 +201,7 @@ for my $case ( 1 .. 30 ) {
         my $lines = expected_lines( $file->{old}, $file->{newline}, $new, $newline );
         $expected{$target} = $lines if @$lines;
     }
-    git( $root, 'config', @$_ ) for @settings;
+    configure( $root, @$_ ) for @settings;
     write_bytes( "$root/.git/info/attributes", "* diff=drop\n" );
 
     # Git lets the inherited context length of GIT_DIFF_OPTS override -U, so every other case sets one.
