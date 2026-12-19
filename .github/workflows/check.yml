@@ -70,7 +70,8 @@ jobs:
         env:
           CHECK_PERL: ${{ matrix.perl }}
           # The release gate verifies the archive with the system Perl of its runner, so the verifier runs on every series here.
-          CHECK_COMMAND: perl -S prove -lr -j2 t/unit t/shim t/assumptions t/contract t/discovery t/e2e xt/release-archive.t
+          # A symbolic name reads an apostrophe as a package separator, so each series runs under a temporary directory that holds one.
+          CHECK_COMMAND: sh xt/bin/run-in-quoted-temporary-directory perl -S prove -lr -j2 t/unit t/shim t/assumptions t/contract t/discovery t/e2e xt/release-archive.t
 
   shim:
     name: shim on Perl ${{ matrix.perl }}
@@ -94,7 +95,7 @@ jobs:
           # The shim tests use subtests, which the Test::More bundled with Perl 5.10 lacks.
           install-modules: Test::More
       # The experiment with a moved build needs make and a compiler, and it fails here where they are missing.
-      - run: prove -l t/shim
+      - run: sh xt/bin/run-in-quoted-temporary-directory prove -l t/shim
         env:
           TEST_MUTATION_REQUIRE: toolchain
           HARNESS_PERL_SWITCHES: -Mlib=t/lib -MNoUncapturedWarnings -MNoVanishedSharedTemporaries -MNoLostWrappers

@@ -93,8 +93,11 @@ is $driver_checkout->{with}{'fetch-depth'}, 0, 'the hosted driver bundle include
 is $driver_step->{run}, 'perl xt/bin/check-ci-interpreters driver "$CHECK_PERL"',
   'the hosted driver uses the isolated interpreter runner';
 is $driver_step->{env}{CHECK_COMMAND},
-  'perl -S prove -lr -j2 t/unit t/shim t/assumptions t/contract t/discovery t/e2e xt/release-archive.t',
-  'the hosted driver supplies the command that runs inside the private PID namespace';
+  'sh xt/bin/run-in-quoted-temporary-directory perl -S prove -lr -j2 t/unit t/shim t/assumptions t/contract t/discovery t/e2e xt/release-archive.t',
+  'the hosted driver supplies the command that runs inside the private PID namespace under a quoted temporary directory';
+my ($shim_step) = grep { ( $_->{run} || q{} ) =~ /\bprove\b/ } $workflow->{jobs}{shim}{steps}->@*;
+is $shim_step->{run}, 'sh xt/bin/run-in-quoted-temporary-directory prove -l t/shim',
+  'the hosted shim tests run under a quoted temporary directory on every old series';
 
 my $scratch = PhysicalPath::temporary();
 my $docker  = write_file( "$scratch/docker", <<'SH' );
