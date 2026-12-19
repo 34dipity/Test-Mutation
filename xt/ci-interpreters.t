@@ -32,6 +32,8 @@ my $smoke = join "\n", map { $_->{run} || q{} } @windows_steps;
 like $smoke, qr/\bgmake install\b/,                      'the Windows smoke installs its compiled driver';
 like $smoke, qr{\bperl xt/bin/check-installed-driver\b}, 'the installed command and API run the consumer example';
 like $smoke, qr/\bgmake test TEST_FILES=/,               'the Windows smoke runs focused source tests';
+like $smoke, qr/a space and an apostrophe's.*\.ShortPath.*\bgmake test TEST_FILES=/s,
+  'the Windows tests take a short temporary name whose long name holds a space and an apostrophe';
 
 # The test harness of MakeMaker expands each pattern of the list, so a test runs when a name or a pattern matches its path.
 my ($listed)    = $smoke =~ /\bTEST_FILES="([^"]*)"/;

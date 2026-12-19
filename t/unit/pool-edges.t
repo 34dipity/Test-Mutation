@@ -92,7 +92,10 @@ subtest 'a test gets no descriptor beyond the standard three' => sub {
     my $path = script( 'descriptors.t',
         q{use POSIX (); print "1..1\nok 1\n"; print "# open ", join( q{ }, grep { POSIX::fstat($_) } 3 .. 40 ), "\n";}
     );
-    my ($alone)  = qx{$^X $path}                              =~ /^# open (.*)$/m;
+    open my $run, '-|', $^X, $path or die "run $path: $!";
+    my ($alone) = do { local $/ = undef; readline $run }
+      =~ /^# open (.*)$/m;
+    close $run or die "close $path: $!";
     my ($pooled) = run_all( 1, task($path) )->{$path}{output} =~ /^# open (.*)$/m;
     is $pooled, $alone, 'the open descriptors match a run from a shell';
 };

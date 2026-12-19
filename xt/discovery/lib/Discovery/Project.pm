@@ -1,5 +1,6 @@
 package Discovery::Project;
 use v5.36;
+use File::Glob ();
 use lib 't/lib';
 use PhysicalPath;
 use Cwd                   ();
@@ -314,7 +315,7 @@ sub _discard ($scratch) {
 
     # A test of a case may hold a fixed path outside the scratch directory, which carries the name of that directory.
     my ($token) = $scratch =~ m{([^/]+)\z};
-    unlink glob "/tmp/$token-*";
+    unlink File::Glob::bsd_glob("/tmp/$token-*");
     return;
 }
 

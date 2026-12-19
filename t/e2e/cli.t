@@ -1,5 +1,6 @@
 use v5.36;
 use Test2::V0;
+use File::Glob ();
 use lib 't/e2e/lib', 't/lib';
 use PhysicalPath;
 use Capability;
@@ -163,7 +164,10 @@ subtest '--format and --report-dir choose the reports' => sub {
     my $named     = ran( 0, $project, '--jobs', 2, '--format', 'json', '--report-dir', "$elsewhere/out" );
     ok -f "$elsewhere/out/mutation.json", 'the report is in that directory';
     is $named->{stdout}, "Reports: $elsewhere/out/mutation.json\n", 'and the output names it';
-    is [ grep { !/\A(?:lib|t|[.]mutation|mutation[.]toml)\z/ } map { s{.*/}{}r } glob "$project/* $project/.mutation" ],
+    is [
+        grep { !/\A(?:lib|t|[.]mutation|mutation[.]toml)\z/ } map { s{.*/}{}r } File::Glob::bsd_glob("$project/*"),
+        "$project/.mutation"
+      ],
       [],
       'the project gets no directory for it';
 };
@@ -223,11 +227,11 @@ subtest 'options choose the interpreter, the time limits, and the work directory
     ran( 2, $root, @common, '--perl',           "$root/no-such-perl" );
     ran( 2, $root, @common, '--timeout-factor', 0 );
 
-    is [ glob "$ordinary->{temporary}/mutation-*" ], [], 'the workspace is removed by default';
+    is [ File::Glob::bsd_glob("$ordinary->{temporary}/mutation-*") ], [], 'the workspace is removed by default';
     my $kept;
     is Gate::outcomes( sub { $kept = ran( 0, $root, @common, '--keep-work' ) } ), [ 'pass', 'fail' ],
       'the helper reports the kept work directory';
-    my @kept = glob "$kept->{temporary}/mutation-*/kept";
+    my @kept = File::Glob::bsd_glob("$kept->{temporary}/mutation-*/kept");
     is scalar @kept, 1, '--keep-work retains one marked workspace';
 };
 

@@ -1,5 +1,6 @@
 use v5.36;
 use Test2::V0;
+use B      ();
 use Config qw(%Config);
 use lib 't/e2e/lib', 't/lib';
 use PhysicalPath;
@@ -88,12 +89,13 @@ close $output or die $!;
 CONFIGURE
 
     # The generator writes each distinct source once, so the second placement of a mutant leaves the original product.
+    my $states_in_perl = B::perlstring("$states/");
     write_file( "$root/generate.pl", <<"GENERATOR" );
 use File::Path qw(make_path);
 use Digest::SHA qw(sha256_hex);
 open my \$in, '<:raw', 'lib/Built.pm' or die \$!;
 my \$source = do { local \$/; <\$in> };
-my \$seen = '$states/' . sha256_hex(\$source);
+my \$seen = $states_in_perl . sha256_hex(\$source);
 exit 0 if -e \$seen;
 open my \$mark, '>', \$seen or die \$!;
 close \$mark or die \$!;

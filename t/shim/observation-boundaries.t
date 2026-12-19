@@ -1,6 +1,7 @@
 use strict;
 use warnings;
 use Test::More;
+use File::Glob   ();
 use Scalar::Util qw(dualvar);
 use lib 't/shim/lib';
 use ShimHarness          qw(all_records lib_dir project run_perl write_file);
@@ -53,7 +54,7 @@ PERL
         is $run->{status}, 0,                        'the selected script completes' or diag $run->{stderr};
         is $run->{stdout}, "value=3 program data\n", 'the filter preserves the program and DATA';
         is $run->{stderr}, q{},                      'an unavailable alternate path does not warn';
-        my ($file) = glob "$directory/*.rec";
+        my ($file) = File::Glob::bsd_glob("$directory/*.rec");
         open my $records, '<', $file or die "read records: $!";
         my @hits = grep { /^hit\t/ } <$records>;
         close $records or die "close records: $!";

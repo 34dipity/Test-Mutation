@@ -172,7 +172,11 @@ is $meta->{no_index}, { directory => [ 't', 'xt' ], package => ['DB'] },
 is $meta->{prereqs}{runtime}{requires}, $declared->{runtime}{requires}, 'runtime requirements match cpanfile';
 is $meta->{prereqs}{test}{requires},    $declared->{test}{requires},    'test requirements match cpanfile';
 
-my $version = qx{$^X -I$scratch/blib/lib $scratch/blib/script/mutation --version};
+# A list of arguments keeps each path whole, whatever spaces the scratch directory holds.
+open my $built, '-|', $^X, "-I$scratch/blib/lib", "$scratch/blib/script/mutation", '--version'
+  or die "run the built command: $!";
+my $version = do { local $/ = undef; readline $built };
+close $built;
 is $version, 'mutation ' . Test::Mutation->VERSION . "\n", 'the built command runs';
 
 sub test_files {

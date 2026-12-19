@@ -269,8 +269,9 @@ subtest 'processors runs sysctl only where the list of processors is missing' =>
     open my $handle, '>', $command or die "write: $!";
 
     # The echo of dash takes -n for its own option, so the command writes its arguments with printf.
-    print {$handle} "#!/bin/sh\nprintf '%s\\n' \"\$*\" >> $missing/asked\necho 8\n" or die "write: $!";
-    close $handle                                                                   or die "close: $!";
+    # The command finds its directory from its own path, which may hold a space.
+    print {$handle} "#!/bin/sh\nprintf '%s\\n' \"\$*\" >> \"\${0%/*}/asked\"\necho 8\n" or die "write: $!";
+    close $handle                                                                       or die "close: $!";
     chmod 0755, $command or die "chmod: $!";
 
     is Test::Mutation::Host::processors( root => $listed, sysctl => $command ), limited( 2, 'online' ),

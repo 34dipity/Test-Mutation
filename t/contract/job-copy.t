@@ -1,5 +1,6 @@
 use v5.36;
 use Test2::V0;
+use File::Glob ();
 use Config     qw(%Config);
 use File::Temp ();
 use lib 't/e2e/lib', 't/shim/lib', 't/lib';
@@ -139,7 +140,7 @@ PERL
         env  => { TEST_MUTATION_SPEC => 'traced.spec', TEST_MUTATION_RECORD => "$project/records" }
     );
     is [ $run->@{qw(status stdout stderr)} ], [ 0, '47', q{} ], 'both interpreters execute the module at the same PID';
-    my ($file) = glob "$project/records/*.rec";
+    my ($file) = File::Glob::bsd_glob("$project/records/*.rec");
     like Test::Mutation::Source::read_bytes($file),
       qr/^seen\t\Q$source\E\n.*^begin\t1\n.*^blind\t\Q$source\E\tloaded-at-exit$/ms,
       'the replacement reports its own disk load';
@@ -175,7 +176,7 @@ PERL
         }
     );
     is [ $run->@{qw(status stderr)} ], [ 0, q{} ], 'both observers share the interpreter that executed the module';
-    my ($file) = glob "$project/records/*.rec";
+    my ($file) = File::Glob::bsd_glob("$project/records/*.rec");
     like Test::Mutation::Source::read_bytes($file),
       qr/^seen\t\Q$source\E\n.*^begin\t1\n.*^blind\t\Q$source\E\tloaded-at-exit$/ms,
       'the second observer finds the loaded file';

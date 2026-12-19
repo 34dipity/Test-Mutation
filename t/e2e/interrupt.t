@@ -1,5 +1,6 @@
 use v5.36;
 use Test2::V0;
+use File::Glob  ();
 use Config      qw(%Config);
 use Cwd         ();
 use File::Temp  ();
@@ -99,7 +100,7 @@ TEST
         ok wait_for( sub { !( $child && kill 0, $child ) && !processes_under($scratch)->@* } ),
           'no process of the run is left'
           or diag join q{}, processes_under($scratch)->@*;
-        is [ glob "$scratch/*" ], [], 'the workspace and its copies are removed';
+        is [ File::Glob::bsd_glob("$scratch/*") ], [], 'the workspace and its copies are removed';
     };
 }
 
@@ -139,7 +140,7 @@ TEST
     my $json = text_of("$root/mutation-report/mutation.json");
     like $json, qr/"status"\s*:\s*"Killed"/,  'the JSON report keeps a completed verdict';
     like $json, qr/"status"\s*:\s*"Pending"/, 'the JSON report marks the unfinished mutants as pending';
-    is [ glob "$scratch/*" ], [], 'the private workspace is removed';
+    is [ File::Glob::bsd_glob("$scratch/*") ], [], 'the private workspace is removed';
 };
 
 done_testing;

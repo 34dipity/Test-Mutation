@@ -1,5 +1,6 @@
 use v5.36;
 use Test2::V0;
+use B           ();
 use Cwd         ();
 use Digest::SHA ();
 use File::Temp  ();
@@ -114,7 +115,7 @@ subtest 'a time limit ends the test and its children' => sub {
     my $path   = script( 'hang.t', <<"PERL" );
 \$| = 1;
 print "1..1\\n";
-if ( !fork ) { sleep 2; open my \$out, '>', '$marker'; exit 0 }
+if ( !fork ) { sleep 2; open my \$out, '>', ${\ B::perlstring($marker) }; exit 0 }
 sleep 30;
 PERL
     my $started = Time::HiRes::time();

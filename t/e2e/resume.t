@@ -1,5 +1,6 @@
 use v5.36;
 use Test2::V0;
+use File::Glob ();
 use Cwd        ();
 use File::Temp ();
 use lib 't/e2e/lib', 't/lib';
@@ -52,7 +53,7 @@ for my $change ( 0, 1 ) {
     is $resumed->tally,    $reference->tally,    'the resumed measurement has the full score';
     is Test::Mutation::Outcome::of( $resumed, 70 )->{exit}->code,
       Test::Mutation::Outcome::of( $reference, 70 )->{exit}->code, 'the resumed threshold decision matches';
-    is [ glob "$ENV{TMPDIR}/mutation-*" ], [], 'the next run reclaimed the abandoned workspace';
+    is [ File::Glob::bsd_glob("$ENV{TMPDIR}/mutation-*") ], [], 'the next run reclaimed the abandoned workspace';
 }
 
 subtest 'interrupted and cached shards agree with a fresh whole measurement' => sub {

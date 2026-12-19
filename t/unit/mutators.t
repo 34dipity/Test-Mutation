@@ -1,5 +1,6 @@
 use v5.36;
 use Test2::V0;
+use File::Glob ();
 use File::Temp ();
 use lib 't/lib';
 use Bounded;
@@ -794,7 +795,7 @@ subtest 'selection' => sub {
 subtest 'every mutant of the corpus changes its span alone' => sub {
     my @broken;
     my $count = 0;
-    for my $path ( sort glob 't/corpus/modern/*.pm' ) {
+    for my $path ( sort { $a cmp $b } File::Glob::bsd_glob('t/corpus/modern/*.pm') ) {
         open my $handle, '<:raw', $path or die "open $path: $!";
         my $bytes   = do { local $/ = undef; readline $handle };
         my $source  = Test::Mutation::Source->from_bytes( path => $path, bytes => $bytes );

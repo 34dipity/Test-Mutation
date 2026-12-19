@@ -46,6 +46,23 @@ sub short_temporaries ($code) {
     return [ map { sprintf 'line %d resolves a temporary directory with Cwd::abs_path', $_->line_number } @calls ];
 }
 
+# The glob of Perl splits its pattern at each space and reads the quotes in it, so a spaced temporary directory matches nothing.
+# File::Glob::bsd_glob reads its pattern whole.
+sub split_globs ($code) {
+    my $document = PPI::Document->new( \$code ) or die "the test file does not parse\n";
+    my @calls    = grep {
+        my ( $before, $after ) = ( $_->sprevious_sibling, $_->snext_sibling );
+        !( $before && $before->content eq '->' ) && !( $after && $after->content eq '=>' )
+    } grep { $_->content =~ /\A(?:CORE::(?:GLOBAL::)?)?glob\z/ } @{ $document->find('PPI::Token::Word') || [] };
+    my @operators =
+      grep { $_->content !~ /\A<\$?\w*>\z/ } @{ $document->find('PPI::Token::QuoteLike::Readline') || [] };
+    return [
+        map { sprintf 'line %d globs with the glob of Perl', $_->line_number }
+          sort { $a->line_number <=> $b->line_number } @calls,
+        @operators
+    ];
+}
+
 sub lexical_scope ($element) {
     my $scope = $element->parent;
     $scope = $scope->parent
@@ -197,6 +214,17 @@ subtest 'the gate rejects a temporary directory that Cwd::abs_path resolves' => 
     is short_temporaries("my \$t = q{Cwd::abs_path( File::Temp::tempdir() )};\n"), [], 'a string';
 };
 
+subtest 'the gate rejects the glob of Perl, which splits a temporary directory at its spaces' => sub {
+    is split_globs("my \@files = glob \"\$root/*\";\n"), ['line 1 globs with the glob of Perl'], 'a call of glob';
+    is split_globs("ok 1;\nmy \@files = CORE::glob(\"\$root/*\");\n"), ['line 2 globs with the glob of Perl'],
+      'a qualified call';
+    is split_globs("my \@files = <\$root/*>;\n"), ['line 1 globs with the glob of Perl'], 'a glob in angle brackets';
+    is split_globs("my \@files = File::Glob::bsd_glob(\"\$root/*\");\n"),             [], 'the glob of File::Glob';
+    is split_globs("my \$line = <\$handle>;\nmy \$in = <STDIN>;\nmy \$next = <>;\n"), [], 'a read of a handle';
+    is split_globs("my \$t = q{glob '*'};\nmy \%h = ( glob => 1 );\n\$set->glob;\n"), [],
+      'a string, a key, and a method';
+};
+
 subtest 'signal callbacks require a capability gate on their execution path' => sub {
     my $callback = "capture( signal_when => sub { return 'TERM' } );\n";
     is ungated_signal_callbacks($callback), ['ungated signal callback'], 'an unconditional callback is rejected';
@@ -232,22 +260,26 @@ my @found;
 my @ungated_signal_callbacks;
 my @null_redirects;
 my @short_temporaries;
+my @split_globs;
 for my $file ( grep { !m{\At/(?:fixtures|corpus)/} } @files ) {
     my $code = source($file);
     push @found,                    map { "$file: $_" } direct_skips($code)->@*;
     push @ungated_signal_callbacks, map { "$file: $_" } ungated_signal_callbacks($code)->@* if $file ne __FILE__;
     push @null_redirects,           map { "$file: $_" } null_redirects($code)->@*;
     push @short_temporaries,        map { "$file: $_" } short_temporaries($code)->@*;
+    push @split_globs,              map { "$file: $_" } split_globs($code)->@*;
 }
 for my $file (@helpers) {
     my $code = source($file);
     push @null_redirects,    map { "$file: $_" } null_redirects($code)->@*;
     push @short_temporaries, map { "$file: $_" } short_temporaries($code)->@*;
+    push @split_globs,       map { "$file: $_" } split_globs($code)->@*;
 }
 is \@found,          [], 'no test skips without naming a capability';
 is \@null_redirects, [], 'every shell command in a test or its helpers redirects to the null device of File::Spec';
 is \@short_temporaries, [],
   'every temporary directory of a test or its helpers takes its physical path from PhysicalPath';
+is \@split_globs,              [], 'every test and helper globs with File::Glob::bsd_glob';
 is \@ungated_signal_callbacks, [], 'every test with a signal callback names its POSIX capability';
 Gate::checked( 'test files',   scalar @files,   at_least => 80 );
 Gate::checked( 'test helpers', scalar @helpers, at_least => 70 );

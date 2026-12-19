@@ -214,11 +214,14 @@ subtest 'the local release tasks run a cold measurement in a bounded container' 
     my $config = TOML::Tiny::from_toml( Test::Mutation::Source::read_bytes('mise.toml') );
     my $tasks  = $config->{tasks};
     my $inside = 'sh xt/bin/run-in-private-container ';
-    is $tasks->{test}{run}, $inside . 'prove -lr t/unit t/assumptions t/contract t/discovery',
-      'component tests use the private campaign launcher';
-    is $tasks->{'test-shim'}{run}, $inside . 'prove -l t/shim',    'shim tests use the private campaign launcher';
-    is $tasks->{e2e}{run},         $inside . 'prove -l -j2 t/e2e', 'end-to-end tests use the private campaign launcher';
-    is $tasks->{gate}{run},        $inside . 'prove -l -j3 xt',    'author tests use the private campaign launcher';
+    my $quoted = $inside . 'sh xt/bin/run-in-quoted-temporary-directory ';
+    is $tasks->{test}{run}, $quoted . 'prove -lr t/unit t/assumptions t/contract t/discovery',
+      'component tests use the private campaign launcher and a quoted temporary directory';
+    is $tasks->{'test-shim'}{run}, $quoted . 'prove -l t/shim',
+      'shim tests use the private campaign launcher and a quoted temporary directory';
+    is $tasks->{e2e}{run}, $quoted . 'prove -l -j2 t/e2e',
+      'end-to-end tests use the private campaign launcher and a quoted temporary directory';
+    is $tasks->{gate}{run}, $inside . 'prove -l -j3 xt', 'author tests use the private campaign launcher';
     is [ sort( ( $tasks->{gate}{depends} || [] )->@* ) ], [qw(discover-fast test test-shim)],
       'the author tests wait for the campaigns that their distribution checks repeat or compete with';
     is $tasks->{'discover-fast'}{depends}, ['test'], 'fast discovery waits for its overlapping component tests';
@@ -316,6 +319,19 @@ SH
     is $unknown->[1],   q{}, 'the invalid check starts no container';
     local $ENV{MEASURE_EXIT} = 19;
     is run_in_project( 'sh', $script )->[0], 19, 'the gate rejects the container failure';
+};
+
+subtest 'the quoted temporary directory holds a space and an apostrophe' => sub {
+    my $wrapper = Cwd::abs_path('xt/bin') . '/run-in-quoted-temporary-directory';
+    my $base    = PhysicalPath::temporary();
+    local $ENV{TMPDIR} = $base;
+    open my $child, q{-|}, 'sh', $wrapper, $^X, '-e', 'print $ENV{TMPDIR}' or die "run the wrapper: $!";
+    my $named = do { local $/ = undef; readline $child };
+    close $child or die "the wrapper failed: $?";
+    is $named, "$base/a space and an apostrophe's",
+      'the command gets the quoted directory below the temporary directory';
+    ok -d $named, 'and the directory exists before the command starts';
+    is system( 'sh', $wrapper ) >> 8, 2, 'the wrapper refuses to run without a command';
 };
 
 subtest 'the private campaign launcher denies host authority' => sub {
