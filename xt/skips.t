@@ -63,6 +63,16 @@ sub split_globs ($code) {
     ];
 }
 
+# A symbolic name reads an apostrophe or a double colon of a path as a package separator.
+# The stash of main reads the name of the glob of a source file whole.
+sub symbolic_source_globs ($code) {
+    my @lines = split /\n/, $code;
+    return [
+        map  { sprintf 'line %d names the glob of a source file symbolically', $_ + 1 }
+        grep { $lines[$_] =~ /[\@%\$*]\{\s*"(?:(?:main)?::)?_<\$/ } keys @lines
+    ];
+}
+
 sub lexical_scope ($element) {
     my $scope = $element->parent;
     $scope = $scope->parent
@@ -225,6 +235,14 @@ subtest 'the gate rejects the glob of Perl, which splits a temporary directory a
       'a string, a key, and a method';
 };
 
+subtest 'the gate rejects a symbolic name of the glob of a source file' => sub {
+    my $rejected = ['line 1 names the glob of a source file symbolically'];
+    is symbolic_source_globs("my \$lines = \\\@{\"main::_<\$path\"};\n"), $rejected, 'an array of a qualified name';
+    is symbolic_source_globs("my \$table = *{\"_<\$main\"}{ARRAY};\n"),   $rejected, 'a glob of an unqualified name';
+    is symbolic_source_globs("my \$lines = \\\@{ \$main::{\"_<\$path\"} };\n"), [],  'the stash of main';
+    is symbolic_source_globs("my \$glob = \\*{'main::_<bin/fake-main'};\n"),    [],  'a literal name';
+};
+
 subtest 'signal callbacks require a capability gate on their execution path' => sub {
     my $callback = "capture( signal_when => sub { return 'TERM' } );\n";
     is ungated_signal_callbacks($callback), ['ungated signal callback'], 'an unconditional callback is rejected';
@@ -261,6 +279,8 @@ my @ungated_signal_callbacks;
 my @null_redirects;
 my @short_temporaries;
 my @split_globs;
+my @symbolic_source_globs;
+
 for my $file ( grep { !m{\At/(?:fixtures|corpus)/} } @files ) {
     my $code = source($file);
     push @found,                    map { "$file: $_" } direct_skips($code)->@*;
@@ -268,9 +288,13 @@ for my $file ( grep { !m{\At/(?:fixtures|corpus)/} } @files ) {
     push @null_redirects,           map { "$file: $_" } null_redirects($code)->@*;
     push @short_temporaries,        map { "$file: $_" } short_temporaries($code)->@*;
     push @split_globs,              map { "$file: $_" } split_globs($code)->@*;
+    push @symbolic_source_globs,    map { "$file: $_" } symbolic_source_globs($code)->@*;
 }
-for my $file (@helpers) {
+my @modules = Library::modules('lib')->@*;
+for my $file ( @helpers, @modules ) {
     my $code = source($file);
+    push @symbolic_source_globs, map { "$file: $_" } symbolic_source_globs($code)->@*;
+    next if $file =~ m{\Alib/};
     push @null_redirects,    map { "$file: $_" } null_redirects($code)->@*;
     push @short_temporaries, map { "$file: $_" } short_temporaries($code)->@*;
     push @split_globs,       map { "$file: $_" } split_globs($code)->@*;
@@ -281,7 +305,9 @@ is \@short_temporaries, [],
   'every temporary directory of a test or its helpers takes its physical path from PhysicalPath';
 is \@split_globs,              [], 'every test and helper globs with File::Glob::bsd_glob';
 is \@ungated_signal_callbacks, [], 'every test with a signal callback names its POSIX capability';
+is \@symbolic_source_globs,    [], 'every module and test reads the glob of a source file from the stash of main';
 Gate::checked( 'test files',   scalar @files,   at_least => 80 );
 Gate::checked( 'test helpers', scalar @helpers, at_least => 70 );
+Gate::checked( 'modules',      scalar @modules, at_least => 60 );
 
 done_testing;
