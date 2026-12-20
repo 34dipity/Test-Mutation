@@ -3,9 +3,13 @@ use Test2::V0;
 use Cwd        ();
 use File::Path ();
 use File::Temp ();
+use IPC::Open3 ();
 use POSIX      ();
+use lib 't/lib';
+use Gate;
 
-my $tools = Cwd::abs_path('xt/lib');
+my $tools   = Cwd::abs_path('xt/lib');
+my $counted = 0;
 
 sub write_file ( $path, $text ) {
     open my $handle, '>', $path or die "write $path: $!";
@@ -48,8 +52,18 @@ PERL
     opendir my $runs, "$scratch/cover_db/runs" or die "read the coverage runs: $!";
     my @names = grep { !/\A[.]/ } readdir $runs;
     closedir $runs or die "close the coverage runs: $!";
+    $counted += @names;
     return scalar @names;
 }
+
+subtest 'the helper rejects a process that runs without Devel::Cover' => sub {
+    my $pid = IPC::Open3::open3( my $input, my $output, undef, $^X, "-I$tools", '-MCoverageAtExit=t/e2e', '-e', '1' );
+    close $input or die "close the input of the child: $!";
+    my $message = do { local $/ = undef; <$output> };
+    waitpid( $pid, 0 ) == $pid or die "wait for the child: $!";
+    isnt $?, 0, 'the process fails before its program';
+    like $message, qr/^load Devel::Cover before CoverageAtExit$/m, 'the failure names the missing instrumentation';
+};
 
 subtest 'a forked child skips its run before an exec only under a named directory' => sub {
     is runs_from('t/e2e'),  1, 'a forked child of an end-to-end test writes no run before its exec';
@@ -67,5 +81,7 @@ subtest 'a process that the test starts keeps Devel::Cover without the module' =
     close $child or die "the child failed: $?";
     is $inherited, '-MDevel::Cover', 'a nested prove in a fixture project cannot fail to load the module';
 };
+
+Gate::checked( 'coverage runs of forked children', $counted, at_least => 3 );
 
 done_testing;
