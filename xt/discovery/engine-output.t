@@ -123,5 +123,22 @@ subtest 'a deadline finding retains only bounded latest progress' => sub {
     like $finding, qr/[.][.][.]\z/, 'truncated progress is explicit';
 };
 
+subtest 'an unexpected status keeps the bounded line of the tool' => sub {
+    my %run   = ( signal => 0, hung => 0, overflowed => 0, baseline_failures => [], reported => 1 );
+    my $line  = 'mutation: cannot remove /work/tmp/mutation-abc123: Directory not empty';
+    my $found = sub (%more) { return [ Discovery::Check::findings( ['completes'], run => { %run, %more } ) ] };
+
+    is $found->( exit => 5, stderr => "mutation: an earlier line\nuntrusted payload\n$line\n" ),
+      ["the run exits with status 5: $line"], 'the finding names the last line of the tool and no other line';
+    is $found->( exit => 5, stderr => "untrusted payload\n" ), ['the run exits with status 5'],
+      'a run without a line of the tool keeps the bare finding';
+    is $found->( exit => 3 ), ['the run exits with status 3'], 'a run without standard error keeps the bare finding';
+
+    my ($long) = $found->( exit => 5, stderr => 'mutation: ' . ( 'x' x 300 ) . "\n" )->@*;
+    cmp_ok length($long), '<=', length('the run exits with status 5: ') + 200,
+      'the line of the tool has a fixed byte bound';
+    like $long, qr/[.][.][.]\z/, 'a shortened line of the tool says so';
+};
+
 Gate::checked( 'discovery output capture cases', 11, at_least => 11 );
 done_testing;

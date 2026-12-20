@@ -78,9 +78,19 @@ sub _deadline_progress ($stderr) {
           || $line =~ /\A\[\s*[0-9]+\/[0-9]+\](?: [^|\r\n]+)? [|] [0-9]+s elapsed(?:, [0-9]+s remaining)?\z/;
     }
     return if !@progress;
-    my $latest = $progress[-1];
-    return $latest if bytes::length($latest) <= $PROGRESS_LIMIT;
-    return bytes::substr( $latest, 0, $PROGRESS_LIMIT - 3 ) . '...';
+    return _shortened( $progress[-1] );
+}
+
+# A failed run ends with one line of the tool on standard error, and that line names the cause of its status.
+sub _own_line ($stderr) {
+    my @own = grep { /\Amutation: / } map { s/\r\z//r } split /\n/, $stderr;
+    return if !@own;
+    return _shortened( $own[-1] );
+}
+
+sub _shortened ($line) {
+    return $line if bytes::length($line) <= $PROGRESS_LIMIT;
+    return bytes::substr( $line, 0, $PROGRESS_LIMIT - 3 ) . '...';
 }
 
 # An observed load outside the copy makes a completed run inconclusive.
@@ -94,11 +104,16 @@ sub _completes ($arg) {
         my $after    = defined $progress ? ' after ' . lcfirst $progress : q{};
         return "the run exceeds its deadline$after";
     }
-    return "the run ends by signal $run->{signal}"  if $run->{signal};
-    return 'the unmodified run fails'               if $run->{baseline_failures}->@*;
-    return "the run exits with status $run->{exit}" if $run->{exit} != $exit;
-    return 'the run writes no report'               if !$run->{reported};
+    return "the run ends by signal $run->{signal}" if $run->{signal};
+    return 'the unmodified run fails'              if $run->{baseline_failures}->@*;
+    return _unexpected_exit($run)                  if $run->{exit} != $exit;
+    return 'the run writes no report'              if !$run->{reported};
     return;
+}
+
+sub _unexpected_exit ($run) {
+    my $line = _own_line( defined $run->{stderr} ? $run->{stderr} : q{} );
+    return "the run exits with status $run->{exit}" . ( defined $line ? ": $line" : q{} );
 }
 
 # The run does the work that its tests explain, in the counts of the run itself, so a busy machine changes no answer.
