@@ -221,6 +221,16 @@ for my $case (
         '$ready = [ $select->can_read(0) ];', '$ready = [];'
     ],
     [
+        DroppedExpiredStartupFrameCheck => 'Pool/Posix',
+        '$clock->wait_for( $events, $remaining ) : [ $events->can_read(0) ];',
+        '$clock->wait_for( $events, $remaining ) : [];'
+    ],
+    [
+        DroppedExpiredTerminalFrameCheck => 'Pool/Posix',
+        '$clock->wait_for( $select, $remaining ) : [ $select->can_read(0) ];',
+        '$clock->wait_for( $select, $remaining ) : [];'
+    ],
+    [
         DroppedSessionEofReply => 'Pool/Posix',
         'return _guard_unreported_session_exit( $driver, $pid );', 'return 0;'
     ],

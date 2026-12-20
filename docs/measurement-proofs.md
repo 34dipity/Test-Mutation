@@ -165,6 +165,7 @@ After partitioning inherited endpoints, the session supervisor publishes its rea
 The custodian owns the only start deadline.
 When the deadline expires, the custodian performs one nonblocking readiness check before it rejects the handoff.
 An already queued start request remains observable after a scheduling delay.
+The readers of the startup frame and the terminal frame follow the same rule at their own deadlines.
 
 After the start request, the custodian accepts only termination or force requests from the driver.
 It relays exactly one complete terminal frame and doesn't consume bytes from a later frame.
@@ -173,7 +174,7 @@ A session end-of-file event and a failed start transfer require an exact child r
 The custodian waits for driver release only after the result reaches the driver.
 A lost reap or failed result write gives the custodian a nonzero exit, so a clean channel close can't replace a terminal result.
 
-The Lean model proves the queued start observation, typed end-of-file result, publication order, and both nonzero failure exits.
+The Lean model proves the queued start and frame observations, typed end-of-file result, publication order, and both nonzero failure exits.
 Source-bound counterexamples remove each decision independently and must fail only its corresponding theorem.
 Targeted mutation testing exercises the same branches through the public and private protocols.
 
@@ -189,6 +190,7 @@ Before signaling a candidate, it requires `waitpid(candidate, WNOHANG)` to retur
 Procfs may omit a child during concurrent exits.
 Successful cleanup requires `waitid(P_ALL)` to report `ECHILD` regardless of the candidate list.
 A wait error or cleanup deadline can prevent a successful result.
+A presence observation that reports no child or a failure keeps that result when the deadline passes during the observation.
 Linux tests observe a private socket held by a child in a separate process group or by a double-forked daemon.
 They require the socket to close after task completion and after an interruption returns control.
 [Linux procfs child listing](https://man7.org/linux/man-pages/man5/proc_tid_children.5.html)

@@ -296,7 +296,7 @@ subtest 'the source check follows the supervisor and its direct child' => sub {
 
 subtest 'the READY session protocol has one deadline and a total terminal result' => sub {
     for my $rule (
-        qw(custodianOwnsStartDeadline expiredStartChecksQueue sessionEofHasTypedFailure closedStopDrainsReply sessionFailurePublishPrecedesExit sessionFailureRejectsLostReap sessionFailureRejectsFailedReply failedStartHasTypedFailure)
+        qw(custodianOwnsStartDeadline expiredStartChecksQueue expiredStartupFrameChecksQueue expiredTerminalFrameChecksQueue sessionEofHasTypedFailure closedStopDrainsReply sessionFailurePublishPrecedesExit sessionFailureRejectsLostReap sessionFailureRejectsFailedReply failedStartHasTypedFailure)
       )
     {
         like $rules, qr/def \Q$rule\E : Bool := true/, "$rule is bound to the production protocol";
@@ -313,6 +313,20 @@ subtest 'the READY session protocol has one deadline and a total terminal result
             'DroppedExpiredStartQueueCheck',      '_message_before',
             '$ready = [ $select->can_read(0) ];', '$ready = [];',
             'expiredStartChecksQueue'
+        ],
+        [
+            'DroppedExpiredStartupFrameCheck',
+            '_guard_startup_frame',
+            '$clock->wait_for( $events, $remaining ) : [ $events->can_read(0) ];',
+            '$clock->wait_for( $events, $remaining ) : [];',
+            'expiredStartupFrameChecksQueue'
+        ],
+        [
+            'DroppedExpiredTerminalFrameCheck',
+            '_terminal_frame',
+            '$clock->wait_for( $select, $remaining ) : [ $select->can_read(0) ];',
+            '$clock->wait_for( $select, $remaining ) : [];',
+            'expiredTerminalFrameChecksQueue'
         ],
         [
             'DroppedSessionEofReply',                                  '_guard_running',
@@ -507,6 +521,12 @@ subtest 'Linux child identity and final wait state supply the proof input' => su
         [ 'Pool/Posix', q{_signal_command( $pid, 'KILL' );}, q{_wait( $pid, 0 ); _signal_command( $pid, 'KILL' );} ],
         [ 'Pool/Posix', 'my $child = fork;',     'Test::Mutation::Pool::Linux::adopt(); my $child = fork;' ],
         [ 'Pool/Posix', 'POSIX::SA_NOCLDSTOP()', '0' ],
+        [
+            'Pool/Posix',
+            'my $presence = Test::Mutation::Pool::Linux::child_presence();',
+            'my $presence = Test::Mutation::Pool::Linux::child_presence(); '
+              . 'return _descendant_deadline_error() if _descendant_deadline_reached( $clock, $until );'
+        ],
         [
             'Pool/Posix',
             'my $completed = Test::Mutation::Try::with_cleanup(',
