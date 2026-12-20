@@ -56,4 +56,16 @@ subtest 'a forked child skips its run before an exec only under a named director
     is runs_from('t/unit'), 2, 'a forked child of another test still writes its run before its exec';
 };
 
+subtest 'a process that the test starts keeps Devel::Cover without the module' => sub {
+    my $scratch = File::Temp::tempdir( CLEANUP => 1 );
+    local $ENV{HARNESS_PERL_SWITCHES} = "-MDevel::Cover -Mlib=$tools -MCoverageAtExit=t/e2e";
+    local $ENV{DEVEL_COVER_OPTIONS}   = "-db,$scratch/cover_db,-silent,1";
+    open my $child, '-|', $^X, '-MDevel::Cover', "-Mlib=$tools", '-MCoverageAtExit=t/e2e', '-e',
+      'print $ENV{HARNESS_PERL_SWITCHES}'
+      or die "start the child: $!";
+    my $inherited = do { local $/ = undef; <$child> };
+    close $child or die "the child failed: $?";
+    is $inherited, '-MDevel::Cover', 'a nested prove in a fixture project cannot fail to load the module';
+};
+
 done_testing;
