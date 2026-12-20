@@ -1,0 +1,59 @@
+use v5.36;
+use Test2::V0;
+use Cwd        ();
+use File::Path ();
+use File::Temp ();
+use POSIX      ();
+
+my $tools = Cwd::abs_path('xt/lib');
+
+sub write_file ( $path, $text ) {
+    open my $handle, '>', $path or die "write $path: $!";
+    print {$handle} $text or die "write $path: $!";
+    close $handle         or die "close $path: $!";
+    return;
+}
+
+sub runs_from ($directory) {
+    my $scratch = File::Temp::tempdir( CLEANUP => 1 );
+    File::Path::make_path( "$scratch/$directory", "$scratch/lib" );
+    write_file( "$scratch/lib/Spawn.pm", <<'PERL' );
+package Spawn;
+use v5.36;
+use POSIX ();
+
+sub run () {
+    my $pid = fork;
+    die "fork: $!" unless defined $pid;
+    if ( !$pid ) {
+        exec { $^X } $^X, '-e', '1' or POSIX::_exit(127);
+    }
+    waitpid $pid, 0;
+    return $?;
+}
+
+1;
+PERL
+    write_file( "$scratch/$directory/spawn.t", "use lib 'lib';\nuse Spawn;\nexit( Spawn::run() ? 1 : 0 );\n" );
+    local $ENV{DEVEL_COVER_OPTIONS} = "-db,$scratch/cover_db,-silent,1,-ignore,.,+select,(?:^|/)lib/Spawn[.]pm\$";
+    my $pid = fork;
+    die "fork: $!" unless defined $pid;
+    if ( !$pid ) {
+        chdir $scratch or POSIX::_exit(126);
+        exec {$^X} $^X, '-MDevel::Cover', "-I$tools", '-MCoverageAtExit=t/e2e', "$directory/spawn.t"
+          or POSIX::_exit(127);
+    }
+    waitpid $pid, 0;
+    is $?, 0, "the test under $directory ran its child";
+    opendir my $runs, "$scratch/cover_db/runs" or die "read the coverage runs: $!";
+    my @names = grep { !/\A[.]/ } readdir $runs;
+    closedir $runs or die "close the coverage runs: $!";
+    return scalar @names;
+}
+
+subtest 'a forked child skips its run before an exec only under a named directory' => sub {
+    is runs_from('t/e2e'),  1, 'a forked child of an end-to-end test writes no run before its exec';
+    is runs_from('t/unit'), 2, 'a forked child of another test still writes its run before its exec';
+};
+
+done_testing;
