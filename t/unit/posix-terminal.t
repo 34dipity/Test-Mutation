@@ -43,6 +43,18 @@ Capability::need( 'posix-processes', $^O ne 'MSWin32', 'the POSIX terminal proto
 }
 ## use critic
 
+sub Local::ExpiredClock::new ($class) {
+    return bless { readings => 0 }, $class;
+}
+
+sub Local::ExpiredClock::now ($self) {
+    return $self->{readings}++ ? 2 : 0;
+}
+
+sub Local::ExpiredClock::wait_for ( $self, $select, $seconds ) {
+    die "unexpected wait after the deadline\n";
+}
+
 subtest 'a fragmented handshake keeps its deadline and reads only the remaining bytes' => sub {
     socketpair my $channel, my $peer, Socket::AF_UNIX(), Socket::SOCK_STREAM(), 0 or die "create handshake channel: $!";
     my $clock = Local::StaticWaitClock->new( [], [$channel], [$channel], [$channel] );
@@ -101,6 +113,34 @@ subtest 'a fragmented startup frame processes every ready endpoint before the ne
     is \@reads,
       [ [ driver => 1 ], [ session => 6 ], [ session => 4 ], [ driver => 1 ], [ session => 4 ], [ driver => 1 ] ],
       'each readiness batch observes both channels and requests only the missing bytes';
+};
+
+subtest 'a complete frame that waits at the deadline is a reply' => sub {
+    my $frame = pack 'CCN', 1, 1, 9;
+    socketpair my $channel, my $supervisor, Socket::AF_UNIX(), Socket::SOCK_STREAM(), 0 or die "terminal socket: $!";
+    syswrite( $supervisor, $frame ) == length $frame or die "write the terminal frame: $!";
+    my $terminal = Test::Mutation::Pool::Posix->can('_terminal_frame');
+    my $reply;
+    ok lives { $reply = $terminal->( $channel, Local::StaticWaitClock->new->at(1), 1 ) },
+      'the terminal wait reads a waiting frame once more after its deadline';
+    is $reply, $frame, 'the terminal wait returns the whole waiting frame';
+    is dies { $terminal->( $supervisor, Local::StaticWaitClock->new->at(1), 1 ) },
+      object { call id => 'process-wait-failed' }, 'a silent channel still reaches the terminal deadline';
+
+    socketpair my $driver, my $custodian, Socket::AF_UNIX(), Socket::SOCK_STREAM(), 0 or die "driver socket: $!";
+    socketpair my $guard,  my $session,   Socket::AF_UNIX(), Socket::SOCK_STREAM(), 0 or die "session socket: $!";
+    syswrite( $session, $frame ) == length $frame or die "write the startup frame: $!";
+    my $guard_frame = Test::Mutation::Pool::Posix->can('_guard_startup_frame');
+    my $startup;
+    ok lives {
+        local $SIG{ALRM} = sub { die "the startup guard waited for a driver release\n" };
+        alarm 5;
+        $startup = $guard_frame->( $custodian, $guard, 42, Local::ExpiredClock->new );
+        alarm 0;
+    }, 'the startup guard decides without a driver release';
+    alarm 0;
+    is $startup, { kind => 'frame', frame => $frame },
+      'the startup guard reads a waiting frame once more after its deadline';
 };
 
 subtest 'terminal release waits for both the driver and the exact session' => sub {

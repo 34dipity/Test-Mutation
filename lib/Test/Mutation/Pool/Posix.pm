@@ -165,8 +165,9 @@ sub _terminal_frame ( $channel, $clock = undef, $until = undef ) {
     while ( length($reply) < $REPLY_SIZE ) {
         if ($clock) {
             my $remaining = $until - $clock->now;
-            return _terminal_deadline_error() if $remaining <= 0;
-            next unless $clock->wait_for( $select, $remaining )->@*;
+            my $ready     = $remaining > 0 ? $clock->wait_for( $select, $remaining ) : [ $select->can_read(0) ];
+            return _terminal_deadline_error() if $remaining <= 0 && !@$ready;
+            next unless @$ready;
         }
         my $read = _read( $channel, $REPLY_SIZE - length $reply );
         next if $read->{kind} eq 'retry';
@@ -346,7 +347,8 @@ sub _guard_startup_frame ( $driver, $session, $pid, $clock ) {
     my $frame  = q{};
     while ( length($frame) < $REPLY_SIZE ) {
         my $remaining = $until - $clock->now;
-        if ( $remaining <= 0 ) {
+        my $ready     = $remaining > 0 ? $clock->wait_for( $events, $remaining ) : [ $events->can_read(0) ];
+        if ( $remaining <= 0 && !@$ready ) {
             _reply( $driver, 0, 0, Errno::ETIMEDOUT() );
             my $stopped = _stop_session_supervisor($pid);
             return {
@@ -354,7 +356,6 @@ sub _guard_startup_frame ( $driver, $session, $pid, $clock ) {
                 status => _guard_release( $driver, $stopped->{kind} eq 'reaped' ? 0 : 127 )
             };
         }
-        my $ready = $clock->wait_for( $events, $remaining );
         next unless @$ready;
         for my $handle (@$ready) {
             if ( $handle == $driver ) {
