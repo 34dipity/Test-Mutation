@@ -141,6 +141,18 @@ def afterExpiredStartWithQueuedMessage : ExpiredStartObservation :=
 theorem queuedStartRemainsObservableAtDeadline : afterExpiredStartWithQueuedMessage = .queued := by
   simp [afterExpiredStartWithQueuedMessage, expiredStartChecksQueue]
 
+def afterExpiredStartupWithQueuedFrame : ExpiredStartObservation :=
+  if expiredStartupFrameChecksQueue = true then .queued else .lost
+
+theorem queuedStartupFrameRemainsObservableAtDeadline : afterExpiredStartupWithQueuedFrame = .queued := by
+  simp [afterExpiredStartupWithQueuedFrame, expiredStartupFrameChecksQueue]
+
+def afterExpiredTerminalWithQueuedFrame : ExpiredStartObservation :=
+  if expiredTerminalFrameChecksQueue = true then .queued else .lost
+
+theorem queuedTerminalFrameRemainsObservableAtDeadline : afterExpiredTerminalWithQueuedFrame = .queued := by
+  simp [afterExpiredTerminalWithQueuedFrame, expiredTerminalFrameChecksQueue]
+
 inductive SessionTerminalObservation where
   | typedFailure
   | missingResult

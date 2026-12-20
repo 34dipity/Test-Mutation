@@ -1008,6 +1008,8 @@ sub session_protocol_rules ($posix) {
     my $request    = body( $posix, '_guard_driver_request' );
     my $unreported = body( $posix, '_guard_unreported_session_exit' );
     my $report     = body( $posix, '_guard_report_session_failure' );
+    my $startup    = body( $posix, '_guard_startup_frame' );
+    my $terminal   = body( $posix, '_terminal_frame' );
     return (
         custodianOwnsStartDeadline => index( $serve, 'my$start=_receive($channel,1);' ) >= 0
           && index( $serve, '_message_before' ) < 0
@@ -1023,6 +1025,22 @@ sub session_protocol_rules ($posix) {
             'returnunless@$ready;', 'my$part=$receive->($channel,$size-length$message);'
           )
           && count_fragment( $before, '$select->can_read(0)' ) == 1,
+        expiredStartupFrameChecksQueue => in_order(
+            $startup,
+            'my$remaining=$until-$clock->now;',
+            'my$ready=$remaining>0?$clock->wait_for($events,$remaining):[$events->can_read(0)];',
+            'if($remaining<=0&&!@$ready){',
+            'nextunless@$ready;'
+          )
+          && count_fragment( $startup, '$events->can_read(0)' ) == 1,
+        expiredTerminalFrameChecksQueue => in_order(
+            $terminal,
+            'my$remaining=$until-$clock->now;',
+            'my$ready=$remaining>0?$clock->wait_for($select,$remaining):[$select->can_read(0)];',
+            'return_terminal_deadline_error()if$remaining<=0&&!@$ready;',
+            'nextunless@$ready;'
+          )
+          && count_fragment( $terminal, '$select->can_read(0)' ) == 1,
         sessionEofHasTypedFailure => in_order(
             $running,
             '_stop_after_session_io_error($driver,$pid,2,$read->{error})',
@@ -1379,10 +1397,10 @@ sub linux_target_rules ( $linux, $posix ) {
         $presence,
         '_descendant_deadline_reached($clock,$until)',
         'Test::Mutation::Pool::Linux::child_presence()',
-        '_descendant_deadline_reached($clock,$until)',
         q@$presence->{kind}eq'failed'@,
-        q@$presence->{kind}eq'empty'@
+        q@$presence->{kind}eq'empty'@, '_descendant_deadline_reached($clock,$until)'
       )
+      && count_fragment( $presence, '_descendant_deadline_reached($clock,$until)' ) == 2
       && in_order(
         $snapshot,
         '_descendant_deadline_reached($clock,$until)',
@@ -4533,9 +4551,8 @@ sub posix_deadlines_lean ( $posix_source, $pool_source ) {
       . 'sub{return_exec_child($task,@writers)},\@controllers,\@writers);});'
       . 'return_started($task,$started->{value},$now,\%pipe)unlessexists$started->{error};';
     my %rule = (
-        custodianRepliesAtDeadline =>
-          index( body( $posix, '_guard_startup_frame' ), 'if($remaining<=0){_reply($driver,0,0,Errno::ETIMEDOUT());' )
-          >= 0,
+        custodianRepliesAtDeadline => index( body( $posix, '_guard_startup_frame' ),
+            'if($remaining<=0&&!@$ready){_reply($driver,0,0,Errno::ETIMEDOUT());' ) >= 0,
         startSendsStartLast => index( body( $posix, 'start' ), $start ) >= 0,
         retryWrapsOnlyStart => index( $spawn,                  $attempt ) >= 0
           && body( $pool, '_unstarted' ) eq

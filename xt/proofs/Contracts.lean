@@ -52,6 +52,12 @@ example : afterReadySessionClock = .waiting :=
 example : afterExpiredStartWithQueuedMessage = .queued :=
   queuedStartRemainsObservableAtDeadline
 
+example : afterExpiredStartupWithQueuedFrame = .queued :=
+  queuedStartupFrameRemainsObservableAtDeadline
+
+example : afterExpiredTerminalWithQueuedFrame = .queued :=
+  queuedTerminalFrameRemainsObservableAtDeadline
+
 example : afterSessionEof = .typedFailure :=
   sessionEofPublishesTypedFailure
 
@@ -129,6 +135,8 @@ example (error noChild : Int) (nonzero : noChild ≠ 0) (listing : List Int) :
 #print axioms Measurement.lostWakeRetriesObservationWithinBound
 #print axioms Measurement.readySessionWaitsForCustodianStart
 #print axioms Measurement.queuedStartRemainsObservableAtDeadline
+#print axioms Measurement.queuedStartupFrameRemainsObservableAtDeadline
+#print axioms Measurement.queuedTerminalFrameRemainsObservableAtDeadline
 #print axioms Measurement.sessionEofPublishesTypedFailure
 #print axioms Measurement.closedStopRelaysQueuedReply
 #print axioms Measurement.sessionFailurePrecedesCustodianExit
