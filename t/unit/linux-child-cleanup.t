@@ -382,4 +382,18 @@ subtest 'a descendant cleanup failure withholds the status of a failing command'
     is waitpid( $process->{pid}, POSIX::WNOHANG() ), -1, 'the failed cleanup left no supervisor child';
 };
 
+subtest 'a presence observation that ends after the deadline keeps its settled result' => sub {
+    my $cleanup = Test::Mutation::Pool::Posix->can('_reap_adopted');
+    for my $settled ( { kind => 'empty' }, { kind => 'failed', error => Errno::EACCES() } ) {
+        my $clock = Local::BoundaryClock->new;
+        no warnings 'redefine';
+        ## no critic (Variables::ProtectPrivateVars)
+        local *Test::Mutation::Pool::Linux::child_presence = sub { $clock->move(1); return $settled };
+        local *Test::Mutation::Pool::Linux::child_snapshot = sub { die 'a settled observation needs no snapshot' };
+        ## use critic
+        my $expected = $settled->{kind} eq 'empty' ? { kind => 'drained' } : $settled;
+        is $cleanup->($clock), $expected, "a late $settled->{kind} observation settles the cleanup";
+    }
+};
+
 done_testing;

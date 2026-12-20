@@ -856,9 +856,9 @@ sub _reap_adopted (
 sub _descendant_presence ( $clock, $until ) {
     return _descendant_deadline_error() if _descendant_deadline_reached( $clock, $until );
     my $presence = Test::Mutation::Pool::Linux::child_presence();
-    return _descendant_deadline_error() if _descendant_deadline_reached( $clock, $until );
     return { kind => 'failed', error => $presence->{error} } if $presence->{kind} eq 'failed';
     return { kind => 'drained' }                             if $presence->{kind} eq 'empty';
+    return _descendant_deadline_error() if _descendant_deadline_reached( $clock, $until );
     return { kind => 'present' };
 }
 
