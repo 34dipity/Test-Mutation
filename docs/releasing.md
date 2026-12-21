@@ -45,6 +45,7 @@ The recording task sets the `release/local` commit status using your GitHub CLI 
 GitHub verifies that the repository account recorded the status.
 The release gate runs every pull request check on the candidate commit.
 The pull request checks include the driver and shim interpreter matrix.
+A merged release proposal passes the same checks before release-please creates its tag.
 It builds and installs the distribution on Linux and macOS.
 Windows verifies the Linux archive's SHA-256, installs those bytes, and runs the installed command and Perl API.
 A release proposal with changed content needs a fresh local check.
