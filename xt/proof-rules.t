@@ -2493,7 +2493,7 @@ subtest 'proofs have independent generated inputs' => sub {
           "$name remains separate from the other proof models";
     }
     for my $name (
-        qw(SelfMeasurementMemoryRules UnboundedMeasurementProcess UnboundedMeasurementContainer DeferredMemoryObservation MemoryReadFailureDoesNotStopChild MemoryChangeDoesNotStopChild GroupMemorySignal BlockingMemoryStop MemoryStopDoesNotReap ReportWithoutMemoryCheck ReportOutsideMemoryCheck UncheckedCompleteLine ReadPastOverlongLine UnboundedUnfinishedLine ReadAfterOverlongStream UnboundedYamlBlock UncountedBlockLine UncountedBlockOpening LargeHeldLine GrowingStreamTail UnboundedDigestTail OverlongTestKeepsGoing)
+        qw(SelfMeasurementMemoryRules UnboundedMeasurementProcess UnboundedMeasurementContainer OvercommittedMeasurementContainer DeferredMemoryObservation MemoryReadFailureDoesNotStopChild MemoryChangeDoesNotStopChild GroupMemorySignal BlockingMemoryStop MemoryStopDoesNotReap ReportWithoutMemoryCheck ReportOutsideMemoryCheck UncheckedCompleteLine ReadPastOverlongLine UnboundedUnfinishedLine ReadAfterOverlongStream UnboundedYamlBlock UncountedBlockLine UncountedBlockOpening LargeHeldLine GrowingStreamTail UnboundedDigestTail OverlongTestKeepsGoing)
       )
     {
         my $path = "$directory/$name.lean";

@@ -622,6 +622,13 @@ write_memory_rules(
     )
 );
 write_memory_rules(
+    'OvercommittedMeasurementContainer',
+    runner => altered_boundary_source(
+        'OvercommittedMeasurementContainer', $measurement_runner_source,
+        "cpus=6\n\tmemory=8g",               "cpus=8\n\tmemory=8g"
+    )
+);
+write_memory_rules(
     'DeferredMemoryObservation',
     guard => altered_boundary_source(
         'DeferredMemoryObservation',      $memory_guard_source,
