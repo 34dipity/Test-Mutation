@@ -614,9 +614,12 @@ write_memory_rules(
         'UnboundedMeasurementProcess', $measurement_docker_source, 'prlimit --as=1073741824:1073741824 -- ', q{}
     )
 );
-write_memory_rules( 'UnboundedMeasurementContainer',
-    runner =>
-      altered_boundary_source( 'UnboundedMeasurementContainer', $measurement_runner_source, 'memory=4g', 'memory=1g' )
+write_memory_rules(
+    'UnboundedMeasurementContainer',
+    runner => altered_boundary_source(
+        'UnboundedMeasurementContainer',
+        $measurement_runner_source, "cpus=6\n\tmemory=8g", "cpus=6\n\tmemory=1g"
+    )
 );
 write_memory_rules(
     'DeferredMemoryObservation',

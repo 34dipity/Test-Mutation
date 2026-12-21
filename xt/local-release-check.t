@@ -283,8 +283,8 @@ SH
         '--pid=',                           '--network=none',
         '--read-only',                      '--cap-drop=ALL',
         '--security-opt=no-new-privileges', '--user=1000:1000',
-        '--cpus=3',                         '--memory=4g',
-        '--pids-limit=1024'
+        '--cpus=6',                         '--memory=8g',
+        '--memory-swap=8g',                 '--pids-limit=1024'
       )
     {
         like $arguments, qr/^\Q$setting\E$/m, "self-measurement passes $setting to Docker";
