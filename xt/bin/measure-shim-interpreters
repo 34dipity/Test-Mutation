@@ -3,7 +3,7 @@ set -eu
 
 root=$(git rev-parse --show-toplevel)
 cd "${root}"
-docker build --quiet --target shim --file xt/realworld/Dockerfile --tag test-mutation-shim-release . >/dev/null
+image=$(docker build --quiet --target shim --file xt/realworld/Dockerfile .)
 logs=$(mktemp -d)
 trap 'rm -rf -- "${logs}"' EXIT
 
@@ -12,7 +12,7 @@ for version in 5.10.1 5.14.4 5.18.4; do
 	docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
 		--pids-limit 256 --cpus 2 --memory 1g \
 		--tmpfs /work:exec,size=512m,uid=1000,gid=1000,mode=0755 --tmpfs /tmp:exec,size=128m,mode=1777 \
-		--volume "${root}:/repo:ro" test-mutation-shim-release "${version}" >"${logs}/${version}" 2>&1 &
+		--volume "${root}:/repo:ro" "${image}" "${version}" >"${logs}/${version}" 2>&1 &
 	set -- "$@" "${version}:$!"
 done
 

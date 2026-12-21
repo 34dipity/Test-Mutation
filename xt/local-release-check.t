@@ -370,6 +370,8 @@ SH
     for my $setting ( '--cpus 2', '--memory 1g', '--read-only', '--network none', '--cap-drop ALL', ':/repo:ro' ) {
         is scalar( () = $starts =~ /\Q$setting\E/g ), 3, "each container receives $setting";
     }
+    is scalar( () = $starts =~ m{ sha256:shim 5[.]\d+[.]\d+$}mg ), 3,
+      'every interpreter runs the image ID that this launch built, so a retagged image reaches none of them';
 
     my ( $failed, $report ) = $measure->('5.14.4');
     isnt $failed, 0, 'one failed interpreter rejects the task';
