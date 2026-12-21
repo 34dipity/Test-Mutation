@@ -1027,12 +1027,13 @@ sub session_protocol_rules ($posix) {
           && count_fragment( $before, '$select->can_read(0)' ) == 1,
         expiredStartupFrameChecksQueue => in_order(
             $startup,
+            'my$frames=IO::Select->new($session);',
             'my$remaining=$until-$clock->now;',
-            'my$ready=$remaining>0?$clock->wait_for($events,$remaining):[$events->can_read(0)];',
+            'my$ready=$remaining>0?$clock->wait_for($events,$remaining):[$frames->can_read(0)];',
             'if($remaining<=0&&!@$ready){',
             'nextunless@$ready;'
           )
-          && count_fragment( $startup, '$events->can_read(0)' ) == 1,
+          && count_fragment( $startup, '$frames->can_read(0)' ) == 1,
         expiredTerminalFrameChecksQueue => in_order(
             $terminal,
             'my$remaining=$until-$clock->now;',

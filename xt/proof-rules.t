@@ -317,7 +317,7 @@ subtest 'the READY session protocol has one deadline and a total terminal result
         [
             'DroppedExpiredStartupFrameCheck',
             '_guard_startup_frame',
-            '$clock->wait_for( $events, $remaining ) : [ $events->can_read(0) ];',
+            '$clock->wait_for( $events, $remaining ) : [ $frames->can_read(0) ];',
             '$clock->wait_for( $events, $remaining ) : [];',
             'expiredStartupFrameChecksQueue'
         ],

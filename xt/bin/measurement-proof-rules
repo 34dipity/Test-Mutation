@@ -222,7 +222,7 @@ for my $case (
     ],
     [
         DroppedExpiredStartupFrameCheck => 'Pool/Posix',
-        '$clock->wait_for( $events, $remaining ) : [ $events->can_read(0) ];',
+        '$clock->wait_for( $events, $remaining ) : [ $frames->can_read(0) ];',
         '$clock->wait_for( $events, $remaining ) : [];'
     ],
     [
