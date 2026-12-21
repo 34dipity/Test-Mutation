@@ -120,6 +120,7 @@ The Lean model reads a stream as bytes and newlines, and proves that this lazy c
 Every way to cut one stream into pieces therefore leaves the same reader, and its unfinished line never passes `held_bytes`.
 The pool keeps two stream tails of `KEPT_BYTES`, the unfinished line and the open YAML block of at most `held_bytes` each, and a digest line of at most `CHUNK_BYTES` for each test.
 With the default of one test fewer than its processors, the tests of the self-measurement keep less than its 1 GiB address space.
+The measurement container holds more memory than its processors times that address space.
 The source rules bind these checks and constants, and the case that ends a test with a TAP verdict as overflowed.
 Counterexamples remove each check, raise the bound to 256 MiB, or keep an overlong test running, and must fail the corresponding theorem.
 

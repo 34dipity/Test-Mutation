@@ -16,7 +16,7 @@ The release also checks the [measurement proofs and test assertions](measurement
 ## Check the candidate before merging
 
 Use a separate checkout for the release proposal so you can continue working during the local checks.
-The local release gate checks the whole mutation inventory, test coverage, supported interpreters, and real Perl distributions.
+The local release gate checks the whole mutation inventory, test coverage, the shim on its oldest interpreters, and real Perl distributions.
 The self-measurement runs in a Linux container with a private PID namespace, no network, and a read-only source bundle.
 Run `mise run mutation` for an isolated measurement of the committed source or `mise run discover-mutants` for the isolated corpus checks.
 The gate builds the archive, runs `make disttest`, and tests a fresh installation.
@@ -43,7 +43,9 @@ The matching text includes up to two lines on each side and must occur once in e
 
 The recording task sets the `release/local` commit status using your GitHub CLI account.
 GitHub verifies that the repository account recorded the status.
-The release gate builds and installs the distribution on Linux and macOS.
+The release gate runs every pull request check on the candidate commit.
+The pull request checks include the driver and shim interpreter matrix.
+It builds and installs the distribution on Linux and macOS.
 Windows verifies the Linux archive's SHA-256, installs those bytes, and runs the installed command and Perl API.
 A release proposal with changed content needs a fresh local check.
 Run the hosted checks with the candidate commit and its expected Perl version before merging.
