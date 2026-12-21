@@ -165,8 +165,9 @@ sub _terminal_frame ( $channel, $clock = undef, $until = undef ) {
     while ( length($reply) < $REPLY_SIZE ) {
         if ($clock) {
             my $remaining = $until - $clock->now;
-            return _terminal_deadline_error() if $remaining <= 0;
-            next unless $clock->wait_for( $select, $remaining )->@*;
+            my $ready     = $remaining > 0 ? $clock->wait_for( $select, $remaining ) : [ $select->can_read(0) ];
+            return _terminal_deadline_error() if $remaining <= 0 && !@$ready;
+            next unless @$ready;
         }
         my $read = _read( $channel, $REPLY_SIZE - length $reply );
         next if $read->{kind} eq 'retry';
@@ -343,10 +344,12 @@ sub _raise_guard_session_error ( $primary, $cleanup ) {
 sub _guard_startup_frame ( $driver, $session, $pid, $clock ) {
     my $until  = $clock->now + $STARTUP_SECONDS;
     my $events = IO::Select->new( $driver, $session );
+    my $frames = IO::Select->new($session);
     my $frame  = q{};
     while ( length($frame) < $REPLY_SIZE ) {
         my $remaining = $until - $clock->now;
-        if ( $remaining <= 0 ) {
+        my $ready     = $remaining > 0 ? $clock->wait_for( $events, $remaining ) : [ $frames->can_read(0) ];
+        if ( $remaining <= 0 && !@$ready ) {
             _reply( $driver, 0, 0, Errno::ETIMEDOUT() );
             my $stopped = _stop_session_supervisor($pid);
             return {
@@ -354,7 +357,6 @@ sub _guard_startup_frame ( $driver, $session, $pid, $clock ) {
                 status => _guard_release( $driver, $stopped->{kind} eq 'reaped' ? 0 : 127 )
             };
         }
-        my $ready = $clock->wait_for( $events, $remaining );
         next unless @$ready;
         for my $handle (@$ready) {
             if ( $handle == $driver ) {
@@ -856,9 +858,9 @@ sub _reap_adopted (
 sub _descendant_presence ( $clock, $until ) {
     return _descendant_deadline_error() if _descendant_deadline_reached( $clock, $until );
     my $presence = Test::Mutation::Pool::Linux::child_presence();
-    return _descendant_deadline_error() if _descendant_deadline_reached( $clock, $until );
     return { kind => 'failed', error => $presence->{error} } if $presence->{kind} eq 'failed';
     return { kind => 'drained' }                             if $presence->{kind} eq 'empty';
+    return _descendant_deadline_error() if _descendant_deadline_reached( $clock, $until );
     return { kind => 'present' };
 }
 
