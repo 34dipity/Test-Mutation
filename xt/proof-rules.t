@@ -2924,7 +2924,7 @@ subtest 'self-measurement memory boundaries are source-bound proof obligations' 
     like $checker, qr/SelfMeasurementMemoryRules/,     'the checker compiles the production memory rules';
     like $checker, qr/SelfMeasurementMemoryContracts/, 'the checker verifies the memory theorem axioms';
     for my $variant (
-        qw(UnboundedMeasurementProcess UnboundedMeasurementContainer DeferredMemoryObservation MemoryReadFailureDoesNotStopChild MemoryChangeDoesNotStopChild GroupMemorySignal BlockingMemoryStop MemoryStopDoesNotReap ReportWithoutMemoryCheck ReportOutsideMemoryCheck UncheckedCompleteLine ReadPastOverlongLine UnboundedUnfinishedLine ReadAfterOverlongStream UnboundedYamlBlock UncountedBlockLine UncountedBlockOpening LargeHeldLine GrowingStreamTail UnboundedDigestTail OverlongTestKeepsGoing)
+        qw(UnboundedMeasurementProcess UnboundedMeasurementContainer OvercommittedMeasurementContainer DeferredMemoryObservation MemoryReadFailureDoesNotStopChild MemoryChangeDoesNotStopChild GroupMemorySignal BlockingMemoryStop MemoryStopDoesNotReap ReportWithoutMemoryCheck ReportOutsideMemoryCheck UncheckedCompleteLine ReadPastOverlongLine UnboundedUnfinishedLine ReadAfterOverlongStream UnboundedYamlBlock UncountedBlockLine UncountedBlockOpening LargeHeldLine GrowingStreamTail UnboundedDigestTail OverlongTestKeepsGoing)
       )
     {
         like $checker, qr/\Q$variant\E/, "$variant has a checked counterexample";
