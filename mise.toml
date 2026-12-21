@@ -124,9 +124,8 @@ description = "Run the local release gate and record its result on the candidate
 run = "sh xt/bin/record-release-check"
 
 [tasks.release-compatibility]
-description = "Verify supported shim interpreters, coverage, engine behavior, and pinned distributions"
+description = "Verify the shim on its oldest interpreters, coverage, engine behavior, and pinned distributions"
 run = [
-  "mise run check-ci-interpreters",
   "mise run shim-mutation",
   "mise run coverage",
   "mise run discover",
