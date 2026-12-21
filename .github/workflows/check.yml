@@ -42,6 +42,8 @@ jobs:
           ref: ${{ inputs.ref }}
           persist-credentials: false
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          cache: "${{ inputs.ref == '' }}"
       # The audit tool builds PerlIO::gzip, which needs the zlib headers.
       - run: sudo apt-get install --yes --no-install-recommends zlib1g-dev
       - run: mise run setup
@@ -103,6 +105,7 @@ jobs:
           perl-version: ${{ matrix.perl }}
           # The shim tests use subtests, which the Test::More bundled with Perl 5.10 lacks.
           install-modules: Test::More
+          enable-modules-cache: "${{ inputs.ref == '' }}"
       # The experiment with a moved build needs make and a compiler, and it fails here where they are missing.
       - run: sh xt/bin/run-in-quoted-temporary-directory prove -l t/shim
         env:
@@ -124,6 +127,7 @@ jobs:
           distribution: strawberry
           install-modules-with: carton
           install-modules-args: --deployment --without develop
+          enable-modules-cache: "${{ inputs.ref == '' }}"
         env:
           PERL_CARTON_MIRROR: https://cpan.metacpan.org
       - name: Install the driver and measure a repaired test
