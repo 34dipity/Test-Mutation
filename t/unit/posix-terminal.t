@@ -12,13 +12,15 @@ use Test::Mutation::Pool::Posix;
 
 Capability::need( 'posix-processes', $^O ne 'MSWin32', 'the POSIX terminal protocol uses fork and local sockets' );
 
+my $CLOCK_READINGS = 100;
+
 ## no critic (Modules::RequireFilenameMatchesPackage)
 {
 
     package Local::StaticWaitClock;
 
     sub new ( $class, @ready ) {
-        return bless { now => 0, waits => [], ready => \@ready }, $class;
+        return bless { now => 0, readings => 0, waits => [], ready => \@ready }, $class;
     }
 
     # A clock that stands at a deadline lets a case take the expiry branch without real time.
@@ -28,6 +30,7 @@ Capability::need( 'posix-processes', $^O ne 'MSWin32', 'the POSIX terminal proto
     }
 
     sub now ($self) {
+        die "unbounded clock readings\n" if ++$self->{readings} > $CLOCK_READINGS;
         return $self->{now};
     }
 
@@ -48,12 +51,21 @@ sub Local::ExpiredClock::new ($class) {
 }
 
 sub Local::ExpiredClock::now ($self) {
+    die "unbounded clock readings\n" if $self->{readings} >= $CLOCK_READINGS;
     return $self->{readings}++ ? 2 : 0;
 }
 
 sub Local::ExpiredClock::wait_for ( $self, $select, $seconds ) {
     die "unexpected wait after the deadline\n";
 }
+
+subtest 'a fake clock fails a deadline loop that keeps reading it' => sub {
+    for my $clock ( Local::StaticWaitClock->new->at(1), Local::ExpiredClock->new ) {
+        my $name = ref $clock;
+        ok lives { $clock->now for 1 .. $CLOCK_READINGS }, "$name answers every reading up to its bound";
+        like dies { $clock->now }, qr/unbounded clock readings/, "$name refuses the next reading";
+    }
+};
 
 subtest 'a fragmented handshake keeps its deadline and reads only the remaining bytes' => sub {
     socketpair my $channel, my $peer, Socket::AF_UNIX(), Socket::SOCK_STREAM(), 0 or die "create handshake channel: $!";
