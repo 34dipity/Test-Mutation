@@ -91,6 +91,13 @@ jobs:
           [[ -z "$VERSION" || "$VERSION" == "$version" ]] || exit 1
           printf 'source_sha=%s\nversion=%s\n' "$SOURCE_SHA" "$version" >> "$GITHUB_OUTPUT"
 
+  checks:
+    name: Run the pull request checks on the candidate
+    needs: candidate
+    uses: './.github/workflows/check.yml'  # zizmor: ignore[self-repository]
+    with:
+      ref: ${{ needs.candidate.outputs.source_sha }}
+
   release:
     name: Build and install the Linux distribution
     needs: candidate
@@ -203,7 +210,7 @@ jobs:
 
   verified:
     name: Bind the tested archive to its source and build
-    needs: [candidate, release, macos, windows]
+    needs: [candidate, release, macos, windows, checks]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
