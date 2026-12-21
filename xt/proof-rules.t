@@ -2493,7 +2493,7 @@ subtest 'proofs have independent generated inputs' => sub {
           "$name remains separate from the other proof models";
     }
     for my $name (
-        qw(SelfMeasurementMemoryRules UnboundedMeasurementProcess UnboundedMeasurementContainer DeferredMemoryObservation MemoryReadFailureDoesNotStopChild MemoryChangeDoesNotStopChild GroupMemorySignal BlockingMemoryStop MemoryStopDoesNotReap ReportWithoutMemoryCheck ReportOutsideMemoryCheck UncheckedCompleteLine ReadPastOverlongLine UnboundedUnfinishedLine ReadAfterOverlongStream UnboundedYamlBlock UncountedBlockLine UncountedBlockOpening LargeHeldLine GrowingStreamTail UnboundedDigestTail OverlongTestKeepsGoing)
+        qw(SelfMeasurementMemoryRules UnboundedMeasurementProcess UnboundedMeasurementContainer OvercommittedMeasurementContainer DeferredMemoryObservation MemoryReadFailureDoesNotStopChild MemoryChangeDoesNotStopChild GroupMemorySignal BlockingMemoryStop MemoryStopDoesNotReap ReportWithoutMemoryCheck ReportOutsideMemoryCheck UncheckedCompleteLine ReadPastOverlongLine UnboundedUnfinishedLine ReadAfterOverlongStream UnboundedYamlBlock UncountedBlockLine UncountedBlockOpening LargeHeldLine GrowingStreamTail UnboundedDigestTail OverlongTestKeepsGoing)
       )
     {
         my $path = "$directory/$name.lean";
@@ -2860,9 +2860,9 @@ subtest 'self-measurement memory boundaries are source-bound proof obligations' 
         }
         like $memory_rules, qr/def processAddressSpaceBytes : Nat := 1073741824/,
           'the proof input preserves the per-process address-space limit';
-        like $memory_rules, qr/def containerMemoryBytes : Nat := 4294967296/,
+        like $memory_rules, qr/def containerMemoryBytes : Nat := 8589934592/,
           'the proof input preserves the aggregate container memory limit';
-        like $memory_rules, qr/def measureProcessors : Nat := 3\n/,
+        like $memory_rules, qr/def measureProcessors : Nat := 6\n/,
           'the proof input keeps the processors of the measurement';
         like $memory_rules, qr/def tapHeldBytes : Nat := \Q${\ Test::Mutation::Tap::held_bytes() }\E\n/,
           'the proof input keeps the bound of the TAP reader';
@@ -2924,7 +2924,7 @@ subtest 'self-measurement memory boundaries are source-bound proof obligations' 
     like $checker, qr/SelfMeasurementMemoryRules/,     'the checker compiles the production memory rules';
     like $checker, qr/SelfMeasurementMemoryContracts/, 'the checker verifies the memory theorem axioms';
     for my $variant (
-        qw(UnboundedMeasurementProcess UnboundedMeasurementContainer DeferredMemoryObservation MemoryReadFailureDoesNotStopChild MemoryChangeDoesNotStopChild GroupMemorySignal BlockingMemoryStop MemoryStopDoesNotReap ReportWithoutMemoryCheck ReportOutsideMemoryCheck UncheckedCompleteLine ReadPastOverlongLine UnboundedUnfinishedLine ReadAfterOverlongStream UnboundedYamlBlock UncountedBlockLine UncountedBlockOpening LargeHeldLine GrowingStreamTail UnboundedDigestTail OverlongTestKeepsGoing)
+        qw(UnboundedMeasurementProcess UnboundedMeasurementContainer OvercommittedMeasurementContainer DeferredMemoryObservation MemoryReadFailureDoesNotStopChild MemoryChangeDoesNotStopChild GroupMemorySignal BlockingMemoryStop MemoryStopDoesNotReap ReportWithoutMemoryCheck ReportOutsideMemoryCheck UncheckedCompleteLine ReadPastOverlongLine UnboundedUnfinishedLine ReadAfterOverlongStream UnboundedYamlBlock UncountedBlockLine UncountedBlockOpening LargeHeldLine GrowingStreamTail UnboundedDigestTail OverlongTestKeepsGoing)
       )
     {
         like $checker, qr/\Q$variant\E/, "$variant has a checked counterexample";

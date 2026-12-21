@@ -93,7 +93,7 @@ subtest 'each platform and the identity job check out the selected commit' => su
 subtest 'candidate tools stay out of the shared Actions cache' => sub {
     my @tools = map {
         grep { ( $_->{uses} || q{} ) =~ m{\Ajdx/mise-action@} }
-          $_->{steps}->@*
+          ( $_->{steps} || [] )->@*
     } values %$jobs;
     is scalar @tools,     2,       'the Linux build and macOS install use the pinned tools';
     is $_->{with}{cache}, 'false', 'the tool installation reads and writes no shared cache' for @tools;
@@ -121,8 +121,6 @@ subtest 'the candidate rejects a different version or checkout' => sub {
 };
 
 subtest 'the hosted gate builds and installs the selected distribution' => sub {
-    is [ sort keys %$jobs ], [qw(candidate macos release verified windows)],
-      'the archive is built, installed on three platforms and verified';
     is $jobs->{release}{needs}, 'candidate', 'the Linux build waits for the local checks';
     my @commands = map { $_->{run} } grep { ( $_->{run} || q{} ) =~ /\bmise\s/ } $jobs->{release}{steps}->@*;
     is \@commands, [ 'mise run setup', 'mise run proofs', 'mise run dist', 'mise run verify-install-linux' ],
@@ -130,6 +128,17 @@ subtest 'the hosted gate builds and installs the selected distribution' => sub {
     my ($install) = grep { ( $_->{run} || q{} ) eq 'mise run verify-install-linux' } $jobs->{release}{steps}->@*;
     is $install->{env}{TEST_MUTATION_DISTRIBUTION}, q{${{ steps.tested.outputs.archive }}},
       'Linux installs the named candidate archive';
+};
+
+subtest 'the hosted gate runs every pull request check on the selected commit' => sub {
+    is [ sort keys %$jobs ], [qw(candidate checks macos release verified windows)],
+      'the candidate is checked, and the archive is built, installed on three platforms and verified';
+    my $checks = $jobs->{checks} || {};
+    is $checks->{uses},      './.github/workflows/check.yml', 'the gate calls the pull request workflow';
+    is $checks->{needs},     'candidate',                     'the checks wait for the local release result';
+    is $checks->{with}{ref}, q{${{ needs.candidate.outputs.source_sha }}}, 'the checks read the verified candidate';
+    is $jobs->{verified}{needs}, '[candidate, release, macos, windows, checks]',
+      'all three platforms and the pull request checks gate the artifact';
 };
 
 subtest 'macOS installs the Linux archive by artifact ID and digest' => sub {
@@ -170,7 +179,6 @@ subtest 'Windows installs the Linux archive by artifact ID and digest' => sub {
 
 subtest 'the verified output waits for all platforms and names one immutable artifact' => sub {
     my $verified = $jobs->{verified} || {};
-    is $verified->{needs}, '[candidate, release, macos, windows]', 'all three platforms gate the artifact';
     for my $field (qw(source_sha version archive_name archive_sha256 artifact_id)) {
         is $workflow->{on}{workflow_call}{outputs}{$field}{value}, "\${{ jobs.verified.outputs.$field }}",
           "callers receive the verified $field";

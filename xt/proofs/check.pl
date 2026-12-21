@@ -1020,6 +1020,7 @@ my $memory_declaration = declarations('SelfMeasurementMemory.lean');
 for my $case (
     [ UnboundedMeasurementProcess       => 'perProcessLimitIsSourceBound', 'keptTestBytesFitTheAddressSpace' ],
     [ UnboundedMeasurementContainer     => 'aggregateLimitIsSourceBound' ],
+    [ OvercommittedMeasurementContainer => 'aggregateLimitIsSourceBound' ],
     [ DeferredMemoryObservation         => 'liveCounterPollingIsSourceBound' ],
     [ MemoryReadFailureDoesNotStopChild => 'readFailureStopIsSourceBound' ],
     [ MemoryChangeDoesNotStopChild      => 'changedCounterStopIsSourceBound' ],

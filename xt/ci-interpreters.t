@@ -83,8 +83,30 @@ for my $test ( @native, @maintained ) {
 my $tasks = TOML::Tiny::from_toml( Test::Mutation::Source::read_bytes('mise.toml') )->{tasks};
 is $tasks->{'check-ci-interpreters'}{run}, 'perl xt/bin/check-ci-interpreters',
   'the interpreter checks are available locally';
-ok scalar( grep { $_ eq 'mise run check-ci-interpreters' } $tasks->{'release-compatibility'}{run}->@* ),
-  'recording a release includes the interpreter matrix';
+subtest 'the hosted release gate can check the interpreter matrix on its candidate' => sub {
+    ok !scalar( grep { $_ eq 'mise run check-ci-interpreters' } $tasks->{'release-compatibility'}{run}->@* ),
+      'the local release leaves the interpreter matrix to the hosted release gate';
+    is $workflow->{on}{workflow_call}{inputs}{ref}{required}, 'true', 'a calling workflow names the commit to check';
+    like $workflow->{concurrency}{group}, qr/\binputs[.]ref\b/,
+      'checks of different commits share no concurrency group';
+    for my $job ( sort keys $workflow->{jobs}->%* ) {
+        my @checkouts =
+          grep { ( $_->{uses} || q{} ) =~ m{\Aactions/checkout@} } ( $workflow->{jobs}{$job}{steps} || [] )->@*;
+        is [ map { $_->{with}{ref} } @checkouts ], [q{${{ inputs.ref }}}],
+          "the $job job checks out the commit a caller names";
+    }
+};
+
+subtest 'a named commit reads and writes no shared Actions cache' => sub {
+    my @cached = grep { ( $_->{uses} || q{} ) =~ m{\A(?:jdx/mise-action|shogo82148/actions-setup-perl)@} }
+      map { ( $_->{steps} || [] )->@* } values $workflow->{jobs}->%*;
+    Gate::checked( 'cache-capable steps', scalar @cached, at_least => 3 );
+    for my $step (@cached) {
+        my $input = $step->{uses} =~ m{\Ajdx/mise-action@} ? 'cache' : 'enable-modules-cache';
+        is $step->{with}{$input}, q{${{ inputs.ref == '' }}},
+          "$input of $step->{uses} applies only to pull request and merge group events";
+    }
+};
 
 my $driver            = $workflow->{jobs}{driver} || {};
 my $driver_step       = $driver->{steps}[-1]      || {};

@@ -4,8 +4,8 @@ set -eu
 case "$#:$*" in
 0:)
 	task=measure
-	cpus=3
-	memory=4g
+	cpus=6
+	memory=8g
 	;;
 '3:prove -l xt/mutants')
 	task=corpus

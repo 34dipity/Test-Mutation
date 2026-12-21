@@ -70,8 +70,9 @@ theorem perProcessLimitIsSourceBound :
 
 theorem aggregateLimitIsSourceBound :
     SelfMeasurementMemoryRules.aggregateMemoryBound = true ∧
-      SelfMeasurementMemoryRules.containerMemoryBytes = 4294967296 ∧
-      SelfMeasurementMemoryRules.processAddressSpaceBytes <
+      SelfMeasurementMemoryRules.containerMemoryBytes = 8589934592 ∧
+      SelfMeasurementMemoryRules.measureProcessors *
+          SelfMeasurementMemoryRules.processAddressSpaceBytes <
         SelfMeasurementMemoryRules.containerMemoryBytes := by
   decide
 

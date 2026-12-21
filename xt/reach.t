@@ -175,8 +175,10 @@ my $release  = proves( commands( $tasks, 'release-gate' ) );
 my $isolated = proves( commands( $tasks, 'capture-isolation' ) );
 
 my $workflow = CPAN::Meta::YAML->read_string( slurp('.github/workflows/check.yml') )->[0];
-is [ sort keys $workflow->{on}->%* ], [qw(merge_group pull_request)],
-  'the fast checks run for pull requests and merge queues';
+subtest 'the fast checks have three callers' => sub {
+    is [ sort keys $workflow->{on}->%* ], [qw(merge_group pull_request workflow_call)],
+      'the fast checks run for pull requests, merge queues, and the release gate';
+};
 my $gate_job = $workflow->{jobs}{gate};
 my @runners  = @{ $gate_job->{strategy}{matrix}{include} || [] };
 my @groups   = map { [ commands( $tasks, $_->{task} ) ] } @runners;
@@ -216,15 +218,17 @@ cmp_ok $workflow->{jobs}{driver}{'timeout-minutes'} || 0, '>=', 45, 'each driver
 my ($run_group) =
   grep { defined $_->{env}{CHECK_TASK} && $_->{env}{CHECK_TASK} eq '${{ matrix.task }}' } $gate_job->{steps}->@*;
 is $run_group && $run_group->{run}, 'mise run "$CHECK_TASK"', 'each hosted job passes its assigned task as an argument';
-my $distribution = CPAN::Meta::YAML->read_string( slurp('.github/workflows/release-gate.yml') )->[0];
-is [ sort keys $distribution->{on}->%* ], [qw(workflow_call workflow_dispatch)],
-  'controllers and manual rehearsals run the release checks';
-my @mac     = grep { $_->{'runs-on'} =~ /\Amacos-/ } values $distribution->{jobs}->%*;
-my @install = grep {
-    scalar grep { installs_selected_distribution($_) }
-      $_->{steps}->@*
-} @mac;
-ok scalar @install, 'a macOS job installs the shared distribution';
+subtest 'the release gate installs the shared distribution on macOS beside its called checks' => sub {
+    my $distribution = CPAN::Meta::YAML->read_string( slurp('.github/workflows/release-gate.yml') )->[0];
+    is [ sort keys $distribution->{on}->%* ], [qw(workflow_call workflow_dispatch)],
+      'controllers and manual rehearsals run the release checks';
+    my @mac     = grep { defined $_->{'runs-on'} && $_->{'runs-on'} =~ /\Amacos-/ } values $distribution->{jobs}->%*;
+    my @install = grep {
+        scalar grep { installs_selected_distribution($_) }
+          $_->{steps}->@*
+    } @mac;
+    ok scalar @install, 'a macOS job installs the shared distribution';
+};
 
 my @driver_commands = driver_commands( $workflow->{jobs}{driver}{steps}->@* );
 my $driver          = proves(@driver_commands);

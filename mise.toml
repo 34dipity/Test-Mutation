@@ -96,11 +96,8 @@ run = [
 ]
 
 [tasks.shim-mutation]
-description = "Measure the installed shim with Perl 5.10, 5.14, and 5.18"
-run = [
-  "docker build --quiet --target shim --file xt/realworld/Dockerfile --tag test-mutation-shim-release .",
-  "docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 256 --cpus 2 --memory 1g --tmpfs /work:exec,size=512m,uid=1000,gid=1000,mode=0755 --tmpfs /tmp:exec,size=128m,mode=1777 --volume {{config_root}}:/repo:ro test-mutation-shim-release",
-]
+description = "Measure the installed shim with Perl 5.10, 5.14, and 5.18 at once"
+run = "sh xt/bin/measure-shim-interpreters"
 
 [tasks.release-gate]
 description = "Verify the complete self measurement, coverage, discovery, and pinned distributions"
@@ -127,9 +124,8 @@ description = "Run the local release gate and record its result on the candidate
 run = "sh xt/bin/record-release-check"
 
 [tasks.release-compatibility]
-description = "Verify supported shim interpreters, coverage, engine behavior, and pinned distributions"
+description = "Verify the shim on its oldest interpreters, coverage, engine behavior, and pinned distributions"
 run = [
-  "mise run check-ci-interpreters",
   "mise run shim-mutation",
   "mise run coverage",
   "mise run discover",

@@ -191,16 +191,24 @@ PERL
 my $LEAVE_GROUP = <<'PERL';
 {
     my $lease = register('the child of <<test>> that left the process group');
+    pipe my $left, my $leaving or die "pipe: $!";
     my $pid = fork;
     die "fork: $!" if !defined $pid;
     if ( !$pid ) {
+        close $left;
+        Time::HiRes::sleep( $ENV{DISCOVERY_LEAVE_DELAY} ) if $ENV{DISCOVERY_LEAVE_DELAY};
         setpgrp 0, 0;
+        close $leaving;
         open STDIN,  '<', '/dev/null';
         open STDOUT, '>', '/dev/null';
         open STDERR, '>', '/dev/null';
         Discovery::Registration::wait_for_release($lease, <<life>>);
         POSIX::_exit(0);
     }
+    close $leaving;
+    # The capture stops the process group when this test ends, so the test waits until the child has left it.
+    sysread $left, my $byte, 1;
+    close $left;
     close $lease or die "close fixture registration: $!";
 }
 PERL
