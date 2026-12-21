@@ -2860,9 +2860,9 @@ subtest 'self-measurement memory boundaries are source-bound proof obligations' 
         }
         like $memory_rules, qr/def processAddressSpaceBytes : Nat := 1073741824/,
           'the proof input preserves the per-process address-space limit';
-        like $memory_rules, qr/def containerMemoryBytes : Nat := 4294967296/,
+        like $memory_rules, qr/def containerMemoryBytes : Nat := 8589934592/,
           'the proof input preserves the aggregate container memory limit';
-        like $memory_rules, qr/def measureProcessors : Nat := 3\n/,
+        like $memory_rules, qr/def measureProcessors : Nat := 6\n/,
           'the proof input keeps the processors of the measurement';
         like $memory_rules, qr/def tapHeldBytes : Nat := \Q${\ Test::Mutation::Tap::held_bytes() }\E\n/,
           'the proof input keeps the bound of the TAP reader';
