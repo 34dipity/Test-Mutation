@@ -357,13 +357,13 @@ SH
         open my $run, q{-|}, 'sh', $launcher or die "start the shim launcher: $!";
         my $output = do { local $/ = undef; readline $run };
         close $run;
-        my $status = $? >> 8;
+        my $exit = $? >> 8;
         chdir $previous or die "return to $previous: $!";
-        return ( $status, $output, Test::Mutation::Source::read_bytes($shim_log) );
+        return ( $exit, $output, Test::Mutation::Source::read_bytes($shim_log) );
     };
 
-    my ( $status, $output, $starts ) = $measure->();
-    is $status, 0, 'three passing interpreters pass the task';
+    my ( $passed, $output, $starts ) = $measure->();
+    is $passed, 0, 'three passing interpreters pass the task';
     is [ $output =~ /^measured (\S+)$/mg ], [qw(5.10.1 5.14.4 5.18.4)],
       'every interpreter finishes after all three start, and its output stays whole in a fixed order';
     unlike $output, qr/^alone /m, 'no interpreter waits for the others to finish';
