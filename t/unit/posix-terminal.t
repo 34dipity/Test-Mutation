@@ -141,6 +141,18 @@ subtest 'a complete frame that waits at the deadline is a reply' => sub {
     alarm 0;
     is $startup, { kind => 'frame', frame => $frame },
       'the startup guard reads a waiting frame once more after its deadline';
+
+    my @stops;
+    no warnings 'redefine';
+    local *Test::Mutation::Pool::Posix::_stop_session_supervisor = sub ($pid) {    ## no critic (Variables::ProtectPrivateVars)
+        push @stops, $pid;
+        return { kind => 'reaped', status => 0 };
+    };
+    syswrite( $driver,  'R' ) == 1                or die "queue a driver release: $!";
+    syswrite( $session, $frame ) == length $frame or die "write the second startup frame: $!";
+    is [ $guard_frame->( $custodian, $guard, 42, Local::ExpiredClock->new ), \@stops ],
+      [ { kind => 'frame', frame => $frame }, [] ],
+      'a driver byte that waits at the deadline leaves the waiting frame to the reply';
 };
 
 subtest 'terminal release waits for both the driver and the exact session' => sub {

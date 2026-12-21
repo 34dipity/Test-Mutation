@@ -344,10 +344,11 @@ sub _raise_guard_session_error ( $primary, $cleanup ) {
 sub _guard_startup_frame ( $driver, $session, $pid, $clock ) {
     my $until  = $clock->now + $STARTUP_SECONDS;
     my $events = IO::Select->new( $driver, $session );
+    my $frames = IO::Select->new($session);
     my $frame  = q{};
     while ( length($frame) < $REPLY_SIZE ) {
         my $remaining = $until - $clock->now;
-        my $ready     = $remaining > 0 ? $clock->wait_for( $events, $remaining ) : [ $events->can_read(0) ];
+        my $ready     = $remaining > 0 ? $clock->wait_for( $events, $remaining ) : [ $frames->can_read(0) ];
         if ( $remaining <= 0 && !@$ready ) {
             _reply( $driver, 0, 0, Errno::ETIMEDOUT() );
             my $stopped = _stop_session_supervisor($pid);
