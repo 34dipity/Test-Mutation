@@ -1,0 +1,30 @@
+#!/bin/sh
+set -eu
+
+root=$(git rev-parse --show-toplevel)
+cd "${root}"
+docker build --quiet --target shim --file xt/realworld/Dockerfile --tag test-mutation-shim-release . >/dev/null
+logs=$(mktemp -d)
+trap 'rm -rf -- "${logs}"' EXIT
+
+set --
+for version in 5.10.1 5.14.4 5.18.4; do
+	docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+		--pids-limit 256 --cpus 2 --memory 1g \
+		--tmpfs /work:exec,size=512m,uid=1000,gid=1000,mode=0755 --tmpfs /tmp:exec,size=128m,mode=1777 \
+		--volume "${root}:/repo:ro" test-mutation-shim-release "${version}" >"${logs}/${version}" 2>&1 &
+	set -- "$@" "${version}:$!"
+done
+
+status=0
+for job; do
+	version=${job%%:*}
+	code=0
+	wait "${job#*:}" || code=$?
+	cat -- "${logs}/${version}"
+	if [ "${code}" -ne 0 ]; then
+		echo "The shim measurement failed on Perl ${version} with status ${code}."
+		status=1
+	fi
+done
+exit "${status}"

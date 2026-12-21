@@ -321,6 +321,64 @@ SH
     is run_in_project( 'sh', $script )->[0], 19, 'the gate rejects the container failure';
 };
 
+subtest 'the shim measurement runs its three interpreters at once and rejects each failure' => sub {
+    my $tasks = TOML::Tiny::from_toml( Test::Mutation::Source::read_bytes('mise.toml') )->{tasks};
+    is $tasks->{'shim-mutation'}{run}, 'sh xt/bin/measure-shim-interpreters',
+      'the release task starts the parallel shim launcher';
+    my $fake = write_file( "$scratch/shim-bin/docker", <<'SH' );
+#!/bin/sh
+set -eu
+case "$1" in
+    build) printf '%s\n' 'sha256:shim' ;;
+    run)
+        for version; do :; done
+        printf 'start %s\n' "$*" >> "$SHIM_LOG"
+        waited=0
+        while [ "$(grep -c '^start ' "$SHIM_LOG")" -lt 3 ]; do
+            waited=$((waited + 1))
+            if [ "$waited" -gt 200 ]; then printf 'alone %s\n' "$version"; exit 9; fi
+            sleep 0.05
+        done
+        printf 'measured %s\n' "$version"
+        if [ "${FAIL_VERSION:-}" = "$version" ]; then exit 7; fi ;;
+    *) exit 2 ;;
+esac
+SH
+    chmod oct '755', $fake or die "make $fake executable: $!";
+    my $launcher = Cwd::abs_path('xt/bin') . '/measure-shim-interpreters';
+    my $measure  = sub ( $fail = q{} ) {
+        my $shim_log = "$scratch/shim-starts";
+        write_file( $shim_log, q{} );
+        local $ENV{PATH}         = "$scratch/shim-bin:$ENV{PATH}";
+        local $ENV{SHIM_LOG}     = $shim_log;
+        local $ENV{FAIL_VERSION} = $fail;
+        my $previous = Cwd::getcwd();
+        chdir $project or die "enter $project: $!";
+        open my $run, q{-|}, 'sh', $launcher or die "start the shim launcher: $!";
+        my $output = do { local $/ = undef; readline $run };
+        close $run;
+        my $status = $? >> 8;
+        chdir $previous or die "return to $previous: $!";
+        return ( $status, $output, Test::Mutation::Source::read_bytes($shim_log) );
+    };
+
+    my ( $status, $output, $starts ) = $measure->();
+    is $status, 0, 'three passing interpreters pass the task';
+    is [ $output =~ /^measured (\S+)$/mg ], [qw(5.10.1 5.14.4 5.18.4)],
+      'every interpreter finishes after all three start, and its output stays whole in a fixed order';
+    unlike $output, qr/^alone /m, 'no interpreter waits for the others to finish';
+    for my $setting ( '--cpus 2', '--memory 1g', '--read-only', '--network none', '--cap-drop ALL', ':/repo:ro' ) {
+        is scalar( () = $starts =~ /\Q$setting\E/g ), 3, "each container receives $setting";
+    }
+
+    my ( $failed, $report ) = $measure->('5.14.4');
+    isnt $failed, 0, 'one failed interpreter rejects the task';
+    like $report, qr/^The shim measurement failed on Perl 5[.]14[.]4 with status 7[.]$/m,
+      'the task names the failed interpreter and its status';
+    is [ $report =~ /^measured (\S+)$/mg ], [qw(5.10.1 5.14.4 5.18.4)],
+      'a failure still reports the output of every interpreter';
+};
+
 subtest 'the quoted temporary directory holds a space and an apostrophe' => sub {
     my $wrapper = Cwd::abs_path('xt/bin') . '/run-in-quoted-temporary-directory';
     my $base    = PhysicalPath::temporary();

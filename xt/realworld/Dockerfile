@@ -88,7 +88,8 @@ RUN useradd --home-dir /work/home --no-create-home --shell /bin/sh --uid 1000 te
 ENV HOME=/work/home TMPDIR=/work/tmp
 USER 1000:1000
 WORKDIR /repo
-CMD ["sh", "-ec", "mkdir -p /work/tmp /work/home; for version in 5.10.1 5.14.4 5.18.4; do perl -I/opt/mutation/lib/perl5 xt/bin/measure-shim \"${version%.*}\" \"/usr/local/bin/perl$version\"; done"]
+ENTRYPOINT ["sh", "-ec", "mkdir -p /work/tmp /work/home; for version in \"$@\"; do perl -I/opt/mutation/lib/perl5 xt/bin/measure-shim \"${version%.*}\" \"/usr/local/bin/perl$version\"; done", "sh"]
+CMD ["5.10.1", "5.14.4", "5.18.4"]
 
 FROM ${CHECK_PERL} AS check-shim
 ARG CHECK_PERL
