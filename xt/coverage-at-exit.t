@@ -18,7 +18,7 @@ sub write_file ( $path, $text ) {
     return;
 }
 
-sub runs_from ($directory) {
+sub runs_from ( $directory, $ending = 'exec' ) {
     my $scratch = File::Temp::tempdir( CLEANUP => 1 );
     File::Path::make_path( "$scratch/$directory", "$scratch/lib" );
     write_file( "$scratch/lib/Spawn.pm", <<'PERL' );
@@ -26,10 +26,11 @@ package Spawn;
 use v5.36;
 use POSIX ();
 
-sub run () {
+sub run ($ending) {
     my $pid = fork;
     die "fork: $!" unless defined $pid;
     if ( !$pid ) {
+        exit 0 if $ending eq 'exit';
         exec { $^X } $^X, '-e', '1' or POSIX::_exit(127);
     }
     waitpid $pid, 0;
@@ -38,7 +39,7 @@ sub run () {
 
 1;
 PERL
-    write_file( "$scratch/$directory/spawn.t", "use lib 'lib';\nuse Spawn;\nexit( Spawn::run() ? 1 : 0 );\n" );
+    write_file( "$scratch/$directory/spawn.t", "use lib 'lib';\nuse Spawn;\nexit( Spawn::run('$ending') ? 1 : 0 );\n" );
     local $ENV{DEVEL_COVER_OPTIONS} = "-db,$scratch/cover_db,-silent,1,-ignore,.,+select,(?:^|/)lib/Spawn[.]pm\$";
     my $pid = fork;
     die "fork: $!" unless defined $pid;
@@ -70,6 +71,10 @@ subtest 'a forked child skips its run before an exec only under a named director
     is runs_from('t/unit'), 2, 'a forked child of another test still writes its run before its exec';
 };
 
+subtest 'a forked child that exits writes its run under a named directory' => sub {
+    is runs_from( 't/e2e', 'exit' ), 2, 'a forked child of an end-to-end test keeps the run of its own exit';
+};
+
 subtest 'a process that the test starts keeps Devel::Cover without the module' => sub {
     my $scratch = File::Temp::tempdir( CLEANUP => 1 );
     local $ENV{HARNESS_PERL_SWITCHES} = "-MDevel::Cover -Mlib=$tools -MCoverageAtExit=t/e2e";
@@ -82,6 +87,6 @@ subtest 'a process that the test starts keeps Devel::Cover without the module' =
     is $inherited, '-MDevel::Cover', 'a nested prove in a fixture project cannot fail to load the module';
 };
 
-Gate::checked( 'coverage runs of forked children', $counted, at_least => 3 );
+Gate::checked( 'coverage runs of forked children', $counted, at_least => 5 );
 
 done_testing;
