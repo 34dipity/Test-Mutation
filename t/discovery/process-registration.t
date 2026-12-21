@@ -92,6 +92,7 @@ subtest 'the independent check detects the saboteur and the actual detached zoo 
     {
         no warnings 'redefine';
         local *BoundedProcessCapture::adopt_descendants = sub { return 0 };    ## no critic (Variables::ProtectPrivateVars)
+        local $ENV{DISCOVERY_LEAVE_DELAY} = 1;
         for my $name (@members) {
             my @command = ( $^X, "-I$root/lib", "$root/$built->{$name}{test}" );
             my $result  = capture_owned_process(
