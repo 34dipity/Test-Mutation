@@ -86,6 +86,20 @@ subtest 'the release call verifies the selected source without a publication cre
     cmp_ok $job->{'timeout-minutes'}, '>=', 120, 'the publisher can wait for the CPAN Index';
 };
 
+subtest 'a merged release proposal passes the pull request checks before its tag' => sub {
+    my $jobs   = YAML::PP->new( schema => ['Failsafe'] )->load_file('.github/workflows/release-please.yml')->{jobs};
+    my $checks = $jobs->{checks} || {};
+    is $checks->{uses},      './.github/workflows/check.yml', 'the proposal workflow calls the pull request checks';
+    is $checks->{with}{ref}, '${{ github.sha }}',             'the checks read the merged release commit';
+    like $checks->{if}, qr{github[.]event[.]pull_request[.]merged}, 'only a merged proposal runs the checks';
+    my $prepare = $jobs->{prepare};
+    is $prepare->{needs}, 'checks', 'the tag and draft wait for the checks';
+    like $prepare->{if}, qr{!cancelled[(][)]}, 'a skipped check leaves the proposal update to its condition';
+    like $prepare->{if}, qr{needs[.]checks[.]result == 'success' &&}, 'a merged proposal needs passing checks';
+    like $prepare->{if}, qr{github[.]event_name != 'pull_request' && needs[.]checks[.]result == 'skipped'},
+      'a push to main updates the proposal without the checks';
+};
+
 subtest 'publication rejects a mismatched source or distribution artifact' => sub {
     my ($checkout) = grep { exists $_->{uses} && $_->{uses} =~ m{\Aactions/checkout@} } @steps;
     is $checkout->{with}{ref},                   '${{ github.sha }}', 'publication code comes from protected main';
