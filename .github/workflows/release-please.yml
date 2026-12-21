@@ -13,13 +13,30 @@ permissions:
   statuses: read  # Verify the local release result before creating a tag.
 
 jobs:
-  prepare:
-    name: Prepare the distribution release
+  checks:
+    name: Run the pull request checks on the merged proposal
     if: >-
+      github.event_name == 'pull_request' &&
       github.ref == 'refs/heads/main' &&
       github.ref_protected == true &&
-      (github.event_name != 'pull_request' ||
-      (github.event.pull_request.merged &&
+      github.event.pull_request.merged &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.head.ref == 'release-please--branches--main' &&
+      github.event.pull_request.user.type == 'Bot'
+    uses: './.github/workflows/check.yml'  # zizmor: ignore[self-repository]
+    with:
+      ref: ${{ github.sha }}
+
+  prepare:
+    name: Prepare the distribution release
+    needs: checks
+    if: >-
+      !cancelled() &&
+      github.ref == 'refs/heads/main' &&
+      github.ref_protected == true &&
+      (github.event_name != 'pull_request' && needs.checks.result == 'skipped' ||
+      (needs.checks.result == 'success' &&
+      github.event.pull_request.merged &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.pull_request.head.ref == 'release-please--branches--main' &&
       github.event.pull_request.user.type == 'Bot'))
