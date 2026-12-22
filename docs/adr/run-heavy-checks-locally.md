@@ -26,7 +26,7 @@ Sharding repeats the setup in each shard.
 
 ## Consequences
 
-A release needs a reachable Windows machine.
+A release needs a Mac and a reachable Windows machine.
 Only the hosted job and installation use x86-64, so a fault there can reach `main`.
 
 ## Confirmation

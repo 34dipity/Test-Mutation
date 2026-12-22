@@ -31,4 +31,5 @@ macOS and Windows install the published files from another archive.
 
 Reject a release workflow unless verification reads the artifact by ID, SHA-256, and commit.
 Require each native check to skip dependency tests and exercise the installed driver.
+Record the local result only on macOS.
 Revisit when a platform fault passes the local checks.
