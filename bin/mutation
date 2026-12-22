@@ -48,6 +48,29 @@ Within the project, the report directory stores output digests in C<.test-mutati
 With C<--in-place>, write shard reports outside the project using C<--report-dir> so all shards measure the same inputs.
 C<mutation merge> reads each shard report under a shared lock of its directory, so the command needs permission to list and search that directory.
 
+=head1 PRINT A SAVED REPORT
+
+C<mutation report> prints the F<mutation.json> of the last run, or of a named file, and starts no test.
+The default form is Markdown for an issue or a pull request.
+
+    mutation report
+
+C<--as sarif> prints the Static Analysis Results Interchange Format (SARIF) 2.1.0, with one result for each undetected change.
+GitHub code scanning reads a file of that form.
+
+    mutation report --as sarif
+
+Save an earlier report to learn what the edits since then changed.
+
+    mutation run --report-dir earlier
+    mutation run
+    mutation report --compare earlier/mutation.json
+
+The comparison lists the new undetected changes, the ones that the tests detect now, and the ones that the edits removed.
+It recognizes a change whose line moved.
+The earlier report has to cover the whole project, so the command refuses the report of a selection, a shard, or an interrupted run.
+Leave out C<--compare> for an upload to code scanning, whose documentation names no support for the comparison states of SARIF.
+
 =head1 PROGRESS
 
 The active phase and the elapsed time go to standard error.
