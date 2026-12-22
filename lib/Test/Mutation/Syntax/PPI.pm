@@ -1463,7 +1463,9 @@ sub _scope ( $context, $element ) {
 
 sub _structure_sites ( $context, $node ) {
     _collection_site( $context, $node )
-      if $node->isa('PPI::Structure::Constructor') && $node->schildren && $node->finish;
+      if $node->isa('PPI::Structure::Constructor')
+      && $node->finish
+      && ( $node->schildren || $node->start->content eq '[' );
     if ( $node->isa('PPI::Structure::Condition') ) {
         my $keyword = $node->sprevious_sibling;
         _condition_site( $context, $keyword, $node )
@@ -1495,6 +1497,7 @@ sub _collection_site ( $context, $element ) {
         kind  => 'collection',
         start => $from,
         end   => $end,
+        role  => $element->isa('PPI::Structure') && !$element->schildren ? 'empty' : q{},
         scope => $scope,
         facts => { $element->isa('PPI::Token::QuoteLike::Words') ? _anchors( $context, $element ) : () }
     );

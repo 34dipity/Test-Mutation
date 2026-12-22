@@ -489,7 +489,7 @@ sub _regex_class ($site) {
 }
 
 sub _literal_collection ($site) {
-    return if $site->kind ne 'collection';
+    return if $site->kind ne 'collection' || $site->role eq 'empty';
     my ( $open, $inside, $close ) = $site->text =~ /\A((?:qw\s*)?.)(.*)(.)\z/s or return;
     return { replacement => $open . _blank($inside) . $close, description => 'emptied the collection literal' };
 }

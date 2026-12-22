@@ -237,6 +237,20 @@ subtest 'a local is a site of its word, or of the whole statement when nothing i
     is $texts->('local $x = 1;'), [], 'and neither does a word without a running statement';
 };
 
+subtest 'an empty array reference has a role of its own' => sub {
+    my $code = 'my $list = []; f( [ ], [1], {}, { a => 1 }, qw(), qw(a) ); $x->[0]; for ( @{ $y || [] } ) { g() }';
+    is summary( $code, 'collection' ),
+      [
+        [ '[]',         'empty' ],
+        [ '[ ]',        'empty' ],
+        [ '[1]',        q{} ],
+        [ '{ a => 1 }', q{} ],
+        [ 'qw(a)',      q{} ],
+        [ '[]',         'empty' ]
+      ],
+      'an empty hash and an empty list of words are no site';
+};
+
 subtest 'single-component v-strings are quoted in literal hash keys' => sub {
     my $code = <<'CODE';
 my %tags = (v1 => 'bare', v2_5 => 'underscored', v2.3 => 'dotted', (v4) => 'value', .1.2 => 'leading dot');

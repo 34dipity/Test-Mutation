@@ -65,6 +65,7 @@ How the text is used.
 An operator is C<binary>, C<unary>, or C<update>.
 A word is C<compound>, C<modifier>, C<control>, or C<call>.
 A part of a pattern is an C<anchor>, C<quantifier>, C<class>, trailing C<flag>, or inline C<modifier>.
+A collection without an element is C<empty>.
 
 =head2 scope
 
