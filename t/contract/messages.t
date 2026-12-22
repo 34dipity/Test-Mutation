@@ -253,6 +253,12 @@ subtest 'invalid generated code identifies the mutant and its source' => sub {
       'the terminal report includes the site, cause and function';
 };
 
+subtest 'a comparison names an earlier report that covers a part of the project' => sub {
+    is printed( [qw(report part.json --compare part.json)] ),
+      "mutation: cannot compare with part.json, because its run did not cover the whole project\n",
+      'the report of a shard is no base for a comparison';
+};
+
 subtest 'an unverified copied cache key reports an internal defect' => sub {
     my $root   = directory( 'input' => "measured\n" );
     my $config = Test::Mutation::Settings::of_call( { root => $root, cache => 1 } );
