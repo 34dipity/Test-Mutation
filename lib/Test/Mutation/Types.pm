@@ -7,6 +7,7 @@ use POSIX                  ();
 use Type::Utils            qw(as declare where);
 use Types::Common::Numeric qw(IntRange);
 use Types::Standard        qw(ArrayRef Bool Dict Enum HashRef InstanceOf Int Maybe Num Optional Str StrMatch Tuple);
+use Test::Mutation::Mutant::Refusal;
 use Test::Mutation::Status;
 
 our $VERSION = '0.001';
@@ -145,7 +146,7 @@ declare Rejected,
   as Dict [
     mutator => Str,
     line    => Int,
-    rule => Enum [qw(same-text line-count here-document declaration final-value unresolved-call same-result same-code)],
+    rule    => Enum [ Test::Mutation::Mutant::Refusal::rules()->@* ],
   ];
 
 declare Analysis,
@@ -214,7 +215,7 @@ C<Heredoc> holds four offsets of a here-document: the start and the end of its i
 C<Names> holds the subroutine names that the file resolves: each C<use> statement with its module and the names it imports, and the names the file declares.
 The statements stay apart because each one imports into the scope where it stands.
 
-C<Rejected> names a change that the generator refused, with the mutator, the line, and the rule.
+C<Rejected> names a change that the generator refused, with the mutator, the line, and the rule of L<Test::Mutation::Mutant::Refusal>.
 
 C<Analysis> is the result for one file: the sites, the suppressions, the places left out, the here-documents, the names, and the problem that kept the whole file from the analysis.
 
