@@ -3,6 +3,7 @@ use Test2::V0;
 use lib 't/e2e/lib', 't/lib';
 use PhysicalPath;
 use Fixture qw(run_fixture write_file);
+use Test::Mutation::Merge;
 
 my $project = PhysicalPath::temporary();
 write_file( "$project/lib/Small.pm",
@@ -46,6 +47,17 @@ MODULE
         'suppressed by a comment'
       ],
       'an entry, a comment with a reason, and a comment without one';
+};
+
+subtest 'shards form one result when they share their entries' => sub {
+    my $part = sub ( $number, @settings ) {
+        my ($result) = run_fixture( $project, shard => "$number/2", cache => 0, @settings );
+        return { name => "part$number", result => $result };
+    };
+    my $first   = $part->( 1, @entry );
+    my $refusal = qr/measurement inputs differ from part1, rerun every shard with the same inputs/;
+    like dies { Test::Mutation::Merge::merge( [ $first, $part->(2) ] ) }, $refusal, 'a shard without the entry';
+    ok lives { Test::Mutation::Merge::merge( [ $first, $part->( 2, @entry ) ] ) }, 'a shard with the same entry';
 };
 
 done_testing;

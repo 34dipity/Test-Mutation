@@ -571,6 +571,7 @@ sub _measurement_digest ( $run, $selection ) {
         $config->baseline_timeout,
         $config->timeout_factor,
         $config->timeout_floor,
+        Test::Mutation::Store::Key::digest( $config->suppress->@* ),
         ( map { Test::Mutation::Store::Key::digest(@$_) } $config->lib, $config->switch, $config->link ),
         map { ( $_, $tests{$_} ) } $selection->tests->@*
     );
