@@ -365,7 +365,8 @@ sub _run ( $invocation, $world ) {
     require Test::Mutation::Runner;
     my $config   = $invocation->{config};
     my $listener = _progress( $invocation, $world );
-    my $options  = { reports => 1, summary => $world->{env}{GITHUB_STEP_SUMMARY} };
+    $listener = _recorded( $config, $listener ) if $config->events;
+    my $options = { reports => 1, summary => $world->{env}{GITHUB_STEP_SUMMARY} };
     $options->{paths}                = $invocation->{paths}     if exists $invocation->{paths};
     $options->{detector_hints}       = $world->{detector_hints} if exists $world->{detector_hints};
     $options->{report_mutant_starts} = 1                        if exists $world->{measurement_observer};
@@ -410,6 +411,17 @@ sub _progress ( $invocation, $world ) {
     return $progress unless my $observe = $world->{measurement_observer};
     return sub ( $event, $data ) {
         $observe->( $event, $data );
+        return $progress->( $event, $data );
+    };
+}
+
+sub _recorded ( $config, $progress ) {
+    require Test::Mutation::Report::Events;
+    my $name   = $config->report_dir . '/events.jsonl';
+    my $path   = Test::Mutation::Tree::absolute( $name, $config->root );
+    my $record = Test::Mutation::Report::Events::listener( $path, $name );
+    return sub ( $event, $data ) {
+        $record->( $event, $data );
         return $progress->( $event, $data );
     };
 }

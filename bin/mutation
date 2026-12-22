@@ -86,6 +86,10 @@ Use the following setting to keep progress and reports plain.
 
     color = false
 
+C<--events> writes each event of the run as one line of JSON to F<events.jsonl> in the report directory.
+Another program can follow the run there, as C<tail -f mutation-report/events.jsonl> does.
+L<Test::Mutation::Report::Events> lists the events and their facts.
+
 =head1 GITHUB ACTIONS
 
 C<--github> writes workflow annotations to standard error.

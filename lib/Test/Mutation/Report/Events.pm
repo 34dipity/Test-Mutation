@@ -85,6 +85,28 @@ __END__
 
 Test::Mutation::Report::Events - write the events of a run as JSON Lines
 
+=head1 DESCRIPTION
+
+Each line of the file is a JSON object.
+C<event> names the event, C<time> counts the seconds since 1970, and the other keys are the facts of the event.
+
+    phase                       name
+    resolved                    files, mutants, and tests as counts
+    copy_started
+    copy_finished
+    baseline_test               test and passed
+    line_coverage_started       tests as a count
+    line_coverage_test          test and passed
+    line_coverage_finished
+    baseline_finished           failures, the tests that fail without a mutant
+    cache_verification_started  mutants, the ones that the run measures again to check the cache
+    mutant_finished             id, path, line, mutator, status, reason, test, and duration in seconds
+    finished                    total, valid, score, and counts of each status
+    report_written              path
+
+A line leaves out a fact without a value, such as the C<test> that detected a mutant when no test did.
+A later release may add events and facts.
+
 =head1 FUNCTIONS
 
 =head2 listener
