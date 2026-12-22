@@ -38,6 +38,8 @@ my @TESTS        = qw(
   t/e2e/cli-errors.t
   t/e2e/journeys.t
   t/e2e/library.t
+  t/e2e/memory-limit.t
+  t/e2e/run-events.t
   t/e2e/windows-exec.t
 );
 
