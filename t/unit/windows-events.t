@@ -25,7 +25,7 @@ sub wide_text ($bytes) {
 }
 
 sub exercise ( $execute, @results ) {
-    my ( @launch, @wait );
+    my ( @launch, @memory, @wait );
     my $port  = bless {}, 'WindowsEvents::Port';
     my $clock = bless { now => 10, step => 0, counts => [] }, 'WindowsEvents::Clock';
     no warnings qw(once redefine);
@@ -44,10 +44,11 @@ sub exercise ( $execute, @results ) {
         return;
     };
     local *Test::Mutation::Pool::Windows::_launch =
-      sub ( $got, $program, $path, $line, $env, $cwd, $witness, $relay, $input ) {
+      sub ( $got, $program, $path, $line, $env, $cwd, $witness, $relay, $input, $memory = undef ) {
         die 'wrong launch port'       if $got != $port;
         die 'unexpected native input' if defined $input;
         push @launch, [ ( map { wide_text($_) } $program, $path, $line, $env, $cwd ), $witness, $relay ];
+        push @memory, $memory;
         die 'unexpected launch' unless @results;
         my $next = shift @results;
         return ref($next) eq 'CODE' ? $next->() : @$next;
@@ -56,7 +57,7 @@ sub exercise ( $execute, @results ) {
     local $^O  = 'MSWin32';
     local %ENV = ( PATH => 'tools;C:\other', TM_REMOVE => 'present' );
     my $got = $execute->($clock);
-    return { result => $got, launched => \@launch, waits => \@wait, counts => $clock->{counts} };
+    return { result => $got, launched => \@launch, memory => \@memory, waits => \@wait, counts => $clock->{counts} };
 }
 
 sub job ( $exit, $pending, $out, $err ) {
@@ -197,6 +198,16 @@ subtest 'each failed launch completes independently' => sub {
       'the missing and inaccessible programs keep their own native errors';
     is $work, { spawns => 2 }, 'both attempts count';
     is $r->{counts}, [1], 'a failed launch opens no streams';
+};
+
+subtest 'the native call receives the memory limit of a task in bytes' => sub {
+    my @tasks = ( task(), task( memory => 3 ) );
+    my $run   = sub ($clock) {
+        run_tasks( $clock, sub { }, @tasks );
+    };
+    my $r = eval { exercise( $run, [ undef, 2 ], [ undef, 2 ] ) };
+    ok $r, 'the pool takes a task with a limit' or return;
+    is $r->{memory}, [ 0, 3 * 1024 ], 'and passes zero for a task without one';
 };
 
 subtest 'a child keeps empty values, embedded equals signs, and drive directories' => sub {

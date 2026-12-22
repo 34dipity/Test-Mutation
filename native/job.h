@@ -17,6 +17,7 @@ struct tm_process {
     HANDLE unregister_event;
     tm_process *cleanup_next;
     DWORD pid;
+    SIZE_T memory;
     BOOL stopped;
     BOOL cleanup_deferred;
     tm_stream streams[2];
@@ -490,6 +491,10 @@ tm_spawn(tm_process *process, HANDLE port, WCHAR *program, WCHAR *search, WCHAR 
     if (!process->job)
         return GetLastError();
     limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    if (process->memory) {
+        limits.BasicLimitInformation.LimitFlags |= JOB_OBJECT_LIMIT_PROCESS_MEMORY;
+        limits.ProcessMemoryLimit = process->memory;
+    }
     if (!SetInformationJobObject(process->job, JobObjectExtendedLimitInformation, &limits, sizeof(limits)))
         return GetLastError();
     if (relay) {
