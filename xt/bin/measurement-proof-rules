@@ -2192,8 +2192,13 @@ for my $case (
     [ PreparedTaskDropped         => runner => 'return $prepared if $prepared;',         'return if $prepared;' ],
     [ PublishedJobStaysUnfinished => runner => "        delete \$unfinished->{\$id};\n", q{} ],
     [
-        WaitingJobReplaced => runner => 'push $waiting{$test}->@*, { place => ++$drawn, job => $job };',
-        '$waiting{$test} = [ { place => ++$drawn, job => $job } ];'
+        WaitingJobReplaced => runner => 'push $waiting{$test}->@*, { place => ++$drawn, mutant => $job->{mutant} };',
+        '$waiting{$test} = [ { place => ++$drawn, mutant => $job->{mutant} } ];'
+    ],
+    [ WaitingMutantPassedOver => runner => 'return $inventory->( $next->{mutant} );', 'return $inventory->();' ],
+    [
+        AnotherMutantPrepared => runner => 'while ( !defined $mutant && $position < @$mutants ) {',
+        'while ( $position < @$mutants ) {'
     ],
     [
         InterruptionForgetsWaitingJobs => runner => '_pending_jobs( $next_job, $entries, values %unfinished );',

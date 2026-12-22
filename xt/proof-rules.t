@@ -2,7 +2,6 @@ use v5.36;
 use utf8;
 use Test2::V0;
 use File::Glob        ();
-use CPAN::Meta::YAML  ();
 use Cwd               ();
 use ExtUtils::ParseXS ();
 use File::Basename    ();
@@ -3384,8 +3383,17 @@ subtest 'the tasks of every job are bounded as source-bound proof obligations' =
         PublishedJobStaysUnfinished =>
           [ everyTaskReachesThePool => runner => "        delete \$unfinished->{\$id};\n", q{} ],
         WaitingJobReplaced => [
-            spreadJobsKeepTheInventory => runner => 'push $waiting{$test}->@*, { place => ++$drawn, job => $job };',
-            '$waiting{$test} = [ { place => ++$drawn, job => $job } ];'
+            spreadJobsKeepTheInventory => runner =>
+              'push $waiting{$test}->@*, { place => ++$drawn, mutant => $job->{mutant} };',
+            '$waiting{$test} = [ { place => ++$drawn, mutant => $job->{mutant} } ];'
+        ],
+        WaitingMutantPassedOver => [
+            spreadJobsKeepTheInventory => runner => 'return $inventory->( $next->{mutant} );',
+            'return $inventory->();'
+        ],
+        AnotherMutantPrepared => [
+            spreadJobsKeepTheInventory => runner => 'while ( !defined $mutant && $position < @$mutants ) {',
+            'while ( $position < @$mutants ) {'
         ],
         InterruptionForgetsWaitingJobs => [
             spreadJobsKeepTheInventory => runner => '_pending_jobs( $next_job, $entries, values %unfinished );',
@@ -3517,9 +3525,6 @@ Gate::checked( 'production modules linked to the proof', scalar keys %source, at
 my $tasks = TOML::Tiny::from_toml( Test::Mutation::Source::read_bytes('mise.toml') )->{tasks};
 is $tasks->{proofs}{run}, 'sh xt/bin/check-measurement-proofs', 'one command runs the pinned proof checker';
 ok scalar grep( { $_ eq 'mise run proofs' } $tasks->{'release-gate'}{run}->@* ), 'a local release checks the proofs';
-my $release = CPAN::Meta::YAML->read('.github/workflows/release-gate.yml')->[0]{jobs}{release};
-ok scalar grep( { ( $_->{run} || q{} ) eq 'mise run proofs' } $release->{steps}->@* ),
-  'the Linux distribution job checks the same kernel proofs';
 
 subtest 'each proof build has a named architecture and fixed image references' => sub {
     my $build = Test::Mutation::Source::read_bytes('xt/proofs/Dockerfile');

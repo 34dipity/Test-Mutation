@@ -1257,6 +1257,8 @@ for my $case (
     [ PreparedTaskDropped              => 'idleQueueStartsATask',      'everyTaskReachesThePoolIsSourceBound' ],
     [ PublishedJobStaysUnfinished      => 'idleQueueStartsATask',      'everyTaskReachesThePoolIsSourceBound' ],
     [ WaitingJobReplaced               => 'everyJobIsTakenOnce',       'spreadJobsKeepTheInventoryIsSourceBound' ],
+    [ WaitingMutantPassedOver          => 'everyJobIsTakenOnce',       'spreadJobsKeepTheInventoryIsSourceBound' ],
+    [ AnotherMutantPrepared            => 'everyJobIsTakenOnce',       'spreadJobsKeepTheInventoryIsSourceBound' ],
     [ InterruptionForgetsWaitingJobs   => 'everyJobIsTakenOnce',       'spreadJobsKeepTheInventoryIsSourceBound' ],
     [ IndexAdvancesInDeadCode          => 'tasksOfEveryJobAreBounded', 'recordAdvancesTheIndexIsSourceBound' ],
     [ AnotherTestReachesTheTask        => 'tasksOfEveryJobAreBounded', 'resultFollowsItsTaskIsSourceBound' ],

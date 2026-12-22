@@ -4803,7 +4803,7 @@ my %JOB_REVIEWED = (
         _execute_jobs                   => '1695a69c0f13b2a91ee9597cee8c49c299593be37255758e780e749b0e433f3e',
         _fresh_job                      => 'ad490cc8d58accea726debd5cdbfd3acc5954ab47cfff8f87d2abd1b885f8bcb',
         _loaded_read_operands           => 'ed1cfd93609f268ffd5eb5d7c472aae1e6fd175af0c02b83ac381cd03f3d1f33',
-        _measurement_jobs               => '552ac45f555e2e7094795eed5491acce156ff2d5f39a2ce443e63981a9258bf8',
+        _measurement_jobs               => 'cacb2a1bbc1390205a0e3fcad8cd59afcf339f7a6be63240485ac211ef368413',
         _new_copy                       => '772fb81bd7602ec8696f9a4799fd488755a5f6ff17c44129550ee6374b0b84a9',
         _next_code                      => '259fb6e77b19a58d5765ee171954d45967b3e1f8ebf97cd3e28891549eac474e',
         _next_test                      => '7d52d7d1bfbe998fb8eb737e69dba1b6f3f7da23ea8129966a0b160e4615a5d9',
@@ -4813,7 +4813,7 @@ my %JOB_REVIEWED = (
         _remember_compiler_inputs       => '2d58b6c94a1fdad4cec45a18dbad1d1e7cb681c70a5e7297c4cdd2b00bb60e17',
         _save_observation               => '53d33f3e2cba55d4803e22ae2982040728df01849ab5dbe30c1b33062f236d6d',
         _scheduled_result               => 'cddb59b8e701cd26865a06ccdcf02fac9eb69e2172dfd1d038808bc3b7d832d2',
-        _spread_jobs                    => 'bcf510d6ccc57c6dc846489a37dbdc92a71184df8787cb4e035fce4710606c07',
+        _spread_jobs                    => '2b18b4e56bf74333f2ec9ba2b1a750856c76bfcb530bb6eae9fb5213dde24dac',
         _start_job                      => '613d53ce4c29a0de858f5f6174cb7151ef9867f1fe689f5fee43aa092d795fbc',
         _take_ready                     => 'd9ce69e2d5688536515afb502427475e165642ff01b5d6d95746ddbbda32e13f',
         _test_task                      => '191a2bd10f233fe3d7de67b407ddc6b1cac608cf9cd814be766c4b6824d5ed10',
@@ -5409,11 +5409,20 @@ sub job_progress_lean (%source) {
                 q[{my$active=$schedule->{active};my(%waiting,$drawn);my$idle=sub($test){return0if$active->{$test};]
                   . q[return!$rules||!grep{!_may_overlap($schedule,$rules,$test,$_)}keys$active->%*;};]
                   . q[returnsub(){my@idle=grep{$idle->($_)}keys%waiting;while(!@idle&&(my$job=$inventory->())){]
-                  . q[my$test=$job->{detector}//$job->{tests}[0];return$jobunlessdefined$test;]
-                  . q[push$waiting{$test}->@*,{place=>++$drawn,job=>$job};push@idle,$testif$idle->($test);}]
+                  . q[my$test=$job->{detector}//$job->{tests}[0];return$jobif!defined$test||$idle->($test);]
+                  . q[push$waiting{$test}->@*,{place=>++$drawn,mutant=>$job->{mutant}};}]
                   . q[my($test)=sort{$waiting{$a}[0]{place}<=>$waiting{$b}[0]{place}}@idle?@idle:keys%waiting;]
                   . q[returnunlessdefined$test;my$next=shift$waiting{$test}->@*;]
-                  . q[delete$waiting{$test}unless$waiting{$test}->@*;return$next->{job};};}]
+                  . q[delete$waiting{$test}unless$waiting{$test}->@*;return$inventory->($next->{mutant});};}]
+            ],
+            [
+                ends => $body{_measurement_jobs},
+                q[returnsub($mutant=undef){while(!defined$mutant&&$position<@$mutants){]
+                  . q[my$next=$mutants->[$position++];$mutant=$nextunless$entries->{$next->id};}]
+                  . q[returnunlessdefined$mutant;my$tests=$tests_for->($mutant);]
+                  . q[my$hint=_eligible_detector($run->{rules},$tests,]
+                  . q[scalar_suggested_detector($run,$cache,$mutant,$tests,$sites));]
+                  . q[my$job=_fresh_job($mutant,$tests);$job->{detector}=$hintifdefined$hint;return$job;};}]
             ],
             [ ends => $body{_execute_jobs}, q[_pending_jobs($next_job,$entries,values%unfinished);return;}] ],
         ],
