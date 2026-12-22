@@ -1,21 +1,16 @@
 package Test::Mutation::Report::Comparison;
 use v5.36;
-use Types::Standard qw(ArrayRef Bool Dict Enum InstanceOf Maybe);
+use Types::Standard qw(ArrayRef Bool InstanceOf);
 use Type::Params    qw(signature_for);
 use Test::Mutation::Mutant::Fingerprint;
 use Test::Mutation::Status;
-use Test::Mutation::Types qw(Entry);
+use Test::Mutation::Types qw(Change);
 
 our $VERSION = '0.001';
 
 my $RESULT = InstanceOf ['Test::Mutation::Result'];
-my $CHANGE = Dict [
-    change => Enum [qw(new remaining detected suppressed removed undecided unmeasured)],
-    before => Maybe [Entry],
-    after  => Maybe [Entry],
-];
 
-signature_for changes => ( named => [ before => $RESULT, after => $RESULT ], returns => ArrayRef [$CHANGE] );
+signature_for changes => ( named => [ before => $RESULT, after => $RESULT ], returns => ArrayRef [Change] );
 
 sub changes ($arg) {
     my $after    = $arg->after;
@@ -61,8 +56,8 @@ sub _pairs ( $earlier, $later ) {
         }
     }
     my @gone = grep { !$_->{paired} } $earlier->@*;
-    return ( map { { before => $_->{partner}, after => $_->{entry} } } $later->@* ),
-      ( map { { before => $_->{entry}, after => undef } } @gone );
+    return ( map { { site => $_->{site}, before => $_->{partner}, after => $_->{entry} } } $later->@* ),
+      ( map { { site => $_->{site}, before => $_->{entry}, after => undef } } @gone );
 }
 
 sub _change ( $was, $is ) {
@@ -100,7 +95,7 @@ Among mutants on equal lines, the one with the same identifier comes first, and 
 
 =head2 changes
 
-Returns the C<change>, the entry C<before>, and the entry C<after> of each mutant that the comparison names.
+Returns the C<change>, the fingerprint of the C<site>, the entry C<before>, and the entry C<after> of each mutant that the comparison names.
 The mutants of the later report come first, each side in the order of its report.
 
 The change is C<new> or C<remaining> for a mutant that the later report leaves undetected.

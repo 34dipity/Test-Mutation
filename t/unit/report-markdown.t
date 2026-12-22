@@ -109,7 +109,7 @@ subtest 'a comparison lists what became of each change' => sub {
         [ new        => $killed,    $survived ],
         [ unmeasured => $uncovered, undef ],
     );
-    my @changes = map { { change => $_->[0], before => $_->[1], after => $_->[2] } } @pairs;
+    my @changes = map { { change => $_->[0], site => 'a site', before => $_->[1], after => $_->[2] } } @pairs;
     my $columns = "| ID | Location | Mutator | Change | Before | Now |\n| --- | --- | --- | --- | --- | --- |\n";
     my $cells   = "| 00000000000%d | lib/Sample.pm:%d:23 | arithmetic | replaced + with - | %s |\n";
     my $listed  = sub ( $heading, @rows ) {

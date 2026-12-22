@@ -83,4 +83,16 @@ subtest 'a report of a part leaves the changes outside it unmeasured' => sub {
       'a run with failing original tests measures no mutant';
 };
 
+subtest 'each change holds the fingerprint of its site' => sub {
+    my $before  = report( [ [ 'sub one { $_[0] + 1 }', 'Survived' ], [ 'sub two { $_[0] + 2 }', 'Survived' ] ] );
+    my $after   = report( [ [ 'sub two { $_[0] + 2 }', 'Survived' ] ] );
+    my $changes = Test::Mutation::Report::Comparison::changes( before => $before, after => $after );
+    my $sites   = sub ($result) {
+        my $text = $result->sources->{'lib/Sample.pm'};
+        return map { Test::Mutation::Mutant::Fingerprint::of_site( $_->{mutant}, $text ) } $result->entries->@*;
+    };
+    is [ map { $_->{site} } $changes->@* ], [ $sites->($after), ( $sites->($before) )[0] ],
+      'a pair shares one fingerprint, and a change that is gone keeps its own';
+};
+
 done_testing;

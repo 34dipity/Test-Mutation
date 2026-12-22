@@ -85,6 +85,7 @@ declare Entry,
 declare Change,
   as Dict [
     change => Enum [qw(new remaining detected suppressed removed undecided unmeasured)],
+    site   => Str,
     before => Maybe [Entry],
     after  => Maybe [Entry],
   ];
@@ -222,7 +223,7 @@ C<TestObservation> describes one test outcome and the evidence that the test loa
 C<Observations> keeps the outcomes in execution order and groups them by the first attempt and its confirmation.
 C<Entry> is the result of one mutant: the mutant, its status, the reason that its status calls for, a sentence about the case, the deciding test, the selected tests, the number of tests that ran, and the time they took.
 The verdict, the result, the reports, and the cache share these types, so a status outside the catalog or a reason of another status fails at the first of them.
-C<Change> names what became of a mutant between two reports, with its entry in each report that holds it.
+C<Change> names what became of a mutant between two reports, with the fingerprint of its site and its entry in each report that holds it.
 
 C<PathSelection> maps each selected source path to its inclusive line ranges.
 An empty list of ranges selects the whole file.
