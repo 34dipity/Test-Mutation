@@ -183,6 +183,7 @@ sub resolve ($arg) {
             read_only     => $arg->read_only,
             prefixes      => $prefixes,
             rules         => $rules,
+            entries       => _entries($config),
             version       => $version,
             paths         => $arg->identifiers && !@$prefixes ? {} : $paths,
             changed       => $changed,
@@ -421,21 +422,36 @@ sub _parser_versions () {
     return ( $PPI::VERSION, $PPIx::Regexp::VERSION );
 }
 
+sub _entries ($config) {
+    my @entries = map { Test::Mutation::Suppression::entry($_) } $config->suppress->@*;
+    $_->{paths} = Test::Mutation::Project::pattern_regex( $_->{pattern} ) for @entries;
+    return \@entries;
+}
+
+sub _directives_for ( $entries, $path ) {
+    return [ map { $_->{directive} } grep { $path =~ $_->{paths} } @$entries ];
+}
+
+sub _identity ( $rules, $file, $directives ) {
+    return Test::Mutation::Store::Key::digest( $rules, $file->@{qw(path digest)}, map { $_->{text} } @$directives );
+}
+
 sub _file_reader ( $config, $mutators, $options ) {
     my %chosen = map { $_->name => 1 } $mutators->@*;
     my $others = [ grep { !$chosen{ $_->name } } Test::Mutation::Mutator::Catalog::mutators()->@* ];
     my $store  = Test::Mutation::Store::path( $config, 0 );
     my $db     = $config->cache ? Test::Mutation::Store::read_database($store) : undef;
     return sub ( $batch, $visit ) {
-        my @identities =
-          map { Test::Mutation::Store::Key::digest( $options->{rules}, $_->@{qw(path digest)} ) } @$batch;
+        my @directives = map { _directives_for( $options->{entries}, $_->{path} ) } @$batch;
+        my @identities = map { _identity( $options->{rules}, $batch->[$_], $directives[$_] ) } keys @$batch;
         my $saved = $db ? Test::Mutation::Store::Analysis::read_files( $db, \@identities, $options->{prefixes} ) : {};
         for my $index ( keys @$batch ) {
             my ( $path, $source ) = $batch->[$index]->@{qw(path source)};
             my $identity = $identities[$index];
             my $file     = $saved->{$identity};
             unless ($file) {
-                $file = _analyze_file( $config, $source->(), $mutators, $others, $options->{version} );
+                my %rules = ( mutators => [ $mutators, $others ], perl => $options->{version} );
+                $file = _analyze_file( $config, $source->(), $directives[$index], \%rules );
                 push $options->{pending}->@*, [ $identity, $file ] if $config->cache && !$options->{read_only};
             }
             $visit->( $path, $source, $file );
@@ -518,7 +534,7 @@ sub _read_sources ( $config, $files, $mutators, $options, $sources, $visit ) {
     return \%digests;
 }
 
-sub _analyze_file ( $config, $source, $mutators, $others, $version ) {
+sub _analyze_file ( $config, $source, $directives, $rules ) {
     require Test::Mutation::Syntax::PPI;
     require Test::Mutation::Mutant::Generator;
     my $analysis = Test::Mutation::Syntax::PPI::analyze($source);
@@ -531,19 +547,21 @@ sub _analyze_file ( $config, $source, $mutators, $others, $version ) {
         mutants  => []
     };
     return $file if defined $analysis->{problem};
+    my $comments = $analysis->{suppressions};
+    my %covering = ( directives => [ @$directives, $comments->{directives}->@* ], refusals => $comments->{refusals} );
     my ( $generated, $judged ) = map {
         Test::Mutation::Mutant::Generator::generate(
             source   => $source,
-            analysis => $analysis,
+            analysis => { $analysis->%*, suppressions => \%covering },
             mutators => $_,
-            perl     => $version
+            perl     => $rules->{perl}
         );
-    } $mutators, $others;
+    } $rules->{mutators}->@*;
     $file->{mutants}  = $generated->{mutants};
     $file->{rejected} = $generated->{rejected};
     $file->{refusals} = Test::Mutation::Suppression::refusals(
         path           => $source->path,
-        suppression    => $analysis->{suppressions},
+        suppression    => $comments,
         mutants        => [ map { $_->{mutants}->@* } $generated, $judged ],
         require_names  => $config->suppress_require_names,
         require_reason => $config->suppress_require_reason,
