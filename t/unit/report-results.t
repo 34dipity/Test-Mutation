@@ -3,6 +3,7 @@ use Test2::V0;
 use lib 't/contract/lib';
 use Samples;
 use Test::Mutation::Report::Results;
+use Test::Mutation::Selection;
 
 subtest 'the caveats name what limits the conclusions from a result' => sub {
     my $caveats = Test::Mutation::Report::Results->can('caveats');
@@ -81,6 +82,45 @@ subtest 'an explanation names the reason, the reaching tests and the results of 
       'a test that did not load the mutant counts apart, and an attempt without a test has no line';
     is $explanation->( entry( 'NoCoverage', reason => 'unreached', covered_by => [] ) ),
       [ 'Reason: no test loaded the mutant', 'Reached by: no test' ], 'a change without a test has no attempt';
+};
+
+sub selected (%gaps) {
+    return Test::Mutation::Selection->new(
+        project        => '/project',
+        perl           => 'perl',
+        catalog_digest => 'none',
+        narrowed       => 0,
+        inventory      => { mutants => 0, digest => 'none' },
+        ( map { $_ => [] } qw(tests mutators mutants rejected unanalyzed) ),
+        ( map { $_ => {} } qw(left_out matches digests sources) ),
+        %gaps
+    );
+}
+
+subtest 'a selection names what the analysis made no mutant of' => sub {
+    my $omissions = Test::Mutation::Report::Results->can('omissions');
+    ok $omissions, 'the function exists' or return;
+    is $omissions->( selected() ), [], 'an analysis without a gap';
+    my %change  = ( path => 'lib/A.pm', mutator => 'negation', line => 1 );
+    my @refused = map { { rule => $_, %change } } qw(same-code declaration);
+    is $omissions->( selected( rejected => [ @refused, $refused[0] ] ) ),
+      [
+        '3 changes not made:',
+        '  1  the change removes a declaration that later code names',
+        '  2  another change compiles to the same code',
+      ],
+      'each reason stands once with its number of changes, in the order of the rules';
+    my @skipped = { path => 'lib/D.pm', problem => 'the parser finds no document' };
+    my %places  = ( 'lib/C.pm' => 2, 'lib/B.pm' => 1 );
+    is $omissions->( selected( rejected => [ $refused[1] ], left_out => \%places, unanalyzed => \@skipped ) ),
+      [
+        '1 change not made:',
+        '  1  the change removes a declaration that later code names',
+        'warning: lib/B.pm: the analysis left out 1 place, which has no mutant',
+        'warning: lib/C.pm: the analysis left out 2 places, which have no mutant',
+        'skipped lib/D.pm: the parser finds no document',
+      ],
+      'the places without a mutant and the skipped files follow by path';
 };
 
 done_testing;

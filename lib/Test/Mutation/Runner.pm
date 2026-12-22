@@ -454,14 +454,7 @@ sub _measure ( $run, $started ) {
     }
     $run->{narrowed} = $selection->narrowed;
     $run->{perl}     = $selection->perl;
-
-    for my $path ( sort keys $selection->left_out->%* ) {
-        my $count = $selection->left_out->{$path};
-        _warn( $run,
-            $count == 1
-            ? Test::Mutation::Message::warning( 'analysis-left-out-place',  path => $path )
-            : Test::Mutation::Message::warning( 'analysis-left-out-places', path => $path, count => $count ) );
-    }
+    _warn( $run, $_ ) for $selection->warnings->@*;
     $listener->(
         'analyzed',
         { mutants => scalar( $selection->mutants->@* ), files => scalar( keys %targets ), tests => scalar(@tests) }

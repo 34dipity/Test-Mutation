@@ -3,6 +3,7 @@ use v5.36;
 use List::Util      qw(sum0);
 use Types::Standard qw(ArrayRef Dict InstanceOf Int Maybe Num Str);
 use Type::Params    qw(signature_for);
+use Test::Mutation::Mutant::Refusal;
 use Test::Mutation::Outcome;
 use Test::Mutation::Score;
 use Test::Mutation::Status;
@@ -128,9 +129,23 @@ sub decision ( $result, $floor ) {
 signature_for notes => ( positional => [$RESULT], returns => ArrayRef [Str] );
 
 sub notes ($result) {
-    my @warnings = map { "warning: $_" } $result->warnings->@*;
-    my @skipped  = map { "skipped $_->{path}: $_->{problem}" } $result->problems->@*;
-    return [ @warnings, @skipped ];
+    return _noted( $result->warnings, $result->problems );
+}
+
+sub _noted ( $warnings, $problems ) {
+    return [ ( map { "warning: $_" } @$warnings ), map { "skipped $_->{path}: $_->{problem}" } @$problems ];
+}
+
+signature_for omissions => ( positional => [ InstanceOf ['Test::Mutation::Selection'] ], returns => ArrayRef [Str] );
+
+sub omissions ($selection) {
+    my %count;
+    $count{ $_->{rule} }++ for $selection->rejected->@*;
+    my @lines =
+      map { "  $count{$_}  " . Test::Mutation::Mutant::Refusal::reason($_) }
+      grep { $count{$_} } Test::Mutation::Mutant::Refusal::rules()->@*;
+    unshift @lines, counted( scalar $selection->rejected->@*, 'change' ) . ' not made:' if @lines;
+    return [ @lines, _noted( $selection->warnings, $selection->unanalyzed )->@* ];
 }
 
 signature_for caveats =>
@@ -200,6 +215,10 @@ Returns the measured outcome and the requested threshold decision.
 =head2 notes
 
 Returns the warnings of the run and the source files that it skipped, each with its reason.
+
+=head2 omissions
+
+Returns what the analysis of a selection made no mutant of: the number of refused changes under each reason, the files with places left out, and the skipped files.
 
 =head2 caveats
 

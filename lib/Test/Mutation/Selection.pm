@@ -5,6 +5,7 @@ use Digest::SHA     ();
 use Types::Standard qw(ArrayRef Bool Dict HashRef InstanceOf Int Str Undef);
 use Type::Params    qw(signature_for);
 use Test::Mutation::Error;
+use Test::Mutation::Message;
 use Test::Mutation::Types qw(ReportSelection);
 use Test::Mutation::Source;
 
@@ -36,6 +37,19 @@ signature_for analysis_rules_digest => ( method => 1, positional => [], returns 
 
 sub analysis_rules_digest ($self) {
     return $self->has_analysis_rules_digest ? $self->_analysis_rules_digest : $self->catalog_digest;
+}
+
+signature_for warnings => ( method => InstanceOf [__PACKAGE__], positional => [], returns => ArrayRef [Str] );
+
+sub warnings ($self) {
+    my @warnings;
+    for my $path ( sort keys $self->left_out->%* ) {
+        my $count = $self->left_out->{$path};
+        push @warnings, $count == 1
+          ? Test::Mutation::Message::warning( 'analysis-left-out-place', path => $path )
+          : Test::Mutation::Message::warning( 'analysis-left-out-places', path => $path, count => $count );
+    }
+    return \@warnings;
 }
 
 signature_for verify_copy => ( method => InstanceOf [__PACKAGE__], positional => [Str], returns => Undef );
@@ -100,6 +114,10 @@ Whether the measurement has an explicit selector and the matches for requested p
 The SHA-256 digest of the analyzed bytes for each source path.
 
 =head1 METHODS
+
+=head2 warnings
+
+Returns one sentence for each file whose analysis left places out, in the order of the paths.
 
 =head2 verify_copy
 
