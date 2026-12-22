@@ -50,9 +50,10 @@ sub _pairs ( $earlier, $later ) {
         my %waiting;
         push $waiting{ $_->{$key} }->@*, $_ for grep { !$_->{paired} } $earlier->@*;
         for my $side ( grep { !$_->{partner} } $later->@* ) {
-            my $partner = shift @{ $waiting{ $side->{$key} } || [] } or next;
-            $partner->{paired} = 1;
-            $side->{partner}   = $partner->{entry};
+            if ( my $partner = shift @{ $waiting{ $side->{$key} } || [] } ) {
+                $partner->{paired} = 1;
+                $side->{partner}   = $partner->{entry};
+            }
         }
     }
     my @gone = grep { !$_->{paired} } $earlier->@*;

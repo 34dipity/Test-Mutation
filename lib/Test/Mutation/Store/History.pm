@@ -97,13 +97,11 @@ WITH measured AS (
         ORDER BY coalesce(json_extract(prior.data, '$.measured'), seen.finished) DESC, seen.run DESC LIMIT 1
     )
 )
-SELECT latest.* FROM measured LEFT JOIN latest ON 1
+SELECT latest.* FROM measured CROSS JOIN latest
 SQL
-    return unless @$rows;
     my %entries;
     for my $row (@$rows) {
         my ( $id, $data, $finished ) = @$row;
-        next if !defined $id;
         my $facts = $JSON->decode($data);
         delete $facts->@{qw(lines measured)};
         $entries{$id} = { $facts->%*, mutant => $mutants{$id}, finished => $finished };
@@ -200,6 +198,6 @@ Returns the selected gaps and the identifiers of every remaining gap from one da
 =head2 entries
 
 Returns the latest matching entry of each requested mutant with its finish time.
-The result is undefined when the project has no indexed measurement.
+The result is empty for a project without a measurement and undefined without a saved history.
 
 =cut

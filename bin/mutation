@@ -70,8 +70,9 @@ Save an earlier report to learn what the edits since then changed.
     mutation run
     mutation report --compare earlier/mutation.json
 
-The comparison lists the new undetected changes, the ones that the tests detect now, and the ones that the edits removed.
+The comparison lists the new undetected changes, the ones that the tests detect now, and the ones that the later run no longer makes.
 It recognizes a change whose line moved.
+Keep the mutators of both runs the same, because every change of a mutator that the later run leaves out counts as gone.
 The earlier report has to cover the whole project, so the command refuses the report of a selection, a shard, or an interrupted run.
 Leave out C<--compare> for an upload to code scanning, whose documentation names no support for the comparison states of SARIF.
 

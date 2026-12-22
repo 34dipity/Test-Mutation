@@ -232,7 +232,7 @@ subtest 'looking for an unmeasured project skips unrelated history in a shared c
     my $cost = sub {
         return history_read_cost(
             sub { Test::Mutation::Store::History::entries( $absent, { $file => $source }, [$first] ) },
-            undef, 'the other projects supply no result for this checkout' );
+            {}, 'the other projects supply no result for this checkout' );
     };
     my $small = $cost->();
     $db->do(<<'SQL');
