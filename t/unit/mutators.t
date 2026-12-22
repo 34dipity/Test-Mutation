@@ -45,6 +45,9 @@ subtest 'a removed local lets a change outlive its scope' => sub {
     is changes( $code, 'local-removal', enable => ['@removal'] ), $removed, 'the group of removals holds the mutator';
     is changes( $code, 'local-removal' ),     [],                  'the default profile leaves each local in place';
     is changes( $code, 'statement-removal' ), [ [ 'g();', q{} ] ], 'and removes no statement that localizes';
+    my $blocks = "sub f {\n    return map { local \$x; } grep { local \$y } \@_;\n}\n";
+    is changes( $blocks, 'local-removal', profile => 'extended' ), [ [ 'local', q{} ], [ 'local', q{} ] ],
+      'the only statement of a map or grep block stays, because empty braces are a hash there';
     my @described = grep { $_->mutator eq 'local-removal' } mutants( $code, profile => 'extended' )->@*;
     is [ map { $_->description } @described ], [ ('removed local') x 3 ], 'the description names the word';
 };

@@ -1017,6 +1017,7 @@ sub _local_site ( $context, $word ) {
 sub _localizes_alone ( $context, $word ) {
     my $statement = $word->parent;
     return 0 if refaddr($statement) != refaddr( _running_statement( $context, $word ) );
+    return 0 if _is_whole_list_block($statement);
     my @words = grep { $_->isa('PPI::Token::Word') || $_->isa('PPI::Token::Operator') && $_->content ne '->' }
       $statement->schildren;
     return @words == 1;
