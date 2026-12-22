@@ -1571,6 +1571,11 @@ The C<extended> profile includes the mutator.
 Empties an array, hash, or word-list literal.
 The C<extended> profile includes the mutator.
 
+=item C<empty-collection>
+
+Puts an element into an empty array literal.
+The C<extended> profile includes the mutator.
+
 =item C<unary-minus>
 
 Removes a unary minus or the sign of a number.
@@ -1614,6 +1619,11 @@ The C<default> profile includes the mutator.
 =item C<close-removal>
 
 Removes a close or closedir statement.
+The C<extended> profile includes the mutator.
+
+=item C<local-removal>
+
+Removes local from a temporary value.
 The C<extended> profile includes the mutator.
 
 =item C<number-literal>
