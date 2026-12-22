@@ -15,15 +15,20 @@ my $called   = $yaml->load_file('.github/workflows/check-cpan-credential.yml');
 subtest 'only a protected main dispatch can read the independent credentials' => sub {
     is $workflow->{concurrency}{group}, 'release-credentials',  'concurrent credential checks share a queue';
     is $workflow->{concurrency}{'cancel-in-progress'}, 'false', 'a later dispatch allows the running checks to finish';
-    is [ sort keys %{ $workflow->{on} } ],             ['workflow_dispatch'],     'only a manual dispatch';
-    is [ sort keys %$jobs ],                           [qw(cpan release-please)], 'one job per credential';
+    is [ sort keys %{ $workflow->{on} } ], ['workflow_dispatch'],     'only a manual dispatch';
+    is [ sort keys %$jobs ],               [qw(cpan release-please)], 'one job per credential';
+    is [ sort keys %{ $called->{on} } ],   ['workflow_call'],         'the called check has no trigger of its own';
+    is $jobs->{cpan}{uses}, './.github/workflows/check-cpan-credential.yml',
+      'the rehearsal passes the token to a called workflow, as the publication does';
+    my %reader = ( 'release-please' => $jobs->{'release-please'}, cpan => $called->{jobs}{cpan} );
     for my $name ( sort keys %$jobs ) {
         my $job = $jobs->{$name};
-        is $job->{environment}, $name, 'the credential belongs to its environment';
         ok !exists $job->{needs}, 'a missing credential leaves the other check available';
         like $job->{if}, qr/github[.]ref == 'refs\/heads\/main'/, 'only main';
         like $job->{if}, qr/github[.]ref_protected/,              'the ref must have protection';
-        my ($fetch) = grep { ( $_->{uses} || q{} ) =~ m{\ADopplerHQ/secrets-fetch-action\@}i } @{ $job->{steps} };
+        is $reader{$name}{environment}, $name, 'the credential belongs to its environment';
+        my ($fetch) =
+          grep { ( $_->{uses} || q{} ) =~ m{\ADopplerHQ/secrets-fetch-action\@}i } @{ $reader{$name}{steps} };
         is $fetch->{with}{'doppler-token'},   q{${{ secrets.DOPPLER_TOKEN }}}, 'only the config service token';
         is $fetch->{with}{'inject-env-vars'}, 'false', 'secrets are limited to their consuming step';
     }
