@@ -24,8 +24,8 @@ A text diff maps lines across an edited neighbor, but a moved routine loses its 
 
 ## Consequences
 
-An edit next to an undetected change breaks its pair.
-The comparison then lists the change once as removed and once as new.
+An edit next to an undetected change breaks its pair, so the change counts as removed and as new.
+The changes of a mutator that only the earlier run chose count as removed.
 
 ## Confirmation
 
