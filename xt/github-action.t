@@ -94,7 +94,7 @@ subtest 'the rules reject an action that runs the text of an input or drops it' 
 
 subtest 'a job installs the command for itself and ends with the status of the measurement' => sub {
     my $ran     = performed();
-    my $install = '--notest --from https://cpan.metacpan.org --local-lib-contained TEMP/test-mutation';
+    my $install = '--notest --from https://cpan.metacpan.org --local-lib-contained TEMP/test-mutation --verbose';
     is $ran->{calls}, "$scratch: --version\n$checkout: $install .\n",
       'cpanm installs the directory of the action, whose absolute path it takes for a module name on Windows';
     is [ $ran->@{qw(exit output)} ], [ 3, "::group::Install Test::Mutation\n::endgroup::\nrun -C .\n$scratch\n" ],

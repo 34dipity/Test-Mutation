@@ -16,7 +16,7 @@ sub refuse ($reason) {
 
 STDOUT->autoflush(1);
 say '::group::Install Test::Mutation';
-my @install   = ( '--notest', '--from', 'https://cpan.metacpan.org', '--local-lib-contained', $prefix );
+my @install   = ( '--notest', '--from', 'https://cpan.metacpan.org', '--local-lib-contained', $prefix, '--verbose' );
 my $present   = system( 'cpanm', '--version' ) == 0;
 my $installed = $present && chdir( $ENV{GITHUB_ACTION_PATH} ) && system( 'cpanm', @install, q{.} ) == 0;
 say '::endgroup::';
