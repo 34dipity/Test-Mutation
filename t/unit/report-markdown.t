@@ -95,4 +95,44 @@ Next: mutation baseline
 MARKDOWN
 };
 
+subtest 'a comparison lists what became of each change' => sub {
+    my $result = Samples::result( statuses => [qw(Killed Survived Timeout Ignored NoCoverage)] );
+    my ( $killed, $survived, $timeout, $ignored, $uncovered ) = $result->entries->@*;
+    my @pairs = (
+        [ remaining  => $uncovered, $survived ],
+        [ unmeasured => $survived,  undef ],
+        [ new        => undef,      $uncovered ],
+        [ undecided  => $survived,  $timeout ],
+        [ detected   => $survived,  $killed ],
+        [ suppressed => $survived,  $ignored ],
+        [ removed    => $survived,  undef ],
+        [ new        => $killed,    $survived ],
+        [ unmeasured => $uncovered, undef ],
+    );
+    my @changes = map { { change => $_->[0], before => $_->[1], after => $_->[2] } } @pairs;
+    my $columns = "| ID | Location | Mutator | Change | Before | Now |\n| --- | --- | --- | --- | --- | --- |\n";
+    my $cells   = "| 00000000000%d | lib/Sample.pm:%d:23 | arithmetic | replaced + with - | %s |\n";
+    my $listed  = sub ( $heading, @rows ) {
+        return join q{}, "\n### $heading\n\n", $columns, map { sprintf $cells, $_->[0], $_->@* } @rows;
+    };
+    my $text = eval { Test::Mutation::Report::Markdown::render( $result, \@changes ) };
+    ok defined $text, 'the report takes the changes of a comparison' or return;
+    my ( $before_files, $behind_files ) = split /\n### Files\n/, $text;
+    is $before_files,
+      join( q{},
+        Test::Mutation::Report::Markdown::overview( $result, undef ),
+        $listed->( 'New undetected changes',        [ 5, '- | NoCoverage' ], [ 2, 'Killed | Survived' ] ),
+        $listed->( 'Changes without a verdict now', [ 3, 'Survived | Timeout' ] ),
+        $listed->( 'Changes that tests detect now', [ 1, 'Survived | Killed' ] ),
+        $listed->( 'Changes suppressed now',        [ 4, 'Survived | Ignored' ] ),
+        $listed->( 'Changes no longer present',     [ 2, 'Survived | -' ] ),
+        $listed->( 'Remaining undetected changes',  [ 2, 'NoCoverage | Survived' ] ) ),
+      'each change stands under its kind with both statuses';
+    like $behind_files, qr/\n- earlier changes not measured now: 2\n\nNext: mutation show 000000000005\n\z/,
+      'the notes count the changes without a later measurement, and the first new change is next';
+    my $equal = Test::Mutation::Report::Markdown::render( $result, [] );
+    like $equal,   qr/\nNext: mutation show 000000000002\n\z/, 'without a new change the result gives the next step';
+    unlike $equal, qr/### (?!Files)/,                          'equal reports have no section of changes and no notes';
+};
+
 done_testing;

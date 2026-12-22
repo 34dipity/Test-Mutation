@@ -2,7 +2,7 @@ package Test::Mutation::Types;
 use v5.36;
 use Type::Library -base,
   -declare =>
-  qw(Analysis Assessment Directive Dropped Entry Facts Heredoc Names Observations PathSelection PosixChildPid ReportSelection Reason Refusal Rejected StatusName Suppression TaskRecord TestObservation);
+  qw(Analysis Assessment Change Directive Dropped Entry Facts Heredoc Names Observations PathSelection PosixChildPid ReportSelection Reason Refusal Rejected StatusName Suppression TaskRecord TestObservation);
 use POSIX                  ();
 use Type::Utils            qw(as declare where);
 use Types::Common::Numeric qw(IntRange);
@@ -81,6 +81,13 @@ declare Entry,
     observations    => Optional [Observations],
   ],
   where { Test::Mutation::Status::fits( $_->{status}, $_->{reason} ) };
+
+declare Change,
+  as Dict [
+    change => Enum [qw(new remaining detected suppressed removed undecided unmeasured)],
+    before => Maybe [Entry],
+    after  => Maybe [Entry],
+  ];
 
 declare Facts,
   as Dict [
@@ -215,6 +222,7 @@ C<TestObservation> describes one test outcome and the evidence that the test loa
 C<Observations> keeps the outcomes in execution order and groups them by the first attempt and its confirmation.
 C<Entry> is the result of one mutant: the mutant, its status, the reason that its status calls for, a sentence about the case, the deciding test, the selected tests, the number of tests that ran, and the time they took.
 The verdict, the result, the reports, and the cache share these types, so a status outside the catalog or a reason of another status fails at the first of them.
+C<Change> names what became of a mutant between two reports, with its entry in each report that holds it.
 
 C<PathSelection> maps each selected source path to its inclusive line ranges.
 An empty list of ranges selects the whole file.
