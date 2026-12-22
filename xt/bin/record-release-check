@@ -26,6 +26,7 @@ status() {
 }
 
 status pending 'Running the local release gate'
+unset TEST_MUTATION_DISTRIBUTION
 if mise run release-gate; then
 	current=$(snapshot)
 	if [ "${current}" = "${candidate}" ]; then

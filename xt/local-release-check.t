@@ -41,7 +41,7 @@ case "$*" in
         fi
         exit "${GATE_EXIT:-0}" ;;
     'run release-gate')
-        printf 'run %s\n' "$(git rev-parse HEAD)" >> "$CHECK_LOG"
+        printf 'run %s%s\n' "$(git rev-parse HEAD)" "${TEST_MUTATION_DISTRIBUTION:+ with an archive}" >> "$CHECK_LOG"
         if [ -n "${CHANGE_FILE:-}" ]; then printf 'changed\n' >> source; fi
         exit "${GATE_EXIT:-0}" ;;
     *) exit 2 ;;
@@ -137,6 +137,10 @@ subtest 'the recording command rejects a host that cannot install the archive on
     my $refused = record();
     isnt $refused->[0], 0,   'another host cannot record a release check';
     is $refused->[1],   q{}, 'and it starts no gate and changes no status';
+};
+subtest 'the recording command ignores an archive that the environment names' => sub {
+    local $ENV{TEST_MUTATION_DISTRIBUTION} = 'earlier.tar.gz';
+    like record()->[1], qr/^run $commit$/m, 'so the gate installs the archive that it builds';
 };
 subtest 'the pre-push gate checks the same clean commit on every interpreter' => sub {
     my $task = TOML::Tiny::from_toml( Test::Mutation::Source::read_bytes('mise.toml') )->{tasks}{'check-ci'}{run};
