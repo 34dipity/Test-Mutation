@@ -227,7 +227,7 @@ subtest 'looking for an unmeasured project skips unrelated history in a shared c
     my $shared    = "$directory/cache";
     my $absent    = Test::Mutation::Settings::of_call( { root => $directory, cache_dir => $shared } );
     my $neighbor  = Test::Mutation::Settings::of_call( { root => $root,      cache_dir => $shared } );
-    Test::Mutation::Store::History::record( $neighbor, $empty, 1 );
+    Test::Mutation::Store::History::record( $neighbor, $whole, 1 );
     my $db   = Test::Mutation::Store::database( Test::Mutation::Store::path($absent) );
     my $cost = sub {
         return history_read_cost(
