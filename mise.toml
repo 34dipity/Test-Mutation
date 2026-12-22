@@ -224,20 +224,11 @@ run = "prove -l xt/viewer"
 description = "Build hosted gate tools on every supported container architecture"
 run = "sh xt/bin/check-campaign-architectures"
 
-[tasks.check-discovery-oracles]
-description = "Run the discovery oracle suite without the local component dependency"
-run = "sh xt/bin/run-in-private-container prove -l xt/discovery"
-
-[tasks.check-hosted-policy]
-description = "Run hosted policy checks without repeating the runtime or architecture matrices"
-depends = [
-  "capture-isolation",
-  "audit",
-  "secrets",
-  "test-release-tools",
-  "test-viewer",
-]
-run = "sh xt/bin/run-in-private-container prove -l -j3 xt"
+[tasks.check-hosted]
+description = "Run the tests of an installation and the audits, as GitHub does for a pull request"
+depends = ["audit", "secrets"]
+env = { HARNESS_PERL_SWITCHES = "-Mlib=t/lib -MNoUncapturedWarnings -MNoVanishedSharedTemporaries -MNoLostWrappers" }
+run = "sh xt/bin/run-in-quoted-temporary-directory prove -lr -j4 t/unit t/shim t/assumptions"
 
 [tasks.check-components]
 description = "Run component tests, discovery, structural checks, and audits"

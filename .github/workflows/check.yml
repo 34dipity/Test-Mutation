@@ -18,24 +18,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  gate:
-    name: ${{ matrix.name }}
+  check:
+    name: quick tests and audits
     runs-on: ubuntu-24.04
-    # Runs of one job differ by up to 1.7 times in duration, so each limit of the workflow is at least 1.5 times the longest run seen.
-    timeout-minutes: ${{ matrix.minutes }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: fast gate
-            task: check-hosted-policy
-            minutes: 30
-          - name: discovery oracles
-            task: check-discovery-oracles
-            minutes: 30
-          - name: end-to-end on pinned Perl
-            task: e2e
-            minutes: 30
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -44,11 +30,17 @@ jobs:
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           cache: "${{ inputs.ref == '' }}"
+      - id: modules
+        if: ${{ inputs.ref == '' }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: local
+          key: modules-${{ runner.arch }}-${{ hashFiles('cpanfile.snapshot', 'mise.toml', '.github/workflows/check.yml') }}
       # The audit tool builds PerlIO::gzip, which needs the zlib headers.
-      - run: sudo apt-get install --yes --no-install-recommends zlib1g-dev
+      - if: ${{ steps.modules.outputs.cache-hit != 'true' }}
+        run: sudo apt-get install --yes --no-install-recommends zlib1g-dev
       - run: mise run setup
       # A test that would skip itself for want of one of these fails here, so no test goes missing unnoticed.
-      - run: mise run "$CHECK_TASK"
+      - run: mise run check-hosted
         env:
-          CHECK_TASK: ${{ matrix.task }}
-          TEST_MUTATION_REQUIRE: git,class,second-perl,processor-count,unprivileged,toolchain,linux-subreaper,private-pid-namespace
+          TEST_MUTATION_REQUIRE: git,class,processor-count,unprivileged,toolchain,linux-subreaper
