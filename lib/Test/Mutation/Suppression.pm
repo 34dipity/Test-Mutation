@@ -20,6 +20,7 @@ my %KNOWN      = map { $_->name => 1 } Test::Mutation::Mutator::Catalog::mutator
 
 my $COMMENT = Dict [ line    => Int, own => Bool, text => Str, routine => Maybe [ Tuple [ Int, Int ] ] ];
 my $ENTRY   = Dict [ pattern => Str, directive => Directive ];
+my $MUTANTS = ArrayRef [ InstanceOf ['Test::Mutation::Mutant'] ];
 
 signature_for parse => ( named => [ path => Str, comments => ArrayRef [$COMMENT] ], returns => Suppression );
 
@@ -122,11 +123,17 @@ sub covering ( $directives, $line, $mutator ) {
     return $covering[-1];
 }
 
+signature_for used => ( positional => [ Directive, $MUTANTS ], returns => Bool );
+
+sub used ( $directive, $mutants ) {
+    return ( grep { _covers( $directive, $_->from->[0], $_->mutator ) } @$mutants ) ? 1 : 0;
+}
+
 signature_for refusals => (
     named => [
         path          => Str,
         suppression   => Suppression,
-        mutants       => ArrayRef [ InstanceOf ['Test::Mutation::Mutant'] ],
+        mutants       => $MUTANTS,
         require_names => Bool,
         { default => 0 },
         require_reason => Bool,
@@ -145,7 +152,7 @@ sub refusals ($arg) {
 sub _checked ( $arg, $directive ) {
     my $line = $directive->{line};
     my %at   = ( path => $arg->path, line => $line, comment => $directive->{text} );
-    my $used = grep { _covers( $directive, $_->from->[0], $_->mutator ) } $arg->mutants->@*;
+    my $used = used( $directive, $arg->mutants );
     return (
         $arg->require_names && !$directive->{names} ? _refusal(
             $line, 'suppression-names-missing',
@@ -217,6 +224,10 @@ C<pattern> is the glob, and C<directive> covers every line of each file that the
 
 Returns the directive that covers a mutant on the given line of the given mutator, or nothing.
 Among several, the one whose comment comes last wins, which is the most specific one.
+
+=head2 used
+
+Tells whether a directive covers at least one of the mutants, also when a later directive covers it too.
 
 =head2 refusals
 

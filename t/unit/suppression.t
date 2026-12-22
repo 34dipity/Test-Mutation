@@ -277,6 +277,15 @@ subtest 'an entry of the configuration names its files, its mutators, and its re
     is [ grep { defined $entry->($_) } @broken ], [], 'an entry in another form';
 };
 
+subtest 'a directive counts as used when it covers one of the mutants' => sub {
+    my $used = Test::Mutation::Suppression->can('used');
+    ok $used, 'the check of the use' or return;
+    my $directive = Test::Mutation::Suppression::entry('lib/A.pm (logical): a reason')->{directive};
+    my @others    = ( mutant( 2, 'arithmetic' ), mutant( 7, 'comparison-boundary' ) );
+    is [ map { $used->( $directive, $_ ) } [], \@others, [ @others, mutant( 9, 'logical' ) ] ], [ 0, 0, 1 ],
+      'no mutant, the mutants of other mutators, and one that it covers';
+};
+
 sub unwired ( $attributes, $analyze ) {
     my @unwired;
     for my $setting (qw(suppress-require-names suppress-require-reason)) {
