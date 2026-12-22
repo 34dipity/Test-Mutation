@@ -130,13 +130,11 @@ sub run ( $config, $notify, $options = {} ) {
     my $project = Test::Mutation::Tree::physical( $config->root );
     my %options = $options->%*;
     delete $options{report_mutant_starts};
-    my $hints    = delete $options{detector_hints};
-    my @filters  = ( $config->since, $config->shard, $config->mutant->@*, @options{qw(paths selection)} );
-    my $filtered = grep { defined } @filters;
-    my $run      = {
+    my $hints = delete $options{detector_hints};
+    my $run   = {
         config               => $config,
         options              => \%options,
-        detector_hints       => $config->cache || $filtered ? {} : $hints,
+        detector_hints       => $config->cache || _confirms_named_mutants($config) ? {} : $hints,
         report_mutant_starts => $report_mutant_starts,
         project              => $project,
         root                 => $project,
@@ -1778,9 +1776,33 @@ sub _start_job ( $run, $job, $baseline ) {
     return $job->{tests}->@* ? _next_test( $run, $job, $baseline ) : _next_code( $run, $job );
 }
 
-sub _execute_jobs ( $run, $baseline, $next_job, $entries, $cache ) {
+sub _spread_jobs ( $schedule, $rules, $inventory ) {
+    my $active = $schedule->{active};
+    my ( %waiting, $drawn );
+    my $idle = sub ($test) {
+        return 0 if $active->{$test};
+        return !$rules || !grep { !_may_overlap( $schedule, $rules, $test, $_ ) } keys $active->%*;
+    };
+    return sub () {
+        my @idle = grep { $idle->($_) } keys %waiting;
+        while ( !@idle && ( my $job = $inventory->() ) ) {
+            my $test = $job->{detector} // $job->{tests}[0];
+            return $job unless defined $test;
+            push $waiting{$test}->@*, { place => ++$drawn, job => $job };
+            push @idle, $test if $idle->($test);
+        }
+        my ($test) = sort { $waiting{$a}[0]{place} <=> $waiting{$b}[0]{place} } @idle ? @idle : keys %waiting;
+        return unless defined $test;
+        my $next = shift $waiting{$test}->@*;
+        delete $waiting{$test} unless $waiting{$test}->@*;
+        return $next->{job};
+    };
+}
+
+sub _execute_jobs ( $run, $baseline, $inventory, $entries, $cache ) {
     my ( %unfinished, @checkpoints );
     my $schedule = { ready => [], active => {}, retrying => {}, locked => {}, compatible => {} };
+    my $next_job = _spread_jobs( $schedule, $run->{rules}, $inventory );
     my $finish   = sub ($job) {
         _release( $run, $job );
         my $publish = _publish_finished( $run, $cache, _finish( $run, $job ), $entries, \%unfinished );
@@ -2824,7 +2846,7 @@ The mutants of every mutator decide whether a comment suppresses one, so the cho
 
 Runs the measurement and returns a L<Test::Mutation::Result>.
 The optional C<detector_hints> argument maps mutant identifiers to project-relative test paths.
-When the runner resolves the full project with caching disabled, it can try a suggested covering test first if the harness rules allow it.
+Without the cache and without named mutants, the runner can try a suggested covering test first if the harness rules allow it.
 The suggested test must establish C<Killed> against the current mutant.
 An inconclusive trial starts the ordinary test order from a clean workspace with the full timeout budget.
 The listener receives C<phase> with its name and time, C<resolved>, C<copy_started>, C<copy_finished>, C<baseline_started>, C<baseline_test>, C<baseline_finished>, C<cache_verification_started>, C<mutants_started>, C<mutant_finished>, C<mutants_finished>, C<tick>, and C<finished>.
