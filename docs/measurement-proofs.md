@@ -296,16 +296,13 @@ A counterexample for each table and each guard breaks the theorem that depends o
 The checker compiles the models and replays their kernels first, then two workers share the counterexamples in private copies of the models and their compiled modules.
 At the end it prints the Lean time of each module, summed over the workers, and the wall time of the whole check.
 
-The hosted release gate of 2026-12-16 took 477 seconds of wall time for 905 seconds of Lean time.
-Two local runs on two arm64 processors took 367 and 379 seconds beside other work.
+Local runs on two arm64 processors took 332 to 379 seconds, and a run beside other heavy work took 658 seconds.
+Hosted x86-64 runners took 477 seconds of wall time for 905 seconds of Lean time on 2026-12-16, and 662 seconds of wall time on 2026-12-21.
 The counterexamples of the report and compiler model take 285 of the 905 seconds, and the cache verification model and the two capture models take 272 more.
 
-Hosted runners differ in speed.
-Across eight runs of the pull request checks, the longest run of a job took 1.6 to 1.7 times as long as its shortest run.
-By that ratio the check needs about 810 seconds on a slower runner, and the limit is more than twice that estimate.
-Only the hosted release gate measures the time, since no pull request check runs the proofs.
-The limit stops a check that never ends.
-When a hosted run passes 900 seconds, the printed times name the module to shrink before a slower runner reaches the limit.
+The local release gate runs the proofs, and no hosted workflow does.
+The limit of more than twice the longest run stops a check that never ends.
+When a local run passes 900 seconds, the printed times name the module to shrink before a slower machine reaches the limit.
 
 ## Coverage records
 
@@ -383,9 +380,10 @@ The person who edits the subroutine reads its rules again and records the digest
 `everyTaskReachesThePool` reads the scheduler of `_execute_jobs` whole.
 The scheduler gives the pool each task that `_take_ready` starts, queues each follow-up, and keeps a job until `_publish_finished` publishes its entry.
 `_spread_jobs` chooses the job that starts next.
-It draws jobs from the inventory until the first test of one can start beside the active tests, and the jobs that it passed wait in their order.
-`takeJob` models one choice: the first job whose first test can start, or the first job of all when no such job is left.
-`everyJobIsTakenOnce` proves that each choice takes one job and keeps the others, and that a choice finds no job only when none is left.
+It draws jobs from the inventory until the first test of one can start beside the active tests.
+The mutants of the jobs that it passed wait in their order, and it prepares each job again when its turn comes.
+`takeJob` models one choice: the first job whose first test can start, or the first job of all when no first test can.
+`everyJobIsTakenOnce` proves that each choice takes one job and keeps the others, and that a choice finds a job until the queue is empty.
 `spreadJobsKeepTheInventory` reads `_spread_jobs` whole.
 It also reads the last statement of `_execute_jobs`, which reports the jobs that wait after an interruption as pending.
 `poolStopsOnlyWhenIdle` proves that the pool stops only with no running task and no pending checkpoint.

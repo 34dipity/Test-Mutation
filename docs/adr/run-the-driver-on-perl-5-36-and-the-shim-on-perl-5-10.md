@@ -30,5 +30,5 @@ The [Windows process supervision decision](supervise-native-windows-tests-with-j
 
 `mise run shim-mutation` measures the shim on Perl 5.10, 5.14, and 5.18.
 `t/e2e/second-perl.t` compares the two interpreters' verdicts.
-The CI driver matrix spans Perl 5.36 through 5.42.
+`mise run check-interpreters` runs the driver on Perl 5.36 through 5.42.
 Reconsider when a supported platform lacks `fork`.
