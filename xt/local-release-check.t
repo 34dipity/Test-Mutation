@@ -31,7 +31,7 @@ esac
 SH
 tool( 'mise', <<'SH' );
 case "$*" in
-    'run check ::: check-ci-interpreters')
+    'run check ::: check-interpreters')
         printf '%s\n' "$*" >> "$CHECK_LOG"
         printf '%s\n' "${TEST_MUTATION_REQUIRE:-}" > "$CHECK_REQUIRE_LOG"
         if [ -n "${EDIT_DURING_CHECKS:-}" ]; then printf 'changed\n' >> source; fi
@@ -136,7 +136,7 @@ subtest 'the pre-push gate checks the same clean commit on every interpreter' =>
     my $drivers  = TOML::Tiny::from_toml( Test::Mutation::Source::read_bytes('xt/interpreters.toml') )->{driver}{require};
     my ($newest) = sort { version->parse("v$b") <=> version->parse("v$a") } keys %$drivers;
     my $check    = sub { return run_in_project( 'sh', '-ec', $task ) };
-    is $check->(), [ 0, "run check ::: check-ci-interpreters\n" ], 'the clean commit receives both checks at once';
+    is $check->(), [ 0, "run check ::: check-interpreters\n" ], 'the clean commit receives both checks at once';
     is Test::Mutation::Source::read_bytes($require_log), "$drivers->{$newest}\n",
       'the pinned Perl needs every capability of the newest driver series';
     my $untracked = write_file( "$project/local-only.t", "uncommitted test\n" );
