@@ -25,10 +25,10 @@ A reusable workflow would need a second way to select Perl and to install the mo
 ## Consequences
 
 Each job compiles the prerequisites again.
-An earlier step has to supply `cpanm`, and the action names the missing program.
+An earlier step must supply `cpanm`, and the action names the missing program.
 
 ## Confirmation
 
 `xt/github-action.t` runs the program with a substitute for `cpanm`.
-The workflow `check-action.yml` measures a small project after a change of the action.
+After a change of the action, `check-action.yml` measures a small project on Linux, macOS, and Windows.
 Revisit when the installation takes longer than most measurements.

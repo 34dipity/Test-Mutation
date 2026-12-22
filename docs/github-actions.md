@@ -27,7 +27,7 @@ jobs:
 ```
 
 The action runs the first `perl` and `cpanm` of the `PATH`, so an earlier step selects the interpreter.
-It needs Perl 5.36 or later and the C compiler of a GitHub runner.
+It runs on the Linux, macOS, and Windows runners of GitHub and needs Perl 5.36 or later and a C compiler.
 The modules that it installs stay outside the search path of the measured tests.
 
 ## Inputs
@@ -49,6 +49,7 @@ A later step can print the report for GitHub code scanning.
 
 ```yaml
 - if: ${{ !cancelled() }}
+  shell: bash
   run: perl -I "$RUNNER_TEMP/test-mutation/lib/perl5" "$RUNNER_TEMP/test-mutation/bin/mutation" report --as sarif > mutation.sarif
 ```
 
