@@ -382,6 +382,12 @@ The person who edits the subroutine reads its rules again and records the digest
 `finishedTestLeavesTheActiveSet` binds the statements of `_scheduled_result` that take a test out of the active tests when its task ends, so no test is active when none runs.
 `everyTaskReachesThePool` reads the scheduler of `_execute_jobs` whole.
 The scheduler gives the pool each task that `_take_ready` starts, queues each follow-up, and keeps a job until `_publish_finished` publishes its entry.
+`_spread_jobs` chooses the job that starts next.
+It draws jobs from the inventory until the first test of one can start beside the active tests, and the jobs that it passed wait in their order.
+`takeJob` models one choice: the first job whose first test can start, or the first job of all when no such job is left.
+`everyJobIsTakenOnce` proves that each choice takes one job and keeps the others, and that a choice finds no job only when none is left.
+`spreadJobsKeepTheInventory` reads `_spread_jobs` whole.
+It also reads the last statement of `_execute_jobs`, which reports the jobs that wait after an interruption as pending.
 `poolStopsOnlyWhenIdle` proves that the pool stops only with no running task and no pending checkpoint.
 `idlePoolWaitsOnlyForATask` proves that the pool waits only while a task runs.
 `flushWaitsWhenNoTaskRuns` reads `_flush` whole.
@@ -397,6 +403,7 @@ Counterexamples drop the marker or the memo of each repeat and keep the detector
 Others discard a trial without a detector and let an isolated repeat wait for itself.
 Two keep a test among the active tests after its task ends.
 Two more drop a task that `_take_ready` started and keep a published job among the unfinished jobs.
+Two lose a waiting job: another job of the same test replaces it, or an interrupted run reads the inventory alone.
 The rest stop the pool with a pending checkpoint or decline an observation without a key.
 Eleven more keep the marker of an edge and break another premise of its rule.
 They pass no first verdict to the confirmation, retry a compilation that misses no operand, and check the syntax of a mutant after each of its checks.
