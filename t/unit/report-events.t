@@ -1,8 +1,9 @@
 use v5.36;
 use Test2::V0;
 use Time::HiRes ();
-use lib 't/lib';
+use lib 't/contract/lib', 't/lib';
 use PhysicalPath;
+use Samples;
 
 my $directory = PhysicalPath::temporary();
 
@@ -30,7 +31,6 @@ subtest 'the file holds one line of JSON for each event of the run' => sub {
     my ($first) = lines_and_times($path);
     is scalar @$first, 4, 'the earlier events come first';
     $listen->( 'tick',           { time => 1 } );
-    $listen->( 'baseline_test',  { test => 't/a.t', passed => 1 } );
     $listen->( 'finished',       { total => 1, valid => 0, score => undef, counts => { Timeout => 1 } } );
     $listen->( 'finished',       { total => 2, valid => 1, score => 100,   counts => { Killed  => 1 } } );
     $listen->( 'report_written', { path => 'reports/mutation.json' } );
@@ -47,6 +47,37 @@ subtest 'the file holds one line of JSON for each event of the run' => sub {
         '{"event":"report_written","path":"reports/mutation.json","time":T}',
       ],
       'the lines hold the plain facts that have a value';
+};
+
+subtest 'a line for a test or a mutant holds its verdict without its output or its source text' => sub {
+    my $path   = "$directory/verdicts.jsonl";
+    my $listen = Test::Mutation::Report::Events::listener( $path, 'verdicts.jsonl' );
+    my $result = Samples::result( statuses => [qw(Killed Timeout)] );
+    $listen->( 'phase',                      { name  => 'conclude' } );
+    $listen->( 'baseline_test',              { test  => 't/a.t', passed => 1 } );
+    $listen->( 'line_coverage_started',      { tests => 1 } );
+    $listen->( 'line_coverage_test',         { test  => 't/a.t', passed => 0 } );
+    $listen->( 'line_coverage_finished',     {} );
+    $listen->( 'baseline_finished',          { tests    => 3, jobs => 2 } );
+    $listen->( 'baseline_finished',          { failures => [ { test => 't/b.t', output => 'not ok 1' } ] } );
+    $listen->( 'cache_verification_started', { token    => 'sample', mutants => ['000000000001'] } );
+    $listen->( 'mutant_finished',            $_ ) for $result->entries->@*;
+    my ($lines) = lines_and_times($path);
+    is [ @$lines[ 1 .. $#$lines ] ],
+      [
+        map { "$_\n" } '{"event":"baseline_test","passed":true,"test":"t/a.t","time":T}',
+        '{"event":"line_coverage_started","tests":1,"time":T}',
+        '{"event":"line_coverage_test","passed":false,"test":"t/a.t","time":T}',
+        '{"event":"line_coverage_finished","time":T}',
+        '{"event":"baseline_finished","failures":[],"time":T}',
+        '{"event":"baseline_finished","failures":["t/b.t"],"time":T}',
+        '{"event":"cache_verification_started","mutants":["000000000001"],"time":T}',
+        '{"duration":0.25,"event":"mutant_finished","id":"000000000001","line":1,"mutator":"arithmetic",'
+          . '"path":"lib/Sample.pm","status":"Killed","test":"t/sample.t","time":T}',
+        '{"duration":0.25,"event":"mutant_finished","id":"000000000002","line":2,"mutator":"arithmetic",'
+          . '"path":"lib/Sample.pm","reason":"time-limit","status":"Timeout","time":T}',
+      ],
+      'each event has its own facts';
 };
 
 done_testing;

@@ -2,6 +2,7 @@ package Test::Mutation::Report::Events;
 use v5.36;
 use Cpanel::JSON::XS ();
 use IO::Handle       ();
+use JSON::PP         ();
 use Time::HiRes      ();
 use Types::Standard  qw(CodeRef Str);
 use Type::Params     qw(signature_for);
@@ -12,16 +13,43 @@ our $VERSION = '0.001';
 
 my $JSON  = Cpanel::JSON::XS->new->canonical;
 my %FACTS = (
-    phase          => _given('name'),
-    resolved       => _given(qw(files mutants tests)),
-    copy_started   => _given(),
-    copy_finished  => _given(),
-    finished       => _given(qw(total valid score counts)),
-    report_written => _given('path'),
+    phase                      => _given('name'),
+    resolved                   => _given(qw(files mutants tests)),
+    copy_started               => _given(),
+    copy_finished              => _given(),
+    baseline_test              => \&_test,
+    line_coverage_started      => _given('tests'),
+    line_coverage_test         => \&_test,
+    line_coverage_finished     => _given(),
+    baseline_finished          => \&_baseline,
+    cache_verification_started => _given('mutants'),
+    mutant_finished            => \&_mutant,
+    finished                   => _given(qw(total valid score counts)),
+    report_written             => _given('path'),
 );
 
 sub _given (@names) {
     return sub ($data) { return $data->%{@names} };
+}
+
+sub _test ($data) {
+    return ( test => $data->{test}, passed => $data->{passed} ? JSON::PP::true : JSON::PP::false );
+}
+
+sub _baseline ($data) {
+    return ( failures => [ map { $_->{test} } @{ $data->{failures} || [] } ] );
+}
+
+sub _mutant ($entry) {
+    my $mutant = $entry->{mutant};
+    return (
+        $entry->%{qw(status reason duration)},
+        test    => $entry->{by},
+        id      => $mutant->id,
+        path    => $mutant->path,
+        line    => $mutant->from->[0],
+        mutator => $mutant->mutator,
+    );
 }
 
 signature_for listener => ( positional => [ Str, Str ], returns => CodeRef );
