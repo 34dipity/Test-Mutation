@@ -189,6 +189,7 @@ subtest 'show prints a mutant as a patch' => sub {
       [
         "$id  lib/Calc.pm:12:15  comparison-boundary  replaced > with >=",
         'Last result: unmeasured',
+        "Measure: mutation run --mutant $id",
         '--- lib/Calc.pm',
         '+++ lib/Calc.pm',
         '@@ -10,5 +10,5 @@',
