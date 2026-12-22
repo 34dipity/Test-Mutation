@@ -6,7 +6,7 @@ use Type::Params    qw(signature_for);
 use Test::Mutation::Outcome;
 use Test::Mutation::Score;
 use Test::Mutation::Status;
-use Test::Mutation::Types qw(Entry);
+use Test::Mutation::Types qw(Change Entry);
 
 our $VERSION = '0.001';
 
@@ -94,6 +94,15 @@ sub notes ($result) {
     return [ @warnings, @skipped ];
 }
 
+signature_for caveats =>
+  ( positional => [ $RESULT, ArrayRef [Change], { default => sub { [] } } ], returns => ArrayRef [Str] );
+
+sub caveats ( $result, $changes ) {
+    my @failed     = map  { "original test failed: $_->{test}" } $result->baseline_failures->@*;
+    my $unmeasured = grep { $_->{change} eq 'unmeasured' } $changes->@*;
+    return [ @failed, notes($result)->@*, ( $unmeasured ? "earlier changes not measured now: $unmeasured" : () ) ];
+}
+
 signature_for next_step => ( positional => [ $RESULT, Maybe [Num], { default => undef } ], returns => Str );
 
 sub next_step ( $result, $floor ) {
@@ -143,6 +152,10 @@ Returns the measured outcome and the requested threshold decision.
 =head2 notes
 
 Returns the warnings of the run and the source files that it skipped, each with its reason.
+
+=head2 caveats
+
+Returns what limits the conclusions from a result: the original tests that failed, the notes, and the number of earlier changes that a comparison leaves unmeasured.
 
 =head2 next_step
 

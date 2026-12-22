@@ -97,13 +97,8 @@ sub _compared ($change) {
 }
 
 sub _notes ( $result, $changes ) {
-    my $unmeasured = grep { $_->{change} eq 'unmeasured' } $changes->@*;
-    my @notes      = (
-        ( map { "original test failed: $_->{test}" } $result->baseline_failures->@* ),
-        Test::Mutation::Report::Results::notes($result)->@*,
-        ( $unmeasured ? "earlier changes not measured now: $unmeasured" : () ),
-    );
-    return @notes ? join( "\n", '### Notes', q{}, ( map { '- ' . escaped($_) } @notes ), q{} ) : ();
+    my @notes = map { '- ' . escaped($_) } Test::Mutation::Report::Results::caveats( $result, $changes )->@*;
+    return @notes ? join( "\n", '### Notes', q{}, @notes, q{} ) : ();
 }
 
 sub _section ( $heading, $columns, @rows ) {
