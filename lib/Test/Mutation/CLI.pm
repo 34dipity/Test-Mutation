@@ -655,6 +655,7 @@ sub _list ( $invocation, $world ) {
           $entry ? "  [$entry->{status}] " . _measured_at($entry) : q{};
     }
     say { $world->{out} } Test::Mutation::Report::Results::counted( scalar $selected->mutants->@*, 'mutant' );
+    say { $world->{out} } $_ for Test::Mutation::Report::Results::omissions($selected)->@*;
     return 0;
 }
 
