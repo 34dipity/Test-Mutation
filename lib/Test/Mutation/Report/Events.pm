@@ -89,23 +89,66 @@ Test::Mutation::Report::Events - write the events of a run as JSON Lines
 
 Each line of the file is a JSON object.
 C<event> names the event, C<time> counts the seconds since 1970, and the other keys are the facts of the event.
-
-    phase                       name
-    resolved                    files, mutants, and tests as counts
-    copy_started
-    copy_finished
-    baseline_test               test and passed
-    line_coverage_started       tests as a count
-    line_coverage_test          test and passed
-    line_coverage_finished
-    baseline_finished           failures, the tests that fail without a mutant
-    cache_verification_started  mutants, the ones that the run measures again to check the cache
-    mutant_finished             id, path, line, mutator, status, reason, test, and duration in seconds
-    finished                    total, valid, score, and counts of each status
-    report_written              path
-
 A line leaves out a fact without a value, such as the C<test> that detected a mutant when no test did.
 A later release may add events and facts.
+
+=head1 EVENTS
+
+=over
+
+=item C<phase>
+
+The run enters the phase C<name>.
+
+=item C<resolved>
+
+The run counted its C<files>, C<mutants>, and C<tests>.
+
+=item C<copy_started>
+
+The run starts to copy the project.
+
+=item C<copy_finished>
+
+The copy of the project is complete.
+
+=item C<baseline_test>
+
+A C<test> ended without a mutant, and C<passed> tells whether it passed.
+
+=item C<line_coverage_started>
+
+The run starts a number of C<tests> again to record the lines that they reach.
+
+=item C<line_coverage_test>
+
+A C<test> ended while the run recorded its lines, and C<passed> tells whether it passed.
+
+=item C<line_coverage_finished>
+
+The run recorded the lines of its tests.
+
+=item C<baseline_finished>
+
+The unmodified tests ended, and C<failures> lists the ones that failed.
+
+=item C<cache_verification_started>
+
+The run measures the listed C<mutants> again to check the cache.
+
+=item C<mutant_finished>
+
+The mutant C<id> of C<mutator> in C<line> of C<path> has its C<status>, C<reason>, detecting C<test>, and C<duration> in seconds.
+
+=item C<finished>
+
+The run has C<total> mutants, C<valid> ones among them, their C<score>, and C<counts> of each status.
+
+=item C<report_written>
+
+The run wrote the report file C<path>.
+
+=back
 
 =head1 FUNCTIONS
 

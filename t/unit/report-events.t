@@ -1,9 +1,11 @@
 use v5.36;
 use Config;
-use Errno ();
-use POSIX ();
+use Errno    ();
+use JSON::PP ();
+use POSIX    ();
 use Test2::V0;
 use Time::HiRes ();
+use Test::Mutation::Source;
 use lib 't/contract/lib', 't/lib';
 use Capability;
 use PhysicalPath;
@@ -102,6 +104,20 @@ subtest 'a file that takes no line ends the run' => sub {
     local $SIG{PIPE} = 'IGNORE';
     my $broken = do { local $! = Errno::EPIPE; "$!" };
     is Raised::message( sub { $listen->( finished => {} ) } ), "cannot write reports/pipe: $broken", 'a line is lost';
+};
+
+subtest 'the documentation names each event and the facts of its line' => sub {
+    my $source = Test::Mutation::Source::read_bytes( $INC{'Test/Mutation/Report/Events.pm'} );
+    my $path   = "$directory/documented.jsonl";
+    my $listen = Test::Mutation::Report::Events::listener( $path, 'documented.jsonl' );
+    my %sample = ( Samples::result( statuses => ['Timeout'] )->entries->[0]->%*, name => 'conclude', path => 'out' );
+    @sample{qw(by test passed files mutants tests total valid score counts)} = (1) x 10;
+    $listen->( $_, \%sample ) for $source =~ /^[ ]{4}(\w+)[ ]+=>[ ](?:_given|\\&_)/mg;
+    my @lines      = map { JSON::PP::decode_json($_) } split /\n/, Test::Mutation::Source::read_bytes($path);
+    my %written    = map { ( $_->{event} => join q{ }, sort keys %$_ ) } @lines;
+    my %text       = $source =~ /^=item[ ]C<(\w+)>\n\n(.+)$/mg;
+    my %documented = map { ( $_ => join q{ }, sort qw(event time), $text{$_} =~ /C<(\w+)>/g ) } keys %text;
+    is \%documented, \%written, 'an entry stands for each event and holds its facts';
 };
 
 done_testing;
