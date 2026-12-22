@@ -36,6 +36,19 @@ sub refused ( $code, %select ) {
     return [ map { [ $_->@{qw(mutator line rule)} ] } generated( $code, %select )->{rejected}->@* ];
 }
 
+subtest 'a removed local lets a change outlive its scope' => sub {
+    my $code =
+      "sub f {\n    local \$/;\n    local \$ENV{HOME} = '/tmp';\n    local (\n        \$x\n    );\n    g();\n}\n";
+    my $removed = [ [ 'local $/;', q{} ], [ 'local', q{} ], [ "local (\n        \$x\n    );", "\n\n" ] ];
+    is changes( $code, 'local-removal', profile => 'extended' ), $removed,
+      'the word goes before an assignment, and a statement that only localizes goes as a whole';
+    is changes( $code, 'local-removal', enable => ['@removal'] ), $removed, 'the group of removals holds the mutator';
+    is changes( $code, 'local-removal' ),     [],                  'the default profile leaves each local in place';
+    is changes( $code, 'statement-removal' ), [ [ 'g();', q{} ] ], 'and removes no statement that localizes';
+    my @described = grep { $_->mutator eq 'local-removal' } mutants( $code, profile => 'extended' )->@*;
+    is [ map { $_->description } @described ], [ ('removed local') x 3 ], 'the description names the word';
+};
+
 subtest 'the generator refuses a change that breaks the file' => sub {
     is refused("sub f {\n    return 1 + 2;\n}\n"), [], 'a file whose changes all stand';
 

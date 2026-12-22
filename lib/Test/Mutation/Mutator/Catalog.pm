@@ -376,6 +376,11 @@ sub _close_removal ($site) {
     return { replacement => _blank( $site->text ), description => 'removed the statement' };
 }
 
+sub _local_removal ($site) {
+    return if $site->kind ne 'local';
+    return { replacement => _blank( $site->text ), description => 'removed local' };
+}
+
 sub _sub_body ($site) {
     return if $site->kind ne 'sub_body';
     my $name = $site->facts->{name};
@@ -507,6 +512,7 @@ my @CODED = (
     [ 'statement-removal', 'default',  'Removes an expression statement',                 \&_statement_removal ],
     [ 'sub-body',          'default',  'Removes the body of a subroutine',                \&_sub_body ],
     [ 'close-removal',     'extended', 'Removes a close or closedir statement',           \&_close_removal ],
+    [ 'local-removal',     'extended', 'Removes local from a temporary value',            \&_local_removal ],
     [ 'number-literal',    'extended', 'Advances a numeric literal in its original base', \&_number_literal ],
     [ 'string-literal',    'extended', 'Empties a string literal',                        \&_string_literal ],
     [ 'condition-fixed',   'extended', 'Replaces a condition with a constant',            \&_condition_fixed ],
@@ -540,7 +546,7 @@ sub mutators () {
 my %GROUP = (
     '@regex'   => [ map { $_->name } grep { $_->name =~ /\Aregex-/ } @ALL ],
     '@literal' => [ map { $_->name } grep { $_->name =~ /(?:-literal\z|\Aliteral-)/ } @ALL ],
-    '@removal' => [qw(early-exit call-removal close-removal statement-removal sub-body return-value)],
+    '@removal' => [qw(early-exit call-removal close-removal local-removal statement-removal sub-body return-value)],
 );
 
 sub _expanded (@names) {
@@ -624,6 +630,9 @@ The C<predicate> mutator negates C<defined>, C<exists>, C<wantarray>, and a file
 The C<statement-removal> mutator leaves a C<close> or C<closedir> statement in place.
 A lexical handle closes at the end of its scope, so few test suites detect the removal.
 The C<close-removal> mutator of the extended profile removes those statements for a project that checks its closes.
+
+The C<local-removal> mutator of the extended profile removes C<local>, so a change of a global variable outlives its scope.
+A statement that only localizes goes as a whole, because the variable alone computes nothing.
 
 =head1 FUNCTIONS
 
