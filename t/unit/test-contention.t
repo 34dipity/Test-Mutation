@@ -154,7 +154,9 @@ sub scheduled ( $workers, $rules, $first_tests, $interrupted_after = @$first_tes
     my $inventory = sub ( $waited = undef ) {
         my $at = defined $waited ? $place{ $waited->id } : $drawn++;
         return if $at >= @$first_tests;
-        my $job = Test::Mutation::Runner::_fresh_job( $mutants->[$at], [ $first_tests->[$at] ] );
+        my ( $test, $detector ) = ref $first_tests->[$at] ? $first_tests->[$at]->@* : $first_tests->[$at];
+        my $job = Test::Mutation::Runner::_fresh_job( $mutants->[$at], [$test] );
+        $job->{detector} = $detector if defined $detector;
         push @jobs, $job;
         weaken $jobs[-1];
         $prepared = max( $prepared, scalar grep { defined } @jobs );
@@ -162,7 +164,7 @@ sub scheduled ( $workers, $rules, $first_tests, $interrupted_after = @$first_tes
     };
     no warnings 'redefine';
     local *Test::Mutation::Runner::_start_job =
-      sub ( $run, $job, $baseline ) { return test_task( $job->{tests}[0], job => $job ) };
+      sub ( $run, $job, $baseline ) { return test_task( $job->{detector} // $job->{tests}[0], job => $job ) };
     local *Test::Mutation::Runner::_after_task = sub { return };
     local *Test::Mutation::Runner::_release    = sub { return };
     local *Test::Mutation::Runner::_finish =
@@ -204,6 +206,21 @@ subtest 'a mutant whose first test already runs lets a later mutant start before
     is start_order( 1, undef, qw(a.t a.t b.t a.t) ), [ 0 .. 3 ], 'one worker keeps the order of the inventory';
     is start_order( 2, { par => [ { seq => [qw(a.t b.t)] }, 'c.t' ] }, qw(a.t b.t c.t) ), [ 0, 2, 1 ],
       'a mutant whose test may not run beside the active test waits as well';
+};
+
+subtest 'mutants that wait for different tests start in the order of the inventory' => sub {
+    is start_order( 3, undef, qw(a.t b.t a.t b.t) ), [ 0 .. 3 ], 'a worker without an idle test shares the older one';
+    is start_order( 2, { seq => [qw(a.t b.t c.t)] }, qw(a.t b.t c.t) ), [ 0 .. 2 ],
+      'the end of the active test frees the two others at once';
+};
+
+subtest 'the recorded detector of a mutant decides whether the mutant waits' => sub {
+    for my $detector (qw(b.t 0)) {
+        is start_order( 2, undef, 'a.t', [ 'a.t', $detector ], 'c.t' ), [ 0 .. 2 ],
+          "the detector $detector starts beside the first test of the mutant";
+    }
+    is start_order( 2, undef, 'a.t', [ 'b.t', 'a.t' ], 'c.t' ), [ 0, 2, 1 ],
+      'an active detector lets a later mutant start first';
 };
 
 subtest 'a mutant that waits for its first test keeps no prepared job' => sub {
