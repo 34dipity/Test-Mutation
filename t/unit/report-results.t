@@ -28,4 +28,59 @@ subtest 'the caveats name what limits the conclusions from a result' => sub {
     is $caveats->( Samples::result( statuses => ['Survived'] ) ), [], 'a complete measurement has none';
 };
 
+sub entry ( $status, %facts ) {
+    my ($sample) = Samples::result( statuses => [$status] )->entries->@*;
+    return { $sample->%*, reason => undef, detail => undef, by => undef, covered_by => [qw(t/a.t t/b.t)], %facts };
+}
+
+sub outcome ( $test, $result, $served = 1 ) {
+    return {
+        test        => $test,
+        result      => $result,
+        served      => $served,
+        load_failed => 0,
+        bypassed    => 0,
+        syntax      => undef
+    };
+}
+
+subtest 'an explanation names the reason, the reaching tests and the results of both attempts' => sub {
+    my $explanation = Test::Mutation::Report::Results->can('explanation');
+    ok $explanation, 'the function exists' or return;
+    my @passed = map { outcome( $_, 'pass' ) } qw(t/a.t t/b.t);
+    is $explanation->( entry( 'Survived', observations => [ \@passed, [ $passed[0] ] ] ) ),
+      [
+        'Reason: every test that loaded the mutant passed',
+        'Reached by: t/a.t, t/b.t',
+        'First attempt: 2 tests passed',
+        'Second attempt: 1 test passed',
+      ],
+      'a survivor counts the tests that passed';
+    my @failed   = ( $passed[0], outcome( 't/b.t', 'fail' ) );
+    my %detected = ( detail => 't/b.t failed', by => 't/b.t', observations => [ \@failed ] );
+    is $explanation->( entry( 'Killed', %detected ) ),
+      [ 'Reached by: t/a.t, t/b.t', 'Killed by: t/b.t', 'First attempt: 1 test passed, t/b.t failed' ],
+      'the detecting test is the reason of a detection';
+    my @ended = ( outcome( 't/a.t', 'timeout' ), outcome( 't/b.t', 'overflow' ) );
+    my %limit = ( reason => 'time-limit', detail => 't/a.t exceeded its time limit', by => 't/a.t' );
+    is $explanation->( entry( 'Timeout', %limit, observations => [ \@ended ] ) ),
+      [
+        'Reason: t/a.t exceeded its time limit',
+        'Reached by: t/a.t, t/b.t',
+        'Deciding test: t/a.t',
+        'First attempt: t/a.t exceeded its time limit, t/b.t exceeded its output limit',
+      ],
+      'an inconclusive result names each test that a limit ended';
+    my @unloaded = ( outcome( 't/a.t', 'pass', 0 ), $passed[1] );
+    is $explanation->( entry( 'NoCoverage', reason => 'not-loaded', observations => [ \@unloaded, [] ] ) ),
+      [
+        'Reason: no test loaded the mutant',
+        'Reached by: t/a.t, t/b.t',
+        'First attempt: 1 test passed, 1 test passed without loading the mutant',
+      ],
+      'a test that did not load the mutant counts apart, and an attempt without a test has no line';
+    is $explanation->( entry( 'NoCoverage', reason => 'unreached', covered_by => [] ) ),
+      [ 'Reason: no test loaded the mutant', 'Reached by: no test' ], 'a change without a test has no attempt';
+};
+
 done_testing;

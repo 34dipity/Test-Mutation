@@ -1,7 +1,7 @@
 package Test::Mutation::Report::Results;
 use v5.36;
 use List::Util      qw(sum0);
-use Types::Standard qw(ArrayRef Dict InstanceOf Maybe Num Str);
+use Types::Standard qw(ArrayRef Dict InstanceOf Int Maybe Num Str);
 use Type::Params    qw(signature_for);
 use Test::Mutation::Outcome;
 use Test::Mutation::Score;
@@ -13,12 +13,51 @@ our $VERSION = '0.001';
 my @scored = grep { $_->role ne 'outside' } Test::Mutation::Status::rows()->@*;
 my $RESULT = InstanceOf ['Test::Mutation::Result'];
 my $FILE   = Dict [ path => Str, entries => ArrayRef [Entry], cells => ArrayRef [Str] ];
+my %ENDING = (
+    pass     => 'passed',
+    fail     => 'failed',
+    timeout  => 'exceeded its time limit',
+    overflow => 'exceeded its output limit',
+);
 
 signature_for heading => ( positional => [ InstanceOf ['Test::Mutation::Mutant'] ], returns => Str );
 
 sub heading ($mutant) {
     my $place = join q{:}, $mutant->path, $mutant->from->@*;
     return join q{  }, $mutant->id, $place, $mutant->mutator, $mutant->description;
+}
+
+signature_for counted => ( positional => [ Int, Str ], returns => Str );
+
+sub counted ( $count, $noun ) {
+    return "$count $noun" . ( $count == 1 ? q{} : 's' );
+}
+
+signature_for explanation => ( positional => [Entry], returns => ArrayRef [Str] );
+
+sub explanation ($entry) {
+    my ( $status, $detail, $by ) = $entry->@{qw(status detail by)};
+    my @lines;
+    push @lines, 'Reason: ' . ( defined $detail ? $detail : Test::Mutation::Status::of($status)->description )
+      if $status ne 'Killed';
+    push @lines, 'Reached by: ' . ( join( q{, }, $entry->{covered_by}->@* ) || 'no test' );
+    push @lines, ( $status eq 'Killed' ? 'Killed by' : 'Deciding test' ) . ": $by" if defined $by;
+    my @attempts = map { _attempt($_) } @{ $entry->{observations} || [] };
+    for my $name (qw(First Second)) {
+        my $attempt = shift @attempts;
+        push @lines, "$name attempt: $attempt" if $attempt;
+    }
+    return \@lines;
+}
+
+sub _attempt ($observations) {
+    my ( %passed, @ended );
+    for my $observed (@$observations) {
+        my $ending = $ENDING{ $observed->{result} } . ( $observed->{served} ? q{} : ' without loading the mutant' );
+        if   ( $observed->{result} eq 'pass' ) { $passed{$ending}++ }
+        else                                   { push @ended, "$observed->{test} $ending" }
+    }
+    return join q{, }, ( map { counted( $passed{$_}, 'test' ) . " $_" } sort keys %passed ), @ended;
 }
 
 signature_for files => ( positional => [$RESULT], returns => ArrayRef [$FILE] );
@@ -132,6 +171,15 @@ Test::Mutation::Report::Results - present measured changes by source file
 =head2 heading
 
 Returns the identifier, location, mutator name and description of a change.
+
+=head2 counted
+
+Returns a number with its noun, which takes the plural for every number but one.
+
+=head2 explanation
+
+Returns the lines that explain the result of one change: its reason, the tests that reach the line, the deciding test, and the outcome of each attempt.
+An attempt counts the tests that passed and names every other one.
 
 =head2 files
 
