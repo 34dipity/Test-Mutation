@@ -395,6 +395,13 @@ Test::Mutation::Suppression::refusals(
     require_names  => 1,
     require_reason => 1,
 );
+subtest 'an entry that suppresses no mutant stands with its setting in the refusal' => sub {
+    my $root     = directory( 'lib/Plain.pm' => "package Plain;\nsub one { return \$_[0] + 1 }\n1;\n" );
+    my $entry    = 'lib/Plain.pm (regex-anchor): plain';
+    my $settings = Test::Mutation::Settings::of_call( { root => $root, suppress => [$entry] } );
+    like raised( sub { Test::Mutation::Runner::analyze($settings) } ),
+      qr/\Ainvalid suppressions: suppress "\Q$entry\E" suppresses no mutant$/, 'the refusal of the whole selection';
+};
 
 # The merge of the parts of a run, and the report file that it reads.
 merged();
