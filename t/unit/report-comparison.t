@@ -6,8 +6,8 @@ use Test::Mutation::Mutant;
 
 sub addition ( $status, $line, $start, $column ) {
     my ($entry) = Samples::result( statuses => [$status] )->entries->@*;
-    my %place = ( from => [ $line, $column ], to => [ $line, $column + 1 ], scope => [ $line, $line ] );
-    my %span  = ( id   => sprintf( '%012x', $start ), start => $start, end => $start + 1 );
+    my %place   = ( from => [ $line, $column ], to => [ $line, $column + 1 ], scope => [ $line, $line ] );
+    my %span    = ( id   => sprintf( '%012x', $start ), start => $start, end => $start + 1 );
     return { $entry->%*, mutant => Test::Mutation::Mutant->new( $entry->{mutant}->%*, %place, %span ) };
 }
 
@@ -22,9 +22,13 @@ sub report ( $lines, %facts ) {
     return Samples::result( sources => { 'lib/Sample.pm' => $text }, entries => \@entries, %facts );
 }
 
+sub line_of ($entry) {
+    return $entry && $entry->{mutant}->from->[0];
+}
+
 sub told ( $before, $after ) {
     my $changes = Test::Mutation::Report::Comparison::changes( before => $before, after => $after );
-    return [ map { [ $_->{change}, map { $_ && $_->{mutant}->from->[0] } $_->@{qw(before after)} ] } $changes->@* ];
+    return [ map { [ $_->{change}, line_of( $_->{before} ), line_of( $_->{after} ) ] } $changes->@* ];
 }
 
 subtest 'an undetected change keeps its partner after an edit moves its line' => sub {
@@ -41,6 +45,26 @@ subtest 'an undetected change keeps its partner after an edit moves its line' =>
     is told( report( [ $one, $one ] ), report( [ [ q{#} x length $one->[0] ], $one ] ) ),
       [ [ 'remaining', 2, 2 ], [ 'removed', 1, undef ] ],
       'among equal lines the change at the same place comes first';
+};
+
+subtest 'each pair of statuses names one change' => sub {
+    my @later    = qw(Survived NoCoverage Killed Timeout NoVerdict CompileError Ignored Pending gone);
+    my %expected = (
+        Survived     => [qw(remaining remaining detected undecided undecided undecided suppressed unmeasured removed)],
+        NoCoverage   => [qw(remaining remaining detected undecided undecided undecided suppressed unmeasured removed)],
+        Timeout      => [qw(new new detected undecided undecided undecided suppressed unmeasured removed)],
+        Killed       => [qw(new new - undecided undecided undecided - - -)],
+        NoVerdict    => [qw(new new - undecided undecided - - - -)],
+        CompileError => [qw(new new - undecided undecided - - - -)],
+        Ignored      => [qw(new new - undecided undecided - - - -)],
+        Pending      => [qw(new new - undecided undecided - - - -)],
+        gone         => [qw(new new - undecided undecided - - - -)],
+    );
+    my $on = sub ($status) { report( [ [ 'sub one { $_[0] + 1 }', $status eq 'gone' ? undef : $status ] ] ) };
+    for my $earlier ( sort keys %expected ) {
+        my @told = map { told( $on->($earlier), $on->($_) )->[0] } @later;
+        is [ map { $_ ? $_->[0] : q{-} } @told ], $expected{$earlier}, "after $earlier";
+    }
 };
 
 done_testing;
