@@ -1,11 +1,13 @@
 package Test::Mutation::Report::Sarif;
 use v5.36;
 use Cpanel::JSON::XS ();
-use Types::Standard  qw(InstanceOf Str);
+use List::Util       qw(uniqstr);
+use Types::Standard  qw(ArrayRef InstanceOf Maybe Str);
 use Type::Params     qw(signature_for);
 use Test::Mutation::Mutant::Fingerprint;
 use Test::Mutation::Mutator::Catalog;
 use Test::Mutation::Status;
+use Test::Mutation::Types qw(Change);
 
 our $VERSION = '0.001';
 
@@ -16,21 +18,51 @@ my $HELP   = join q{ }, 'Run mutation show with the identifier in the message to
   'Add a test that fails with the change.',
   'If the change keeps the behavior, suppress it with a ## no mutate comment and its reason.';
 
-signature_for render => ( positional => [ InstanceOf ['Test::Mutation::Result'] ], returns => Str );
+signature_for render => (
+    positional => [ InstanceOf ['Test::Mutation::Result'], Maybe [ ArrayRef [Change] ], { default => undef } ],
+    returns    => Str,
+);
 
-sub render ($result) {
-    my @entries = grep { defined Test::Mutation::Status::of( $_->{status} )->annotation } $result->entries->@*;
-    my %used    = map  { $_->{mutant}->mutator => 1 } @entries;
-    my @names   = sort keys %used;
-    my %index   = map { $names[$_] => $_ } 0 .. $#names;
-    my $run     = {
-        tool => { driver => { name => 'Test::Mutation', version => $VERSION, rules => [ map { _rule($_) } @names ] } },
+sub render ( $result, $changes ) {
+    my @rows = $changes ? map { _compared($_) } $changes->@* : _reported($result);
+    my ( %index, @rules );
+    for my $name ( uniqstr sort map { $_->{entry}{mutant}->mutator } @rows ) {
+        $index{$name} = @rules;
+        push @rules, _rule($name);
+    }
+    my $run = {
+        tool               => { driver => { name => 'Test::Mutation', version => $VERSION, rules => \@rules } },
         columnKind         => 'unicodeCodePoints',
         originalUriBaseIds => { $ROOT => { description => { text => 'The root directory of the project.' } } },
-        results            => [ map { _result( $_, \%index, $result->sources->{ $_->{mutant}->path } ) } @entries ],
+        results            => [ map { _result( $_, \%index ) } @rows ],
     };
     my $log = { '$schema' => $SCHEMA, version => '2.1.0', runs => [$run] };
     return Cpanel::JSON::XS->new->canonical->pretty->encode($log);
+}
+
+sub _reported ($result) {
+    my @rows;
+    for my $entry ( grep { _is_shown($_) } $result->entries->@* ) {
+        my $mutant = $entry->{mutant};
+        my $site   = Test::Mutation::Mutant::Fingerprint::of_site( $mutant, $result->sources->{ $mutant->path } );
+        push @rows, { entry => $entry, site => $site };
+    }
+    return @rows;
+}
+
+sub _is_shown ($entry) {
+    return $entry && defined Test::Mutation::Status::of( $entry->{status} )->annotation;
+}
+
+sub _compared ($change) {
+    my ( $before, $after ) = $change->@{qw(before after)};
+    if ( _is_shown($after) ) {
+        my $state = !_is_shown($before) ? 'new' : $before->{status} eq $after->{status} ? 'unchanged' : 'updated';
+        return { entry => $after, site => $change->{site}, state => $state };
+    }
+    return if !_is_shown($before) || $change->{change} eq 'unmeasured';
+    return if $after && Test::Mutation::Status::of( $after->{status} )->incomplete;
+    return { entry => $before, site => $change->{site}, state => 'absent' };
 }
 
 sub _rule ($name) {
@@ -44,8 +76,9 @@ sub _rule ($name) {
     };
 }
 
-sub _result ( $entry, $index, $text ) {
-    my ( $mutant, $status ) = ( $entry->{mutant}, Test::Mutation::Status::of( $entry->{status} ) );
+sub _result ( $row, $index ) {
+    my $mutant = $row->{entry}{mutant};
+    my $status = Test::Mutation::Status::of( $row->{entry}{status} );
     my ( $from, $to ) = ( $mutant->from, $mutant->to );
     my $place = {
         artifactLocation => { uri => _reference( $mutant->path ), uriBaseId => $ROOT },
@@ -57,8 +90,8 @@ sub _result ( $entry, $index, $text ) {
         level               => $LEVEL{ $status->annotation },
         message             => _message( $status->heading . ': ' . $mutant->description . ' (' . $mutant->id . ').' ),
         locations           => [ { physicalLocation => $place } ],
-        partialFingerprints =>
-          { 'testMutationSite/v1' => Test::Mutation::Mutant::Fingerprint::of_site( $mutant, $text ) },
+        partialFingerprints => { 'testMutationSite/v1' => $row->{site} },
+        ( $row->{state} ? ( baselineState => $row->{state} ) : () ),
     };
 }
 
@@ -87,5 +120,8 @@ Test::Mutation::Report::Sarif - render a result in the Static Analysis Results I
 Returns a log of SARIF 2.1.0 with one result for each undetected change and each timeout.
 The rule of a result is the mutator that proposed the change.
 Each path is relative to C<PROJECTROOT>, the root directory of the project, and the log leaves out the place of that directory.
+
+The changes of L<Test::Mutation::Report::Comparison> give each result its state against the earlier report.
+An absent result describes the earlier report, and a change that the later report leaves undecided has no result.
 
 =cut

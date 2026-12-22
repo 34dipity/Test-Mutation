@@ -88,4 +88,40 @@ subtest 'a path is a URI reference, and a brace in a message starts no placehold
     }
 };
 
+subtest 'a comparison gives each result its state against the earlier report' => sub {
+    my $result = Samples::result( statuses => [qw(Killed Survived NoCoverage Timeout Ignored NoVerdict CompileError)] );
+    my %entry  = map { $_->{status} => $_ } $result->entries->@*;
+    my %state  = (
+        'detected NoCoverage Killed'      => 'absent at line 3',
+        'new - Survived'                  => 'new at line 2',
+        'new Killed NoCoverage'           => 'new at line 3',
+        'new Timeout Survived'            => 'updated at line 2',
+        'remaining NoCoverage Survived'   => 'updated at line 2',
+        'remaining Survived Survived'     => 'unchanged at line 2',
+        'removed Survived -'              => 'absent at line 2',
+        'suppressed Timeout Ignored'      => 'absent at line 4',
+        'undecided - Timeout'             => 'new at line 4',
+        'undecided Killed CompileError'   => undef,
+        'undecided Survived CompileError' => 'absent at line 2',
+        'undecided Survived NoVerdict'    => undef,
+        'undecided Survived Timeout'      => 'updated at line 4',
+        'unmeasured Survived -'           => undef,
+    );
+    my @changes;
+    for my $pair ( sort keys %state ) {
+        my ( $change, @sides ) = split / /, $pair;
+        my ( $before, $after ) = @entry{@sides};
+        push @changes, { change => $change, site => $pair, before => $before, after => $after };
+    }
+    my $text = eval { Test::Mutation::Report::Sarif::render( $result, \@changes ) };
+    ok defined $text, 'the log takes the changes of a comparison' or return;
+    my %told;
+    for my $reported ( JSON::PP->new->decode($text)->{runs}[0]{results}->@* ) {
+        my $line = $reported->{locations}[0]{physicalLocation}{region}{startLine};
+        $told{ $reported->{partialFingerprints}{'testMutationSite/v1'} } = "$reported->{baselineState} at line $line";
+    }
+    delete @state{ grep { !defined $state{$_} } keys %state };
+    is \%told, \%state, 'an absent result describes the earlier report, and an undecided change has no result';
+};
+
 done_testing;
