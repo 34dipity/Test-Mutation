@@ -1,7 +1,10 @@
 use v5.36;
 use Test2::V0;
+use File::Copy qw(copy);
+use File::Path qw(make_path);
 use File::Temp ();
 use JSON::PP   ();
+use YAML::PP   ();
 use lib 't/lib', 't/e2e/lib';
 use Fixture qw(write_file);
 use Gate;
@@ -32,22 +35,22 @@ chmod oct('755'), "$dir/gh" or die "chmod gh: $!";
 
 sub statuses ($sha) { return "repos/$repo/commits/$sha/statuses?per_page=100" }
 sub commit   ($sha) { return "repos/$repo/git/commits/$sha" }
+sub pulls    ($sha) { return "repos/$repo/commits/$sha/pulls?per_page=100" }
 
-sub admits ( $responses, $event = {}, %env ) {
-    write_file( "$dir/event.json", $json->encode($event) );
+sub admits ( $responses, %env ) {
     local %ENV = (
         %ENV,
         PATH                => "$dir:$ENV{PATH}",
+        CONTROLLER          => q{.},
         SOURCE_SHA          => $source,
         GITHUB_SHA          => $source,
         GITHUB_REPOSITORY   => $repo,
         GITHUB_EVENT_NAME   => 'workflow_dispatch',
-        GITHUB_EVENT_PATH   => "$dir/event.json",
         REPOSITORY_OWNER_ID => $owner,
         CHECK_RESPONSES     => $json->encode($responses),
         %env
     );
-    return system( 'bash', 'xt/bin/verify-local-release-check' ) == 0;
+    return system( 'bash', "$ENV{CONTROLLER}/xt/bin/verify-local-release-check" ) == 0;
 }
 
 subtest 'the candidate rejects stale or unauthorized release statuses' => sub {
@@ -61,23 +64,19 @@ subtest 'the candidate rejects stale or unauthorized release statuses' => sub {
     }
     Gate::checked( 'superseding status updates', scalar @updates, at_least => 3 );
     ok !admits( { $endpoint => [ [$other] ] } ), 'a manual rehearsal requires the selected commit to pass';
-    ok !admits( { $endpoint => [ [$pass] ] }, {}, FAILED_REQUEST => $endpoint ),
+    ok !admits( { $endpoint => [ [$pass] ] }, FAILED_REQUEST => $endpoint ),
       'an API failure invalidates even a partial success response';
 };
 
-sub pulls ($sha) { return "repos/$repo/commits/$sha/pulls?per_page=100" }
-
-sub merged_proposal () {
-    return {
-        number           => 66,
-        state            => 'closed',
-        merged_at        => '2026-12-23T01:02:03Z',
-        merge_commit_sha => $source,
-        user             => { type => 'Bot', id => 297731343 },
-        head             => { repo => { full_name => $repo }, ref => 'release-please--branches--main', sha => $head },
-        base             => { repo => { full_name => $repo }, ref => 'main' },
-    };
-}
+my $proposal = {
+    number           => 66,
+    state            => 'closed',
+    merged_at        => '2026-12-23T01:02:03Z',
+    merge_commit_sha => $source,
+    user             => { type => 'Bot', id => 297731343 },
+    head             => { repo => { full_name => $repo }, ref => 'release-please--branches--main', sha => $head },
+    base             => { repo => { full_name => $repo }, ref => 'main' },
+};
 
 sub proposal_among ( $pulls, %env ) {
     local %ENV = (
@@ -93,8 +92,7 @@ sub proposal_among ( $pulls, %env ) {
 }
 
 subtest 'the lookup of a commit rejects every pull request except its merged release proposal' => sub {
-    my $proposal = merged_proposal();
-    my @changes  = (
+    my @changes = (
         [ 'merge time'  => { merged_at        => undef } ],
         [ state         => { state            => 'open' } ],
         [ commit        => { merge_commit_sha => $head } ],
@@ -118,19 +116,20 @@ subtest 'the lookup of a commit rejects every pull request except its merged rel
     is proposal_among( [$proposal], FAILED_REQUEST => pulls($source) ), 'failed', 'a failed request fails the lookup';
 };
 
+my %push    = ( GITHUB_EVENT_NAME => 'push' );
+my %answers = (
+    statuses($source) => [ [] ],
+    statuses($head)   => [ [$pass] ],
+    pulls($source)    => [$proposal],
+    commit($source)   => { sha => $source, tree => { sha => $tree } },
+    commit($head)     => { sha => $head,   tree => { sha => $tree } },
+);
+
 subtest 'a merged release proposal can carry approval only across identical Git trees' => sub {
-    my %answers = (
-        statuses($source) => [ [] ],
-        statuses($head)   => [ [$pass] ],
-        pulls($source)    => [ merged_proposal() ],
-        commit($source)   => { sha => $source, tree => { sha => $tree } },
-        commit($head)     => { sha => $head,   tree => { sha => $tree } },
-    );
-    my %push = ( GITHUB_EVENT_NAME => 'push' );
-    ok admits( \%answers, {}, %push ), 'GitHub reports the same tree on the approved proposal and its merge';
-    ok !admits( \%answers ),           'a dispatch cannot reuse the approval of a proposal';
-    ok !admits( \%answers, {}, %push, GITHUB_SHA => $head ), 'another pushed commit cannot approve the candidate';
-    ok !admits( { %answers, pulls($source) => [] }, {}, %push ),
+    ok admits( \%answers, %push ), 'GitHub reports the same tree on the approved proposal and its merge';
+    ok !admits( \%answers ),       'a dispatch cannot reuse the approval of a proposal';
+    ok !admits( \%answers, %push, GITHUB_SHA => $head ), 'another pushed commit cannot approve the candidate';
+    ok !admits( { %answers, pulls($source) => [] }, %push ),
       'a commit without a merged release proposal needs its own status';
     for my $wrong (
         { sha => $source, tree => { sha => $tree } },
@@ -138,15 +137,23 @@ subtest 'a merged release proposal can carry approval only across identical Git 
         { sha => $head,   tree => {} },
       )
     {
-        ok !admits( { %answers, commit($head) => $wrong }, {}, %push ),
-          'an unrelated commit or tree cannot reuse approval';
+        ok !admits( { %answers, commit($head) => $wrong }, %push ), 'an unrelated commit or tree cannot reuse approval';
     }
     my $failure = { %$pass, state => 'failure' };
-    ok !admits( { %answers, statuses($source) => [ [$failure] ] }, {}, %push ),
+    ok !admits( { %answers, statuses($source) => [ [$failure] ] }, %push ),
       'a candidate failure overrides a successful proposal';
-    ok !admits( { %answers, statuses($head) => [ [] ] }, {}, %push ), 'an untested proposal cannot approve a merge';
-    ok !admits( \%answers, {}, %push, FAILED_REQUEST => $_ ), 'a failed request fails verification'
+    ok !admits( { %answers, statuses($head) => [ [] ] }, %push ), 'an untested proposal cannot approve a merge';
+    ok !admits( \%answers, %push, FAILED_REQUEST => $_ ), 'a failed request fails verification'
       for pulls($source), commit($head);
+};
+
+subtest 'the identity job checks out every script that its verifier runs' => sub {
+    my $gate       = YAML::PP->new( schema => ['Failsafe'] )->load_file('.github/workflows/release-gate.yml');
+    my ($checkout) = grep { ( $_->{with}{path} || q{} ) eq 'controller' } $gate->{jobs}{candidate}{steps}->@*;
+    my $controller = File::Temp::tempdir( CLEANUP => 1 );
+    make_path("$controller/xt/bin");
+    copy( $_, "$controller/$_" ) or die "copy $_: $!" for split /\n/, $checkout->{with}{'sparse-checkout'};
+    ok admits( \%answers, %push, CONTROLLER => $controller ), 'the sparse checkout approves a merged proposal';
 };
 
 done_testing;
