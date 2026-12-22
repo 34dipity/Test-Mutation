@@ -56,7 +56,7 @@ sub refusals ($workflows) {
     return \@refusals;
 }
 
-subtest 'every caller of a local workflow grants its permissions and passes its secrets' => sub {
+subtest 'the gate rejects a call that omits a permission or a secret' => sub {
     my $scratch = File::Temp::tempdir( CLEANUP => 1 );
     write_file( "$scratch/called.yml", <<'YAML' );
 on:
@@ -88,10 +88,10 @@ YAML
         'caller.yml release grants no contents: write to publish',
       ],
       'GitHub would refuse the call or leave the secret empty';
-
-    my $workflows = workflows('.github/workflows');
-    Gate::checked( 'calls of local workflows', scalar( () = calls($workflows) ), at_least => 4 );
-    is refusals($workflows), [], 'every call in this repository receives what it needs';
 };
+
+my $workflows = workflows('.github/workflows');
+Gate::findings( 'called workflows', refusals($workflows) );
+Gate::checked( 'calls of local workflows', scalar( () = calls($workflows) ), at_least => 4 );
 
 done_testing;
