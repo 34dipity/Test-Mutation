@@ -2,11 +2,13 @@ use v5.36;
 use Test2::V0;
 use Cwd         ();
 use Digest::SHA ();
+use Time::HiRes ();
 use lib 't/lib', 't/e2e/lib', 'xt/lib';
 use PhysicalPath;
 use Fixture qw(write_file);
 use Gate;
 use Library                ();
+use TaskGraph              ();
 use Test::Mutation::Source ();
 use WindowsCheck           ();
 
@@ -78,6 +80,11 @@ set -eu
     git ls-files --cached --others --exclude-standard | LC_ALL=C sort
     cat source
 } > "$CHECK_LOG"
+if [ -n "${CHECK_WAIT:-}" ]; then
+    trap 'echo stopped >> "$CHECK_LOG"; exit 143' TERM
+    while :; do sleep 0.1; done
+fi
+exit "${CHECK_EXIT:-0}"
 SH
 chmod oct '755', $remote or die "make the remote command executable: $!";
 local $ENV{CHECK_LOG} = "$scratch/log";
@@ -99,6 +106,54 @@ subtest 'the launcher sends the candidate commit and its archive' => sub {
     is \@log, [ 'machine', '--', @native, sort( keys %file, $archive ), 'committed' ],
       'the remote command receives the committed files, the archive, and its digest';
     ok !-e $directory, 'the copy is removed after the check';
+};
+
+subtest 'the launcher fails with the remote check' => sub {
+    local $ENV{TEST_MUTATION_WINDOWS_COMMAND} = "'$remote' machine --";
+    local $ENV{CHECK_EXIT}                    = 7;
+    my ( $status, $output, $directory ) = launched();
+    isnt $status, 0, 'a failed remote check fails the launcher';
+    unlike $output, qr/passed/, 'the output claims no success';
+    ok !-e $directory, 'the copy is removed after the failure';
+};
+
+subtest 'the launcher needs a command' => sub {
+    is TaskGraph::tasks()->{'check-on-windows'}{run}, 'perl xt/bin/check-on-windows', 'one task starts the launcher';
+    for my $unset ( undef, q{ } ) {
+        local $ENV{TEST_MUTATION_WINDOWS_COMMAND} = $unset;
+        delete local $ENV{TEST_MUTATION_WINDOWS_COMMAND} if !defined $unset;
+        my ( $status, $output, @log ) = launched();
+        isnt $status, 0, 'a check without a machine fails';
+        like $output, qr/\ATEST_MUTATION_WINDOWS_COMMAND must name a command/, 'the message names the variable';
+        is \@log, [], 'nothing ran';
+    }
+};
+
+subtest 'a stopped launcher stops the remote command' => sub {
+    local $ENV{TEST_MUTATION_WINDOWS_COMMAND} = "'$remote' machine --";
+    local $ENV{CHECK_WAIT}                    = 1;
+    unlink $ENV{CHECK_LOG};
+    my $logged = sub ($word) {
+        for ( 1 .. 200 ) {
+            return 1 if -e $ENV{CHECK_LOG} && Test::Mutation::Source::read_bytes( $ENV{CHECK_LOG} ) =~ /^$word$/m;
+            Time::HiRes::sleep(0.05);
+        }
+        return 0;
+    };
+    my $pid = fork // die "start the launcher: $!";
+    if ( !$pid ) {
+        chdir $project or die "enter the project: $!";
+        open STDOUT, '>',  "$scratch/output" or die "open the output: $!";
+        open STDERR, '>&', \*STDOUT          or die "join the error output: $!";
+        exec $^X, $check or die "start the launcher: $!";
+    }
+    ok $logged->('committed'), 'the remote command runs';
+    my ($directory) = split /\n/, Test::Mutation::Source::read_bytes( $ENV{CHECK_LOG} );
+    kill TERM => $pid;
+    waitpid $pid, 0;
+    isnt $?, 0, 'the stopped launcher fails';
+    ok $logged->('stopped'), 'the remote command receives the signal';
+    ok !-e $directory,       'the copy is removed after the signal';
 };
 
 done_testing;
