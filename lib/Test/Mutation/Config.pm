@@ -24,6 +24,8 @@ has format           => ( is => 'ro', isa => $TYPE{format},           required =
 has report_dir       => ( is => 'ro', isa => $TYPE{report_dir},       required => 1 );
 has threshold_high   => ( is => 'ro', isa => $TYPE{threshold_high},   required => 1 );
 has threshold_low    => ( is => 'ro', isa => $TYPE{threshold_low},    required => 1 );
+has as               => ( is => 'ro', isa => $TYPE{as},               required => 1 );
+has compare          => ( is => 'ro', isa => $TYPE{compare},          required => 1 );
 has perl             => ( is => 'ro', isa => $TYPE{perl},             required => 1 );
 has lib              => ( is => 'ro', isa => $TYPE{lib},              required => 1 );
 has switch           => ( is => 'ro', isa => $TYPE{switch},           required => 1 );
@@ -117,6 +119,10 @@ The directory of the report files.
 =head2 threshold_high, threshold_low
 
 The scores from which a report marks the result as good and below which it marks it as poor.
+
+=head2 as, compare
+
+The form in which C<mutation report> prints a saved report, and the earlier report that it compares the saved one with, or nothing.
 
 =head2 perl
 

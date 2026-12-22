@@ -30,6 +30,7 @@ my $SHARD      = _type( 'Shard',      Str,       sub { m{\A([1-9][0-9]*)/([1-9][
 my $COVERAGE   = _type( 'Coverage',   Enum [qw(line file)] );
 my $PROFILE    = _type( 'Profile',    Enum [qw(default extended)] );
 my $FORMAT     = _type( 'Format',     Enum [qw(terminal json html)] );
+my $FORM       = _type( 'Form',       Enum [qw(markdown sarif)] );
 my $BOOLEAN    = _type( 'Boolean',    Bool );
 my $DIRECTORY  = _type( 'Directory',  Str );
 my $FILE       = _type( 'File',       Str );
@@ -119,6 +120,16 @@ my @ROWS = (
         'a number from 0 to 100',
         sub { 60 },
         '60', 'report', 'Score below which a report marks the result as poor'
+    ],
+    [
+        'as', undef, 'value', $FORM, 'NAME',
+        'markdown or sarif',
+        sub { 'markdown' },
+        'markdown', 'report', 'Form in which to print a saved report: markdown or sarif'
+    ],
+    [
+        'compare', undef, 'value', $FILE, 'FILE', 'a file', undef, 'none', 'report',
+        'Earlier report of the whole project to compare a saved report with'
     ],
     [
         'perl',  undef,                   'value',     $PROGRAM,
