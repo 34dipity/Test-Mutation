@@ -15,7 +15,7 @@ my $CHECK        = 'xt/bin/check-interpreters';
 
 is TaskGraph::tasks()->{'check-interpreters'}{run}, "perl $CHECK", 'one task runs the whole matrix';
 is $interpreters->{driver}{command},
-  'sh xt/bin/run-in-quoted-temporary-directory perl -S prove -lr -j2 t/unit t/shim t/assumptions t/contract t/discovery t/e2e xt/release-archive.t',
+  'sh xt/bin/run-in-quoted-temporary-directory perl -S prove -lr -j3 t/unit t/shim t/assumptions t/contract t/discovery t/e2e xt/release-archive.t',
   'the driver tests run under a quoted temporary directory';
 is $interpreters->{shim}{command}, 'sh xt/bin/run-in-quoted-temporary-directory prove -l t/shim',
   'the shim tests run under a quoted temporary directory on every old series';
@@ -82,6 +82,58 @@ sub checked (@arguments) {
     }
     return { status => $status >> 8, output => Test::Mutation::Source::read_bytes($output), %logged };
 }
+
+subtest 'every interpreter runs its tests in its own image' => sub {
+    my $all = checked();
+    is $all->{status}, 0, 'all interpreter checks ran' or diag $all->{output};
+    my @cases;
+    for my $kind ( sort keys %$interpreters ) {
+        my $require = $interpreters->{$kind}{require};
+        push @cases, map { [ $kind, $_, $require->{$_} ] } sort keys %$require;
+    }
+    is [ map { scalar $all->{$_}->@* } qw(build run) ], [ ( scalar @cases ) x 2 ],
+      'each series has one image and one run';
+    Gate::checked( 'interpreter runs', scalar $all->{run}->@*, at_least => 8 );
+    for my $case (@cases) {
+        my ( $kind, $version, $require ) = @$case;
+        my $base = 'perl' . ( $version =~ s/[.]//gr );
+        like $dockerfile, qr/^FROM (?:perl:\Q$version\E\@sha256:[0-9a-f]{64}|\Q$base\E[0-9]+) AS \Q$base\E$/m,
+          "the $kind image selects Perl $version";
+        my ($build) = grep {
+            my %word = map { $_ => 1 } @$_;
+            $word{"check-$kind"} && $word{"CHECK_PERL=$base"}
+        } $all->{build}->@*;
+        ok defined $build, "the $kind image of Perl $version is built" or next;
+        is [ grep { /platform/ } @$build ], [], 'the image runs on the processor of the host without emulation';
+        my $image = sprintf 'sha256:%064d', ( $kind eq 'driver' ? 1 : 2 ) . $version =~ s/[.]//r;
+        my ($run) = grep {
+            scalar grep { $_ eq $image }
+              @$_
+        } $all->{run}->@*;
+        ok defined $run, "the $kind tests run on Perl $version" or next;
+        my %option = map { $_ => 1 } @$run;
+        ok $option{'--init'}, 'the container reaps orphaned test processes as a hosted runner does';
+        ok $option{'TEST_MUTATION_CAPTURE_ISOLATED=1'}, 'the container declares its private PID namespace';
+        ok $option{"TEST_MUTATION_REQUIRE=$require"},   'the tests require every capability of the series';
+        my @command = split q{ }, $interpreters->{$kind}{command};
+        is [ @$run[ -@command .. -1 ] ], \@command, 'the container runs the command of the matrix';
+    }
+    my @together = sort { $a <=> $b } map { $_->[1] } $all->{running}->@*;
+    is $together[-1], 2, 'two interpreters run at a time';
+    is scalar( () = $all->{output} =~ /^output of [0-9]+$/mg ), scalar @cases,
+      'the output of every run reaches the log';
+};
+
+subtest 'one interpreter can run alone' => sub {
+    local $ENV{CHECK_PARTNERS} = 1;
+    my $one = checked( 'driver', '5.42' );
+    is $one->{status},                                  0,        'the selected check passes' or diag $one->{output};
+    is [ map { scalar $one->{$_}->@* } qw(build run) ], [ 1, 1 ], 'only the selected interpreter is built and run';
+    ok scalar( grep { $_ eq 'CHECK_PERL=perl542' } map { @$_ } $one->{build}->@* ), 'the image holds the selected Perl';
+    my $unknown = checked( 'driver', '5.10' );
+    isnt $unknown->{status}, 0,  'a series outside the matrix is refused';
+    is $unknown->{build},    [], 'an unknown series builds nothing';
+};
 
 subtest 'a failed interpreter stops the matrix' => sub {
     local $ENV{CHECK_EXIT} = 9;
