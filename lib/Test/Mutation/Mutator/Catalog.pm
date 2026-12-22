@@ -376,6 +376,11 @@ sub _close_removal ($site) {
     return { replacement => _blank( $site->text ), description => 'removed the statement' };
 }
 
+sub _local_removal ($site) {
+    return if $site->kind ne 'local';
+    return { replacement => _blank( $site->text ), description => 'removed local' };
+}
+
 sub _sub_body ($site) {
     return if $site->kind ne 'sub_body';
     my $name = $site->facts->{name};
@@ -484,9 +489,15 @@ sub _regex_class ($site) {
 }
 
 sub _literal_collection ($site) {
-    return if $site->kind ne 'collection';
+    return if $site->kind ne 'collection' || $site->role eq 'empty';
     my ( $open, $inside, $close ) = $site->text =~ /\A((?:qw\s*)?.)(.*)(.)\z/s or return;
     return { replacement => $open . _blank($inside) . $close, description => 'emptied the collection literal' };
+}
+
+sub _empty_collection ($site) {
+    return if $site->kind ne 'collection' || $site->role ne 'empty';
+    my $replacement = q{['mutant'} . _blank( $site->text ) . ']';
+    return { replacement => $replacement, description => 'put an element into the empty array' };
 }
 
 my @CODED = (
@@ -495,6 +506,7 @@ my @CODED = (
     [ 'filter-negation',    'default',  'Negates the predicate of grep or first',        \&_filter_negation ],
     [ 'regex-class',        'extended', 'Complements a character class in a pattern',    \&_regex_class ],
     [ 'literal-collection', 'extended', 'Empties an array, hash, or word-list literal',  \&_literal_collection ],
+    [ 'empty-collection',   'extended', 'Puts an element into an empty array literal',   \&_empty_collection ],
     [ 'unary-minus',        'default',  'Removes a unary minus or the sign of a number', \&_unary_minus ],
     [
         'condition-negation',                                         'default',
@@ -507,6 +519,7 @@ my @CODED = (
     [ 'statement-removal', 'default',  'Removes an expression statement',                 \&_statement_removal ],
     [ 'sub-body',          'default',  'Removes the body of a subroutine',                \&_sub_body ],
     [ 'close-removal',     'extended', 'Removes a close or closedir statement',           \&_close_removal ],
+    [ 'local-removal',     'extended', 'Removes local from a temporary value',            \&_local_removal ],
     [ 'number-literal',    'extended', 'Advances a numeric literal in its original base', \&_number_literal ],
     [ 'string-literal',    'extended', 'Empties a string literal',                        \&_string_literal ],
     [ 'condition-fixed',   'extended', 'Replaces a condition with a constant',            \&_condition_fixed ],
@@ -539,8 +552,8 @@ sub mutators () {
 
 my %GROUP = (
     '@regex'   => [ map { $_->name } grep { $_->name =~ /\Aregex-/ } @ALL ],
-    '@literal' => [ map { $_->name } grep { $_->name =~ /(?:-literal\z|\Aliteral-)/ } @ALL ],
-    '@removal' => [qw(early-exit call-removal close-removal statement-removal sub-body return-value)],
+    '@literal' => [ map { $_->name } grep { $_->name =~ /-(?:literal|collection)\z/ } @ALL ],
+    '@removal' => [qw(early-exit call-removal close-removal local-removal statement-removal sub-body return-value)],
 );
 
 sub _expanded (@names) {
@@ -597,6 +610,7 @@ C<list-order> reverses a sort or removes C<reverse> from its argument.
 
 C<number-literal> increments the literal in its original base.
 C<literal-collection> empties an array reference, hash reference, or C<qw> list.
+C<empty-collection> puts one element into an empty array reference, such as the default in C<< @{ $list || [] } >>.
 C<regex-class> complements a character class and C<regex-flag> removes one matching flag or the C<g> of a substitution.
 
 The C<arithmetic> mutator leaves C<+ 0>, C<- 0>, C<* 1>, C</ 1>, and C<** 1> alone.
@@ -624,6 +638,9 @@ The C<predicate> mutator negates C<defined>, C<exists>, C<wantarray>, and a file
 The C<statement-removal> mutator leaves a C<close> or C<closedir> statement in place.
 A lexical handle closes at the end of its scope, so few test suites detect the removal.
 The C<close-removal> mutator of the extended profile removes those statements for a project that checks its closes.
+
+The C<local-removal> mutator of the extended profile removes C<local>, so a change of a global variable outlives its scope.
+A statement that only localizes goes as a whole, because the variable alone computes nothing.
 
 =head1 FUNCTIONS
 

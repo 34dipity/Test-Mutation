@@ -53,6 +53,7 @@ my $TASK = Dict [
     lease           => Optional [Str],
     digest_line     => Optional [CodeRef],
     observation     => Optional [ Dict [ directory => Str, descriptor => PositiveInt ] ],
+    memory          => Optional [PositiveInt],
     timeout         => PositiveNum,
     output_limit    => PositiveInt,
     capture         => Optional [Bool],
@@ -223,8 +224,7 @@ sub _register_endpoints ( $pool, $slot ) {
 }
 
 sub _start_windows ( $pool, $task, $now ) {
-    my %launch = $task->%{qw(command cwd env)};
-    $launch{observation} = $task->{observation} if exists $task->{observation};
+    my %launch = $task->%{ grep { exists $task->{$_} } qw(command cwd env observation memory) };
     my ( $process, $code ) = $pool->{windows}->spawn( \%launch )->@*;
     my $slot = _slot( $task, $now );
     if ($process) {
@@ -692,6 +692,7 @@ Lines longer than the input chunk size pass through intact.
 C<timeout> is the number of seconds that the task may run.
 C<output_limit> is the number of bytes that the task may print on its two streams together.
 Every task has both bounds.
+An optional C<memory> limits each process of the task on Windows, in KiB.
 
 A result has the keys C<exit>, C<signal>, C<timed_out>, C<overflowed>, C<stopped>, C<passed>, C<early>, C<duration>, C<output>, C<errors>, and C<digest>.
 C<passed> is true when the process ended within its limits and L<Test::Mutation::Tap> passes its stream and its wait status.

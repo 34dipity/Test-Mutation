@@ -154,6 +154,7 @@ subtest 'the observation of a run is read from what the tools print' => sub {
         'Resolve | 0s elapsed',
         'Copy | 2s elapsed',
         'Baseline (4/11 tests) | 5s elapsed',
+        'Line coverage (0/1 tests) | 6s elapsed',
         '[ 8/80] 8 killed | 6s elapsed, 9s remaining',
         '[80/80] 80 killed | 14s elapsed',
         '[ 8/80] 8 killed',

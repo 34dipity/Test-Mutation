@@ -369,30 +369,6 @@ subtest 'the cache format is reproducible' => sub {
 
 # These checks use the cache between the runner's original-test and measurement stages.
 ## no critic (Subroutines::ProtectPrivateSubs)
-subtest 'a site keeps its fingerprint while the edits stay on other lines' => sub {
-    my $project      = File::Temp::tempdir( CLEANUP => 1 );
-    my $line         = 'sub inc { return $_[0] + 1 } 1;';
-    my $fingerprints = sub ($source) {
-        write_file( "$project/lib/Last.pm", $source );
-        my $analysis = Test::Mutation::Runner::analyze( Test::Mutation::Settings::of_call( { root => $project } ) );
-        my $run      = { sources => $analysis->{sources} };
-        return [ map { Test::Mutation::Runner::_site_fingerprint( $run, $_ ) } $analysis->{mutants}->@* ];
-    };
-    my $before = $fingerprints->("package Last;\n$line");
-    ok $before->@* >= 2, 'the last line holds several sites';
-    is $fingerprints->("package Last;\n# moved\n$line"), $before,
-      'a line before the sites keeps every fingerprint, even on a last line without a newline';
-    is $fingerprints->("package Last;\n$line\n# after\n"), $before, 'a line after the sites keeps every fingerprint';
-    is $fingerprints->("package Last;\n\t  $line"), $before, 'an indented line keeps the fingerprints of its sites';
-    my $body = "package Last;\nsub inc {\n    my \$n = shift;\n    return \$n + 1;\n}\n1;\n";
-    is $fingerprints->( $body =~ s/^/    /mgr ), $fingerprints->($body),
-      'an indented body keeps the fingerprint of every site that spans its lines';
-    is $fingerprints->("$body# after\n"), $fingerprints->($body),
-      'a line after a body keeps the fingerprint of a site that starts at the end of a line';
-    isnt $fingerprints->("package Last;\n$line # changed"), $before,
-      'a change on the line of a site changes its fingerprint';
-};
-
 subtest 'each saved verdict requires the observations that justify its status' => sub {
     my $project = copy_of('calc');
     write_file( "$project/lib/Fixed.pm",
@@ -455,7 +431,7 @@ subtest 'each saved verdict requires the observations that justify its status' =
     is $changed->( { %facts, 't/add.t' => 'other inputs' }, @through_detector ), 't/add.t',
       'a test whose inputs changed comes first';
 
-    my $site    = Test::Mutation::Runner::_site_fingerprint( $run, $hit );
+    my $site    = Test::Mutation::Mutant::Fingerprint::of_site( $hit, $analysis->{sources}{ $hit->path }->text );
     my $suggest = sub ( $sites, @own ) {
         local $cache->{records} = { map { ( $hit->id => $_ ) } @own };
         return Test::Mutation::Runner::_suggested_detector( $run, $cache, $hit, \@through_detector, $sites );

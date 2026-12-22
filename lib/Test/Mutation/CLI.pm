@@ -58,6 +58,7 @@ my %COMMAND = (
     show     => \&_show,
     exec     => \&_exec,
     merge    => \&_merge,
+    report   => \&_print_report,
     mutators => \&_mutators
 );
 
@@ -364,7 +365,8 @@ sub _run ( $invocation, $world ) {
     require Test::Mutation::Runner;
     my $config   = $invocation->{config};
     my $listener = _progress( $invocation, $world );
-    my $options  = { reports => 1, summary => $world->{env}{GITHUB_STEP_SUMMARY} };
+    $listener = _recorded( $config, $listener ) if $config->events;
+    my $options = { reports => 1, summary => $world->{env}{GITHUB_STEP_SUMMARY} };
     $options->{paths}                = $invocation->{paths}     if exists $invocation->{paths};
     $options->{detector_hints}       = $world->{detector_hints} if exists $world->{detector_hints};
     $options->{report_mutant_starts} = 1                        if exists $world->{measurement_observer};
@@ -377,7 +379,7 @@ sub _baseline ( $invocation, $world ) {
     require Test::Mutation::Runner;
     my $config = $invocation->{config};
     my $result = Test::Mutation::Runner::run( $config, _progress( $invocation, $world ), { baseline_only => 1 } );
-    say { $world->{out} } 'Baseline: ', _plural( scalar $result->tests->@*, 'test' );
+    say { $world->{out} } 'Baseline: ', Test::Mutation::Report::Results::counted( scalar $result->tests->@*, 'test' );
     say { $world->{err} } $_->{test} for $result->baseline_failures->@*;
     return _concluded( $result, undef, $world );
 }
@@ -409,6 +411,17 @@ sub _progress ( $invocation, $world ) {
     return $progress unless my $observe = $world->{measurement_observer};
     return sub ( $event, $data ) {
         $observe->( $event, $data );
+        return $progress->( $event, $data );
+    };
+}
+
+sub _recorded ( $config, $progress ) {
+    require Test::Mutation::Report::Events;
+    my $name   = $config->report_dir . '/events.jsonl';
+    my $path   = Test::Mutation::Tree::absolute( $name, $config->root );
+    my $record = Test::Mutation::Report::Events::listener( $path, $name );
+    return sub ( $event, $data ) {
+        $record->( $event, $data );
         return $progress->( $event, $data );
     };
 }
@@ -594,8 +607,16 @@ sub _report_to_github ( $result, $world, $config ) {
           or Test::Mutation::Error::raise( 'file-unwritable', path => $path, reason => "$!" );
         close $file or Test::Mutation::Error::raise( 'file-unclosable', path => $path, reason => "$!" );
     }
-    print { $world->{err} } Test::Mutation::Report::GitHub::annotations($result);
+    my $place = _directory_in_checkout( $config->root, $world->{env}{GITHUB_WORKSPACE} );
+    print { $world->{err} } Test::Mutation::Report::GitHub::annotations( $result, $place );
     return;
+}
+
+sub _directory_in_checkout ( $root, $workspace ) {
+    return q{} if !defined $workspace;
+    my $checkout = Test::Mutation::Tree::physical( Test::Mutation::Tree::absolute( $workspace, $root ) );
+    return q{} if !defined $checkout || !Test::Mutation::Tree::contains( $checkout, $root );
+    return ( Test::Mutation::Tree::relative( $checkout, $root ) . q{/} ) =~ s{\A[.]/}{}r;
 }
 
 sub _stage_report ( $path, $name ) {
@@ -653,7 +674,8 @@ sub _list ( $invocation, $world ) {
         say { $world->{out} } Test::Mutation::Report::Results::heading($mutant), _suppression($mutant),
           $entry ? "  [$entry->{status}] " . _measured_at($entry) : q{};
     }
-    say { $world->{out} } _plural( scalar $selected->mutants->@*, 'mutant' );
+    say { $world->{out} } Test::Mutation::Report::Results::counted( scalar $selected->mutants->@*, 'mutant' );
+    say { $world->{out} } $_ for Test::Mutation::Report::Results::omissions($selected)->@*;
     return 0;
 }
 
@@ -701,17 +723,16 @@ sub _show ( $invocation, $world ) {
     );
     my $mutant   = $selected->mutants->[0];
     my $previous = _previous_entries( $invocation->{config}, $selected->sources, [$mutant] )->{ $mutant->id };
-    say { $world->{out} } Test::Mutation::Report::Results::heading($mutant);
+    say { $world->{out} } Test::Mutation::Report::Results::heading($mutant), _suppression($mutant);
     say { $world->{out} } 'Last result: ', $previous ? $previous->{status} : 'unmeasured';
     if ($previous) {
         say { $world->{out} } 'Measured at: ', _measured_at($previous);
-        say { $world->{out} } 'Reached by: ',
-          $previous->{covered_by}->@* ? join( ', ', $previous->{covered_by}->@* ) : 'no test';
-        if ( defined $previous->{by} ) {
-            my $label = $previous->{status} eq 'Killed' ? 'Killed by' : 'Deciding test';
-            say { $world->{out} } "$label: $previous->{by}";
-        }
+        my %entry = $previous->%*;
+        delete $entry{finished};
+        say { $world->{out} } $_ for Test::Mutation::Report::Results::explanation( \%entry )->@*;
     }
+    say { $world->{out} } $previous ? 'Recheck' : 'Measure', ': mutation run --mutant ', $mutant->id
+      if !$mutant->suppressed;
     print { $world->{out} } Test::Mutation::Report::Patch::render(
         text   => $selected->sources->{ $mutant->path }->text,
         mutant => $mutant
@@ -797,16 +818,42 @@ sub _merge ( $invocation, $world ) {
     return _concluded( $result, $result->min_score, $world );
 }
 
+my %FORM = (
+    markdown => sub ( $result, $changes, $ ) {
+        require Test::Mutation::Report::Markdown;
+        return Test::Mutation::Report::Markdown::render( $result, $changes );
+    },
+    sarif => sub ( $result, $changes, $place ) {
+        require Test::Mutation::Report::Sarif;
+        return Test::Mutation::Report::Sarif::render( $result, $changes, $place );
+    },
+);
+
+sub _changes_since ( $path, $root, $result ) {
+    require Test::Mutation::Report::Comparison;
+    my $earlier = _read_report( $path, $root );
+    Test::Mutation::Error::raise( 'comparison-partial', path => $path )
+      if !Test::Mutation::Report::Comparison::covers_project($earlier);
+    return Test::Mutation::Report::Comparison::changes( before => $earlier, after => $result );
+}
+
+sub _print_report ( $invocation, $world ) {
+    my $config  = $invocation->{config};
+    my ($path)  = ( $invocation->{operands}->@*, $config->report_dir . "/$FILE_REPORT{json}" );
+    my $result  = _read_report( $path, $config->root );
+    my $earlier = $config->compare;
+    my $changes = defined $earlier ? _changes_since( $earlier, $config->root, $result ) : undef;
+    my $place   = _directory_in_checkout( $config->root, $world->{env}{GITHUB_WORKSPACE} );
+    print { $world->{out} } $FORM{ $config->as }->( $result, $changes, $place );
+    return 0;
+}
+
 sub _mutators ( $invocation, $world ) {
     my @mutators = Test::Mutation::Mutator::Catalog::mutators()->@*;
     my $name     = List::Util::max( map { length $_->name } @mutators );
     my $profile  = List::Util::max( map { length $_->profile } @mutators );
     printf { $world->{out} } "%-*s  %-*s  %s\n", $name, $_->name, $profile, $_->profile, $_->description for @mutators;
     return 0;
-}
-
-sub _plural ( $count, $noun ) {
-    return $count == 1 ? "$count $noun" : "$count ${noun}s";
 }
 
 1;

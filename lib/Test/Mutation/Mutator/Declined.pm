@@ -39,9 +39,10 @@ my @DECLINED = (
         'a plain assignment stores a value, and the mutants of the value and of its statement measure it' =>
           'operator ='
     ],
+    [ 'a declaration names a variable for its scope and computes no value' => 'word my', 'word our' ],
     [
-        'a declaration names a variable for its scope and computes no value' => map { "word $_" }
-          qw(my our state local)
+        'a state variable mostly keeps a constant or a cached result, and most mutants with a my in its place survive without a defect'
+          => 'word state'
     ],
     [
         'the analysis leaves a pragma, an import, and the name of a package out, as they run while perl compiles' =>

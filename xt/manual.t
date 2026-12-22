@@ -175,15 +175,19 @@ subtest 'public command examples run on the distributed Calc fixture' => sub {
     my $root        = copy_of('calc');
     my @blocks      = map { $read{$_}{blocks}->@* } 'bin/mutation', 'lib/Test/Mutation.pm';
     my @invocations = map { split /\n/ } grep { kind($_) eq 'commands' } @blocks;
+    my %printed     = (
+        exec   => [ qr/Failed|FAIL/i,                'the replacement makes the example test fail' ],
+        list   => [ qr/6e3ea6bd4f6f/,                'the list contains the documented identifier' ],
+        merge  => [ qr/Result: measured/,            'the shards combine into a scored run' ],
+        report => [ qr/\A(?:## Mutation testing|{)/, 'the saved report prints in one of its forms' ],
+    );
     my %executed;
     for my $example (@invocations) {
-        my ( undef, @words ) = split q{ }, $example;
-        $executed{ $words[0] } = 1;
-        my $failed_addition = $words[0] eq 'exec';
-        my $run             = ran( $failed_addition ? 1 : 0, $root, @words );
-        like $run->{stdout}, qr/Failed|FAIL/i,     'the replacement makes the example test fail' if $failed_addition;
-        like $run->{stdout}, qr/6e3ea6bd4f6f/,     'the list contains the documented identifier' if $words[0] eq 'list';
-        like $run->{stdout}, qr/Result: measured/, 'the shards combine into a scored run' if $words[0] eq 'merge';
+        my ( undef, $command, @words ) = split q{ }, $example;
+        $executed{$command} = 1;
+        my $run      = ran( $command eq 'exec' ? 1 : 0, $root, $command, @words );
+        my $expected = $printed{$command} or next;
+        like $run->{stdout}, $expected->[0], $expected->[1];
     }
     ok scalar( grep { $_ eq 'mutation run --undetected' } @invocations ),
       'the installed manual runs the command for checking a repaired test';

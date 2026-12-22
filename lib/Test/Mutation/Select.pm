@@ -26,7 +26,7 @@ use Test::Mutation::Store::Analysis;
 our $VERSION = '0.001';
 
 # Revise this key when the analyzer changes the sites, candidates or refusals it records.
-our $ANALYSIS_REVISION = 5;
+our $ANALYSIS_REVISION = 6;
 
 sub _refuse ( $path, $reason ) {
     return Test::Mutation::Error::raise( 'path-selector-invalid', path => $path, reason => $reason );
@@ -183,6 +183,7 @@ sub resolve ($arg) {
             read_only     => $arg->read_only,
             prefixes      => $prefixes,
             rules         => $rules,
+            entries       => _entries( $config, $root, $files ),
             version       => $version,
             paths         => $arg->identifiers && !@$prefixes ? {} : $paths,
             changed       => $changed,
@@ -421,21 +422,66 @@ sub _parser_versions () {
     return ( $PPI::VERSION, $PPIx::Regexp::VERSION );
 }
 
+sub _entries ( $config, $root, $files ) {
+    my @entries = map  { Test::Mutation::Suppression::entry($_) } $config->suppress->@*;
+    my %known   = map  { $_->name => 1 } Test::Mutation::Mutator::Catalog::mutators()->@*;
+    my @unknown = grep { !$known{$_} } map { $_->{directive}{names}->@* } @entries;
+    Test::Mutation::Error::raise( 'mutator-unknown', names => join q{, }, @unknown ) if @unknown;
+    for my $entry (@entries) {
+        my $pattern = $entry->{pattern};
+        my $regex   = Test::Mutation::Project::pattern_regex($pattern);
+        my @named   = grep { /$regex/ } @$files;
+        push @named, Test::Mutation::Project::files( $root, [$pattern], [] )->@*
+          if _files_chosen_after_entries($config);
+        Test::Mutation::Error::raise(
+            'glob-unmatched',
+            setting => $config->specified->{suppress},
+            pattern => $pattern
+        ) if !@named;
+        $entry->{files} = { map { $_ => 1 } @named };
+    }
+    return \@entries;
+}
+
+sub _files_chosen_after_entries ($config) {
+    return ( grep { _chosen_later( $config->layer_of, $_, 'suppress' ) } qw(source source-exclude) ) ? 1 : 0;
+}
+
+sub _unused_entries ( $config, $entries, $used ) {
+    my @unused;
+    for my $entry (@$entries) {
+        my $text = $entry->{directive}{text};
+        push @unused, $text if !grep { !$used->{$_} || $used->{$_}{$text} } keys $entry->{files}->%*;
+    }
+    my $setting = $config->specified->{suppress};
+    return
+      map { Test::Mutation::Message::text_of( 'suppression-entry-unused', setting => $setting, entry => $_ ) } @unused;
+}
+
+sub _directives_for ( $entries, $path ) {
+    return [ map { $_->{directive} } grep { $_->{files}{$path} } @$entries ];
+}
+
+sub _identity ( $rules, $file, $directives ) {
+    return Test::Mutation::Store::Key::digest( $rules, $file->@{qw(path digest)}, map { $_->{text} } @$directives );
+}
+
 sub _file_reader ( $config, $mutators, $options ) {
     my %chosen = map { $_->name => 1 } $mutators->@*;
     my $others = [ grep { !$chosen{ $_->name } } Test::Mutation::Mutator::Catalog::mutators()->@* ];
     my $store  = Test::Mutation::Store::path( $config, 0 );
     my $db     = $config->cache ? Test::Mutation::Store::read_database($store) : undef;
     return sub ( $batch, $visit ) {
-        my @identities =
-          map { Test::Mutation::Store::Key::digest( $options->{rules}, $_->@{qw(path digest)} ) } @$batch;
+        my @directives = map { _directives_for( $options->{entries}, $_->{path} ) } @$batch;
+        my @identities = map { _identity( $options->{rules}, $batch->[$_], $directives[$_] ) } keys @$batch;
         my $saved = $db ? Test::Mutation::Store::Analysis::read_files( $db, \@identities, $options->{prefixes} ) : {};
         for my $index ( keys @$batch ) {
             my ( $path, $source ) = $batch->[$index]->@{qw(path source)};
             my $identity = $identities[$index];
             my $file     = $saved->{$identity};
             unless ($file) {
-                $file = _analyze_file( $config, $source->(), $mutators, $others, $options->{version} );
+                my %rules = ( mutators => [ $mutators, $others ], perl => $options->{version} );
+                $file = _analyze_file( $config, $source->(), $directives[$index], \%rules );
                 push $options->{pending}->@*, [ $identity, $file ] if $config->cache && !$options->{read_only};
             }
             $visit->( $path, $source, $file );
@@ -448,15 +494,17 @@ sub _analysis ( $config, $files, $mutators, $options ) {
     my ( $paths, $changed ) = $options->@{qw(paths changed)};
     my %wanted  = map { $_         => 1 } $options->{prefixes}->@*;
     my %lengths = map { length($_) => 1 } keys %wanted;
-    my ( %sources, %left_out, @mutants, @problems, @rejected, @refusals );
+    my ( %sources, %left_out, %used, @mutants, @problems, @rejected, @refusals );
     my $visit = sub ( $path, $source, $file ) {
         push @refusals, $file->{refusals}->@*;
         if ( defined $file->{problem} ) {
             push @problems, { path => $path, problem => $file->{problem} };
             return;
         }
-        my $candidates = $file->{mutants};
+        $used{$path} = { map { $_ => 1 } ( $file->{used} || [] )->@* };
+        my ( $candidates, $refused ) = $file->@{qw(mutants rejected)};
         if (%wanted) {
+            $refused    = [];
             $candidates = [
                 grep {
                     my $id = $_->id;
@@ -466,16 +514,19 @@ sub _analysis ( $config, $files, $mutators, $options ) {
         }
         $sources{$path}  = $source->()       if !%wanted || @$candidates;
         $left_out{$path} = $file->{left_out} if $file->{left_out};
-        push @mutants, grep { !$paths || !$paths->{$path}->@* || _in_changed_lines( $paths->{$path}, $_ ) }
-          grep { !$changed || _in_changed_lines( $changed->{$path}, $_ ) } @$candidates;
-        push @rejected, map { { path => $path, $_->%* } } $file->{rejected}->@*;
+        my @limits = ( $changed ? $changed->{$path} : (), $paths && $paths->{$path}->@* ? $paths->{$path} : () );
+        my $inside = sub (@lines) {
+            return !grep { !Test::Mutation::Diff::touches( $_, @lines ) } @limits;
+        };
+        push @mutants, grep { !@limits || $inside->( $_->line_span->@* ) } @$candidates;
+        push @rejected, map { { path => $path, $_->%* } } grep { $inside->( ( $_->{line} ) x 2 ) } @$refused;
         return;
     };
     my $digests = _read_sources( $config, $files, $mutators, $options, \%sources, $visit );
 
     # A run with a broken comment would measure other mutants than the comments ask for, so it measures none.
-    Test::Mutation::Error::raise( 'suppressions-invalid', list => join q{; }, map { $_->{text} } @refusals )
-      if @refusals;
+    my @invalid = ( ( map { $_->{text} } @refusals ), _unused_entries( $config, $options->{entries}, \%used ) );
+    Test::Mutation::Error::raise( 'suppressions-invalid', list => join q{; }, @invalid ) if @invalid;
     return {
         sources    => \%sources,
         mutants    => \@mutants,
@@ -514,7 +565,7 @@ sub _read_sources ( $config, $files, $mutators, $options, $sources, $visit ) {
     return \%digests;
 }
 
-sub _analyze_file ( $config, $source, $mutators, $others, $version ) {
+sub _analyze_file ( $config, $source, $directives, $rules ) {
     require Test::Mutation::Syntax::PPI;
     require Test::Mutation::Mutant::Generator;
     my $analysis = Test::Mutation::Syntax::PPI::analyze($source);
@@ -527,28 +578,28 @@ sub _analyze_file ( $config, $source, $mutators, $others, $version ) {
         mutants  => []
     };
     return $file if defined $analysis->{problem};
+    my $comments = $analysis->{suppressions};
+    my %covering = ( directives => [ @$directives, $comments->{directives}->@* ], refusals => $comments->{refusals} );
     my ( $generated, $judged ) = map {
         Test::Mutation::Mutant::Generator::generate(
             source   => $source,
-            analysis => $analysis,
+            analysis => { $analysis->%*, suppressions => \%covering },
             mutators => $_,
-            perl     => $version
+            perl     => $rules->{perl}
         );
-    } $mutators, $others;
+    } $rules->{mutators}->@*;
+    my $mutants = [ map { $_->{mutants}->@* } $generated, $judged ];
     $file->{mutants}  = $generated->{mutants};
     $file->{rejected} = $generated->{rejected};
+    $file->{used}     = [ map { $_->{text} } grep { Test::Mutation::Suppression::used( $_, $mutants ) } @$directives ];
     $file->{refusals} = Test::Mutation::Suppression::refusals(
         path           => $source->path,
-        suppression    => $analysis->{suppressions},
-        mutants        => [ map { $_->{mutants}->@* } $generated, $judged ],
+        suppression    => $comments,
+        mutants        => $mutants,
         require_names  => $config->suppress_require_names,
         require_reason => $config->suppress_require_reason,
     );
     return $file;
-}
-
-sub _in_changed_lines ( $ranges, $mutant ) {
-    return Test::Mutation::Diff::touches( $ranges, $mutant->line_span->@* );
 }
 
 1;

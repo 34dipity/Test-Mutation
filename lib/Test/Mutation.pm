@@ -176,6 +176,17 @@ The run refuses such a comment in another form, an unknown mutator name, a C<## 
 It also refuses a comment that suppresses no mutant of any mutator, whatever mutators the run chooses.
 The run collects the refusals of every file and ends as a usage error before it starts a test.
 
+The setting C<suppress> suppresses mutants without a comment in the source, for example in files that another project maintains.
+
+    suppress = ["lib/Vendor/*.pm (arithmetic, comparison-boundary): the vendor tests these files"]
+
+Each entry consists of a glob of source files, the names of its mutators in parentheses, and a reason after a colon and a space, and it needs all three.
+It covers the mutants of those mutators on every line of the files that the glob matches.
+A comment that covers a mutant has precedence over the entries, and a later entry has precedence over an earlier one.
+The run refuses an entry with an unknown mutator, a glob without a source file, and an entry that suppresses no mutant.
+A run of some files of an entry, as with a path operand or C<--since>, accepts it without a suppressed mutant.
+C<source-exclude> leaves out the mutants of every mutator in a file.
+
 =head1 FUNCTIONS
 
 =head2 run

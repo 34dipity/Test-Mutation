@@ -70,7 +70,7 @@ sub configured ( $file, %given ) {
 
 subtest 'one row for each setting, with one name on every surface' => sub {
     my @names = map { $_->name } Test::Mutation::Settings::rows()->@*;
-    is scalar(@names),                                           37, 'the settings';
+    is scalar(@names),                                           42, 'the settings';
     is [ grep { $names[$_] eq $names[ $_ - 1 ] } 1 .. $#names ], [], 'no name twice in a row';
     my $score = $row{'min-score'};
     is [ $score->flag, $score->key, $score->attribute ], [ '--min-score', 'min-score', 'min_score' ], 'the three names';
@@ -83,18 +83,19 @@ subtest 'one row for each setting, with one name on every surface' => sub {
       'the settings that narrow a run';
     is [ map { $_->short // () } @row{qw(root jobs cache)} ], [ '-C', '-j' ], 'the short options';
     my @commands = Test::Mutation::Commands::rows()->@*;
-    is [ map { $_->name } grep { $_->accepts('root') } @commands ], [qw(run baseline list show exec merge mutators)],
-      'commands that accept a project directory';
+    is [ map { $_->name } grep { $_->accepts('root') } @commands ],
+      [qw(run baseline list show exec merge report mutators)], 'commands that accept a project directory';
     is [ map { $_->name } grep { $_->accepts('jobs') } @commands ], [qw(run baseline list show exec merge)],
       'commands that accept the job count';
+    is [ map { $_->name } grep { $_->accepts('events') } @commands ], ['run'], 'the command that writes its events';
 };
 
 subtest 'each default has the type of its setting' => sub {
     for my $setting ( grep { defined $_->default } values %row ) {
         ok $setting->value_type->check( $setting->default->($facts) ), $setting->name;
     }
-    is [ sort map { $_->name } grep { !defined $_->default } values %row ], [qw(config min-score shard since)],
-      'the settings without a default';
+    is [ sort map { $_->name } grep { !defined $_->default } values %row ],
+      [qw(compare config memory-limit min-score shard since)], 'the settings without a default';
     ok $row{'min-score'}->value_type->check(undef), 'which may stay unset';
     ok !$row{jobs}->value_type->check(undef),       'and a setting with a default may not';
     ok $row{source}->value_type->check( [] ),       'a list may be empty';
@@ -123,8 +124,11 @@ subtest 'the default of every setting and its text' => sub {
         'min-score'        => undef,
         format             => [qw(terminal json html)],
         'report-dir'       => 'mutation-report',
+        events             => 0,
         'threshold-high'   => 80,
         'threshold-low'    => 60,
+        as                 => 'markdown',
+        compare            => undef,
         perl               => $^X,
         lib                => ['lib'],
         switch             => [],
@@ -136,10 +140,12 @@ subtest 'the default of every setting and its text' => sub {
         enable             => [],
         disable            => [],
         equivalence        => 1,
+        suppress           => [],
         coverage           => 'line',
         'timeout-factor'   => 4,
         'timeout-floor'    => 10,
         'baseline-timeout' => 600,
+        'memory-limit'     => undef,
         'in-place'         => 0,
         link               => ['local'],
         'keep-work'        => 0,
@@ -177,7 +183,7 @@ subtest 'the default of every setting and its text' => sub {
         is $setting->default_text, $text, 'the text of the default of ' . $setting->name;
         $count++;
     }
-    is $count, 29, 'the defaults that stay the same on the two projects';
+    is $count, 32, 'the defaults that stay the same on the two projects';
 };
 
 subtest 'the interactions that the table declares' => sub {

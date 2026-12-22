@@ -20,6 +20,7 @@ my $LAUNCH = Dict [
     cwd         => Str,
     env         => HashRef [ Maybe [Str] ],
     observation => Optional [ Dict [ directory => Str, descriptor => PositiveInt ] ],
+    memory      => Optional [PositiveInt],
 ];
 
 signature_for selector => ( positional => [], returns => InstanceOf [__PACKAGE__] );
@@ -111,7 +112,7 @@ sub _launch_task ( $self, $task, $relay ) {
         $self->{port}, _wide($program), _wide($path),
         _wide( command_line( \@command ) ),
         _wide( $block . "\0" ),
-        _wide($cwd), $witness, $relay, undef
+        _wide($cwd), $witness, $relay, undef, 1024 * ( $task->{memory} || 0 )
     );
 
     if ($owner) {
@@ -182,6 +183,7 @@ Returns the wait status, whether a missing executable prevented launch, and the 
 =head2 spawn
 
 Starts a task in a new Windows job and returns its process and process ID.
+The C<memory> of a task limits each process of the job, in KiB.
 A failed launch returns an undefined process and a Windows error code.
 
 =head2 can_read

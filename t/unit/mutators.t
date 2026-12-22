@@ -36,6 +36,41 @@ sub refused ( $code, %select ) {
     return [ map { [ $_->@{qw(mutator line rule)} ] } generated( $code, %select )->{rejected}->@* ];
 }
 
+subtest 'a removed local lets a change outlive its scope' => sub {
+    my $code =
+      "sub f {\n    local \$/;\n    local \$ENV{HOME} = '/tmp';\n    local (\n        \$x\n    );\n    g();\n}\n";
+    my $removed = [ [ 'local $/;', q{} ], [ 'local', q{} ], [ "local (\n        \$x\n    );", "\n\n" ] ];
+    is changes( $code, 'local-removal', profile => 'extended' ), $removed,
+      'the word goes before an assignment, and a statement that only localizes goes as a whole';
+    is changes( $code, 'local-removal', enable => ['@removal'] ), $removed, 'the group of removals holds the mutator';
+    is changes( $code, 'local-removal' ),     [],                  'the default profile leaves each local in place';
+    is changes( $code, 'statement-removal' ), [ [ 'g();', q{} ] ], 'and removes no statement that localizes';
+    my $blocks = "sub f {\n    return map { local \$x; } grep { local \$y } \@_;\n}\n";
+    is changes( $blocks, 'local-removal', profile => 'extended' ), [ [ 'local', q{} ], [ 'local', q{} ] ],
+      'the only statement of a map or grep block stays, because empty braces are a hash there';
+    my @described = grep { $_->mutator eq 'local-removal' } mutants( $code, profile => 'extended' )->@*;
+    is [ map { $_->description } @described ], [ ('removed local') x 3 ], 'the description names the word';
+};
+
+subtest 'an empty array reference gets an element' => sub {
+    my $code   = "sub f {\n    my \$list = shift || [];\n    return [\$list] if \@\$list;\n    return [\n    ];\n}\n";
+    my $filled = [ [ '[]', q{['mutant']} ], [ "[\n    ]", "['mutant'\n]" ] ];
+    is changes( $code, 'empty-collection', profile => 'extended' ),  $filled, 'the element keeps the line breaks';
+    is changes( $code, 'empty-collection', enable => ['@literal'] ), $filled, 'the group of literals holds the mutator';
+    is changes( $code, 'empty-collection' ), [], 'the default profile has no such mutator';
+    is changes( $code, 'literal-collection', profile => 'extended' ), [ [ '[$list]', '[]' ] ],
+      'and an empty literal has nothing to lose';
+    my ($first) = grep { $_->mutator eq 'empty-collection' } mutants( $code, profile => 'extended' )->@*;
+    is $first && $first->description, 'put an element into the empty array', 'the description names the change';
+};
+
+subtest 'a block inside the parentheses of grep is no expression to negate' => sub {
+    my $code = 'sub f { my @a = grep({ $_ > 2 } 1, @x); my @b = grep( { $_ > 2 } @x ); }';
+    is changes( $code, 'filter-negation' ), [], 'the text up to the first comma holds the block and a value';
+    is changes( $code, 'comparison-negation' ), [ [ '>', '<=' ], [ '>', '<=' ] ],
+      'and the code inside the block still changes';
+};
+
 subtest 'the generator refuses a change that breaks the file' => sub {
     is refused("sub f {\n    return 1 + 2;\n}\n"), [], 'a file whose changes all stand';
 

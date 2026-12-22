@@ -1,0 +1,22 @@
+name: Test::Mutation
+description: Measure how many changes to the code of a Perl project its tests detect
+inputs:
+  directory:
+    description: Directory of the project
+    default: .
+  since:
+    description: Git revision after which the measured lines changed
+    default: ""
+  min-score:
+    description: Lowest score in percent that passes
+    default: ""
+runs:
+  using: composite
+  steps:
+    - name: Measure the tests of the project
+      shell: perl {0}
+      env:
+        INPUT_DIRECTORY: ${{ inputs.directory }}
+        INPUT_SINCE: ${{ inputs.since }}
+        INPUT_MIN_SCORE: ${{ inputs.min-score }}
+      run: require "$ENV{GITHUB_ACTION_PATH}/xt/bin/install-and-measure";

@@ -99,7 +99,7 @@ my @ROWS = (
         'glob-unmatched',
         'usage',
         '{setting} pattern "{pattern}" matches no project file',
-        'An explicit include pattern must match a project file, and an explicit exclude pattern must remove a selected file unless it comes from the configuration file and the command line or the library call gives the include patterns.'
+        'An explicit include pattern and the pattern of a suppress entry must match a project file, and an explicit exclude pattern must remove a selected file unless it comes from the configuration file and the command line or the library call gives the include patterns.'
     ],
     [
         'interpreter-invalid', 'usage',
@@ -240,6 +240,11 @@ my @ROWS = (
         'parts {list} of {parts} are missing', 'The reports of a merge lack several parts of the run.'
     ],
     [
+        'comparison-partial', 'usage',
+        'cannot compare with {path}, because its run did not cover the whole project',
+        'The earlier report comes from a narrowed, interrupted, or failed run, so it lacks most of the changes.'
+    ],
+    [
         'report-not-json',              'usage',
         'the text is no JSON document', 'A report file holds a text that is no JSON object.'
     ],
@@ -268,9 +273,10 @@ my @ROWS = (
         'A mutant of a report file ends before it starts.'
     ],
     [
-        'suppressions-invalid', 'usage',
-        'invalid suppression comments: {list}',
-        'Comments of the analyzed files break the grammar of the suppression comments or suppress no mutant.'
+        'suppressions-invalid',
+        'usage',
+        'invalid suppressions: {list}',
+        'Comments of the analyzed files break the grammar of the suppression comments, or a comment or an entry of the setting suppress covers no mutant.'
     ],
     [
         'suppression-malformed', 'usage',
@@ -306,6 +312,12 @@ my @ROWS = (
         'suppression-unused', 'usage',
         '{path}:{line}: "{comment}" suppresses no mutant',
         'A suppression comment covers no mutant that a mutator of the tool makes.'
+    ],
+    [
+        'suppression-entry-unused',
+        'usage',
+        '{setting} "{entry}" suppresses no mutant',
+        'An entry of the setting suppress covers no mutant that a mutator of the tool makes in the files of its glob.'
     ],
     [
         'suppression-names-missing',
@@ -502,6 +514,11 @@ my @ROWS = (
         'command-not-found', 'environment',
         'cannot find {command}: {reason}',
         'No program of the name that mutation exec runs exists at its path or on the search path.'
+    ],
+    [
+        'address-space-unknown', 'environment',
+        'memory-limit needs the address space of {program}, and ps reports none',
+        'On macOS a process starts with a large address space, and the limit counts from there.'
     ],
 
     # The shim runs on Perl 5.10 without the catalog, so it holds a copy of the line of each of these two messages.

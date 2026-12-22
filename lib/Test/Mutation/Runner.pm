@@ -21,6 +21,7 @@ use Test::Mutation::Error;
 use Test::Mutation::Event;
 use Test::Mutation::Git;
 use Test::Mutation::Message;
+use Test::Mutation::Mutant::Fingerprint;
 use Test::Mutation::NativePath;
 use Test::Mutation::Launch;
 use Test::Mutation::Once;
@@ -453,14 +454,7 @@ sub _measure ( $run, $started ) {
     }
     $run->{narrowed} = $selection->narrowed;
     $run->{perl}     = $selection->perl;
-
-    for my $path ( sort keys $selection->left_out->%* ) {
-        my $count = $selection->left_out->{$path};
-        _warn( $run,
-            $count == 1
-            ? Test::Mutation::Message::warning( 'analysis-left-out-place',  path => $path )
-            : Test::Mutation::Message::warning( 'analysis-left-out-places', path => $path, count => $count ) );
-    }
+    _warn( $run, $_ ) for $selection->warnings->@*;
     $listener->(
         'analyzed',
         { mutants => scalar( $selection->mutants->@* ), files => scalar( keys %targets ), tests => scalar(@tests) }
@@ -577,6 +571,8 @@ sub _measurement_digest ( $run, $selection ) {
         $config->baseline_timeout,
         $config->timeout_factor,
         $config->timeout_floor,
+        Test::Mutation::Store::Key::digest( grep { defined } $config->memory_limit ),
+        Test::Mutation::Store::Key::digest( $config->suppress->@* ),
         ( map { Test::Mutation::Store::Key::digest(@$_) } $config->lib, $config->switch, $config->link ),
         map { ( $_, $tests{$_} ) } $selection->tests->@*
     );
@@ -633,6 +629,7 @@ sub _measure_tests ( $run, $selection, $plan ) {
     _prepare_project( $run, $selection );
     _prepare_work($run);
     $run->{interpreter_configuration} = _interpreter_configuration( $run->{perl}, $run->{root} );
+    $run->{memory}                    = _memory_limit($run);
     _prepare_witnesses($run) if defined $run->{copies};
     Test::Mutation::Event::phase( $listener, 'baseline' );
     my $baseline = _complete_baseline( $run, $plan );
@@ -785,7 +782,8 @@ sub _entry ( $mutant, $status, $reason, $detail, $by, $covered_by, $tests_run, $
 
 sub _suppressed ($mutant) {
     my $reason = $mutant->suppression_reason;
-    my $detail = 'suppressed by a comment' . ( defined $reason ? ": $reason" : q{} );
+    my $origin = $mutant->suppressed_by_setting ? 'the setting suppress' : 'a comment';
+    my $detail = "suppressed by $origin" . ( defined $reason ? ": $reason" : q{} );
     return _entry( $mutant, 'Ignored', 'suppressed', $detail, undef, [], 0, 0 );
 }
 
@@ -1140,6 +1138,7 @@ sub _launch ( $run, $root, $tmp, $source, %task ) {
         lib    => $run->{config}->lib,
         switch => $run->{config}->switch,
         first  => _first_line( $run, $source ),
+        memory => $run->{memory},
         %task,
     );
 }
@@ -1227,9 +1226,13 @@ sub _unmodified ( $run, $name, $trace, $jobs, $tests, $counted, $isolated = 0 ) 
             my $payload = $task->{payload};
             $outcome{ $payload->{test} } = { result => $result, record => _collect($task), root => $task->{cwd} };
             $payload->{scheduled}->finish;
-            $run->{listener}->( 'baseline_test', { test => $payload->{test}, passed => $result->{passed} } )
-              if $counted eq 'baseline_tests';
-            _discard( $task->{cwd} ) if $isolated;
+            my $event =
+                $counted eq 'baseline_tests' ? 'baseline_test'
+              : $run->{trace_eval}           ? 'line_coverage_test'
+              :                                undef;
+            my $facts = { test => $payload->{test}, passed => $result->{passed} };
+            $run->{listener}->( $event, $facts ) if defined $event;
+            _discard( $task->{cwd} )             if $isolated;
             return;
         },
     );
@@ -1474,7 +1477,9 @@ sub _trace_blind ( $run, $outcome ) {
     local $run->{root}       = $probe;
     local $run->{first}      = {};
     local $run->{trace_eval} = 1;
+    $run->{listener}->( 'line_coverage_started', { tests => scalar keys %tests } );
     my $observed = _unmodified( $run, 'trace-lines', 1, $run->{jobs}, [ sort keys %tests ], 'verifications' );
+    $run->{listener}->( 'line_coverage_finished', {} );
     for my $test ( sort keys %tests ) {
         next unless $observed->{$test}{result}{passed};
         my $record = $observed->{$test}{record};
@@ -1598,7 +1603,7 @@ sub _suggested_detector ( $run, $cache, $mutant, $tests, $sites ) {
     return $hint if defined $hint;
     return unless $cache && $run->{config}->detector_trials;
     my $own       = $cache->{records}{ $mutant->id };
-    my @records   = $own ? ($own) : ( $sites->{ _site_fingerprint( $run, $mutant ) } || [] )->@*;
+    my @records   = $own ? ($own) : ( $sites->{ _site( $run, $mutant ) } || [] )->@*;
     my @detectors = List::Util::uniq( map { $_->{by} } grep { $_->{status} eq 'Killed' } @records );
     return @detectors == 1 ? $detectors[0] : () if @detectors;
 
@@ -1618,20 +1623,8 @@ sub _changed_test ( $cache, $seen, $tests ) {
     return;
 }
 
-# A site keeps its fingerprint while the edits stay on other lines or only indent its lines.
-# A moved mutant therefore finds its earlier verdicts.
-sub _site_fingerprint ( $run, $mutant ) {
-    my ( $start, $end ) = ( $mutant->start, $mutant->end );
-    my $text  = $run->{sources}{ $mutant->path }->text . "\n";
-    my $first = rindex( $text, "\n", $start - 1 ) + 1;
-    my $last  = index( $text, "\n", $end );
-    my @lines = (
-        substr( $text, $first, $start - $first ),
-        substr( $text, $start, $end - $start ),
-        substr( $text, $end,   $last - $end )
-    );
-    return Test::Mutation::Store::Key::digest( $mutant->path, $mutant->mutator, $mutant->replacement,
-        map { s/^[ \t]+//mgr } @lines );
+sub _site ( $run, $mutant ) {
+    return Test::Mutation::Mutant::Fingerprint::of_site( $mutant, $run->{sources}{ $mutant->path }->text );
 }
 
 sub _site_records ( $cache, $paths ) {
@@ -2125,6 +2118,7 @@ sub _fingerprint ( $run, $baseline ) {
         $config->timeout_factor,
         $config->baseline_timeout,
         $config->jobs,
+        Test::Mutation::Store::Key::digest( grep { defined } $config->memory_limit ),
         (
             map { Test::Mutation::Store::Key::digest(@$_) } $config->lib,
             $config->switch, $config->link, $run->{build} || []
@@ -2308,7 +2302,7 @@ sub _save_observation ( $run, $cache, $entry, $may_wait = 1 ) {
         $trial ? ( trial => 1 ) : (),
         path   => $mutant->path,
         source => $cache->{targets}{ $mutant->path },
-        site   => _site_fingerprint( $run, $mutant ),
+        site   => _site( $run, $mutant ),
         $entry->{status} eq 'Survived' ? ( test_facts => { $cache->{facts}->%{ $entry->{covered_by}->@* } } ) : (),
         $entry->%{qw(status reason detail by tests_run duration)},
         code => $run->{code_of_mutant}{ $mutant->id },
@@ -2596,6 +2590,21 @@ sub _interpreter_configuration ( $perl, $cwd ) {
     return \%configuration;
 }
 
+sub _memory_limit ($run) {
+    my $limit = $run->{config}->memory_limit;
+    return if !defined $limit;
+    return 1024 * $limit + ( $^O eq 'darwin' ? _address_space( $run->{perl}, $run->{root} ) : 0 );
+}
+
+sub _address_space ( $perl, $cwd ) {
+    my $probe  = 'print readpipe "ps -o vsz= -p $$"';
+    my $result = Test::Mutation::Environment::scoped( { PERL5OPT => undef },
+        sub { return Test::Mutation::Pool::capture( [ $perl, '-e', $probe ], $cwd ) } );
+    my ($space) = $result->{output} =~ /([1-9][0-9]*)/;
+    Test::Mutation::Error::raise( 'address-space-unknown', program => $perl ) if !defined $space;
+    return $space;
+}
+
 sub _compiler_inputs ( $run, $tmp, $result ) {
     return unless -f "$tmp/inputs";
     my @lines = split /\n/, Test::Mutation::Source::read_bytes("$tmp/inputs");
@@ -2719,8 +2728,8 @@ sub _compile_task ( $run, $job, $kind, $file, $switch ) {
         arguments => [ "-I$run->{work}/compiler", @switches ]
     );
     return {
-        command => $launch->{command},
-        env     => {
+        $launch->%*,
+        env => {
             $launch->{env}->%*,
             PERL_HASH_SEED                => '0',
             PERL_PERTURB_KEYS             => '0',
@@ -2839,7 +2848,8 @@ The C<left_out> key maps a file to the number of its places that the analysis le
 The C<rejected> key holds every change that the generator refused, with the file, the mutator, the line, and the rule.
 The C<inventory> key holds the count and the digest of the mutants before C<shard> takes its part.
 A suppression comment that L<Test::Mutation::Suppression> refuses, in any analyzed file, ends the analysis with one usage error that lists every refusal.
-The mutants of every mutator decide whether a comment suppresses one, so the choice of mutators changes no refusal.
+An entry of the setting C<suppress> joins that error when the run analyzed all of its files and the entry covers no mutant.
+The mutants of every mutator decide whether a comment or an entry suppresses one, so the choice of mutators changes no refusal.
 
 =head2 run
 
@@ -2848,7 +2858,8 @@ The optional C<detector_hints> argument maps mutant identifiers to project-relat
 Without the cache and without named mutants, the runner can try a suggested covering test first if the harness rules allow it.
 The suggested test must establish C<Killed> against the current mutant.
 An inconclusive trial starts the ordinary test order from a clean workspace with the full timeout budget.
-The listener receives C<phase> with its name and time, C<resolved>, C<copy_started>, C<copy_finished>, C<baseline_started>, C<baseline_test>, C<baseline_finished>, C<cache_verification_started>, C<mutants_started>, C<mutant_finished>, C<mutants_finished>, C<tick>, and C<finished>.
+The listener receives C<phase> with its name and time, C<resolved>, C<copy_started>, C<copy_finished>, C<baseline_started>, C<baseline_test>, C<line_coverage_started>, C<line_coverage_test>, C<line_coverage_finished>, C<baseline_finished>, C<cache_verification_started>, C<mutants_started>, C<mutant_finished>, C<mutants_finished>, C<tick>, and C<finished>.
+The events of the line coverage appear when a second pass over some tests finds the lines that their child processes reach.
 The original C<analyzed>, C<baseline>, and C<mutant> notifications remain available.
 With C<report_mutant_starts>, the listener receives C<mutant_started> with the mutant when it enters the active schedule.
 The cache verification event gives its sample token and ordered mutant identifiers before measurement starts.

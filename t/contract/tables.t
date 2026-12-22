@@ -73,7 +73,7 @@ subtest 'the resolution of the settings builds every configuration' => sub {
 };
 
 subtest 'the settings table names a flag and a key for every setting' => sub {
-    is scalar( Space::flags()->@* ),                                37,                'the settings with a flag';
+    is scalar( Space::flags()->@* ),                                42,                'the settings with a flag';
     is [ map { $_->name } grep { !$_->offers('file') } @settings ], [qw(root config)], 'the settings outside the file';
 };
 
@@ -108,8 +108,8 @@ subtest 'the commands table names every command and its line in the help' => sub
     my ($default) = grep { $_->default } @commands;
     is [ map { World::observe( $_, cwd => $root, run => 'cheap' )->{plan}{command} } [], [ '--jobs', 2 ] ],
       [ $default->name, $default->name ], 'no word selects the default command';
-    is [ map { $_->name } @commands ], [qw(run baseline list show exec merge mutators settings help)],
-      'the nine commands';
+    is [ map { $_->name } @commands ], [qw(run baseline list show exec merge report mutators settings help)],
+      'the ten commands';
 };
 
 subtest 'the status table names every status and what each report does with it' => sub {

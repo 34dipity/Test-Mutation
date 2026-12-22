@@ -51,7 +51,7 @@ my %COMPILE_KEYWORD  = map { $_ => 1 } qw(use no BEGIN UNITCHECK CHECK INIT END)
 my %ROUTINE_HEAD     = map { $_ => 1 } qw(sub method);
 my %NEVER_A_CALL =
   map { $_ => 1 }
-  qw(my our local state sub package class role field method use no return do eval else elsif for foreach
+  qw(my our state sub package class role field method use no return do eval else elsif for foreach
   continue given when default try catch finally defer BEGIN END INIT CHECK UNITCHECK ADJUST
   __PACKAGE__ __FILE__ __LINE__ __SUB__ __CLASS__);
 
@@ -972,7 +972,8 @@ sub _token_site ( $context, $token ) {
     return _regex_sites( $context, $token )     if grep { $token->isa($_) } @REGEX_TOKEN;
     return _operator_site( $context, $token )   if $token->isa('PPI::Token::Operator');
     my $kind = _literal_kind($token);
-    return if !defined $kind;
+    return                                 if !defined $kind;
+    return _local_site( $context, $token ) if $token->content eq 'local';
 
     my ( $start, $end ) = _span( $context, $token, $token ) or return;
     my $scope = _scope( $context, $token ) or return;
@@ -981,10 +982,15 @@ sub _token_site ( $context, $token ) {
     _modifier_condition( $context, $token )  if $role eq 'modifier';
     $role = 'open-mode'                      if $kind eq 'string' && _open_mode($token);
     _filter_site( $context, $token, $scope ) if $role eq 'call' && $FILTER{ $token->content };
-    my $facts = $role eq 'call' ? _local_calls( $context, $token ) : {};
-    $facts->{has_argument} = _has_argument( $context, $token ) if $role eq 'call' && $REMOVABLE_CALL{ $token->content };
+    my $facts = $role eq 'call' ? _call_facts( $context, $token ) : {};
     _add( $context, kind => $kind, start => $start, end => $end, role => $role, scope => $scope, facts => $facts );
     return;
+}
+
+sub _call_facts ( $context, $word ) {
+    my $facts = _local_calls( $context, $word );
+    $facts->{has_argument} = _has_argument( $context, $word ) if $REMOVABLE_CALL{ $word->content };
+    return $facts;
 }
 
 sub _literal_kind ($token) {
@@ -996,6 +1002,25 @@ sub _literal_kind ($token) {
     return 'number' if $token->isa('PPI::Token::Number');
     return 'string' if $token->isa('PPI::Token::Quote');
     return;
+}
+
+sub _local_site ( $context, $word ) {
+    return if _is_data_word( $word, scalar $word->sprevious_sibling, scalar $word->snext_sibling );
+    my $scope = _scope( $context, $word ) or return;
+    my $last  = _localizes_alone( $context, $word ) ? $word->parent->last_token : $word;
+    my ( $start, $end ) = _span( $context, $word, $last ) or return;
+    my $facts = { _anchors( $context, $word ) };
+    _add( $context, kind => 'local', start => $start, end => $end, scope => $scope, facts => $facts );
+    return;
+}
+
+sub _localizes_alone ( $context, $word ) {
+    my $statement = $word->parent;
+    return 0 if refaddr($statement) != refaddr( _running_statement( $context, $word ) );
+    return 0 if _is_whole_list_block($statement);
+    my @words = grep { $_->isa('PPI::Token::Word') || $_->isa('PPI::Token::Operator') && $_->content ne '->' }
+      $statement->schildren;
+    return @words == 1;
 }
 
 sub _modifier_condition ( $context, $token ) {
@@ -1049,7 +1074,7 @@ sub _filter_site ( $context, $word, $scope ) {
         return unless $word->content =~ /(?:\A|::)grep\z/;
         if ( $first->isa('PPI::Structure::List') ) {
             ($first) = map { $_->schildren } $first->schildren;
-            return unless $first;
+            return if !$first || $first->isa('PPI::Structure::Block');
         }
         $last = $first;
         while ( my $after = $last->snext_sibling ) {
@@ -1439,7 +1464,9 @@ sub _scope ( $context, $element ) {
 
 sub _structure_sites ( $context, $node ) {
     _collection_site( $context, $node )
-      if $node->isa('PPI::Structure::Constructor') && $node->schildren && $node->finish;
+      if $node->isa('PPI::Structure::Constructor')
+      && $node->finish
+      && ( $node->schildren || $node->start->content eq '[' );
     if ( $node->isa('PPI::Structure::Condition') ) {
         my $keyword = $node->sprevious_sibling;
         _condition_site( $context, $keyword, $node )
@@ -1471,6 +1498,7 @@ sub _collection_site ( $context, $element ) {
         kind  => 'collection',
         start => $from,
         end   => $end,
+        role  => $element->isa('PPI::Structure') && !$element->schildren ? 'empty' : q{},
         scope => $scope,
         facts => { $element->isa('PPI::Token::QuoteLike::Words') ? _anchors( $context, $element ) : () }
     );

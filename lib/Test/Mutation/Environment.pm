@@ -20,6 +20,7 @@ my @variables = (
     [ NO_COLOR => 'Disables color when its value is nonempty.' ],
     [ GITHUB_ACTIONS           => 'Enables GitHub annotations by default when its value is true.' ],
     [ GITHUB_STEP_SUMMARY      => 'Receives the Markdown report for the current GitHub Actions step.' ],
+    [ GITHUB_WORKSPACE         => 'Names the root of the checkout from which GitHub finds the file of an annotation.' ],
     [ TEST_MUTATION_ROOT       => 'Identifies the measured project inside a running test.' ],
     [ TEST_MUTATION_GENERATION => 'Selects the shim generation for a nested measurement.' ],
     [

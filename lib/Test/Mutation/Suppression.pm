@@ -9,14 +9,18 @@ use Test::Mutation::Types qw(Directive Refusal Suppression);
 our $VERSION = '0.001';
 
 # A comment that resembles a directive must have the canonical form, so a misspelt directive never suppresses in silence.
-my $CANDIDATE = qr/\A\s*[#]+\s*(?:no|use)\s*mutat/i;
-my $VERB      = qr/[#][#][ ](no|use)[ ]mutate([ ]sub)?/;
-my $NAMES     = qr/(?:[ ][(]([a-z-]+(?:,[ ][a-z-]+)*)[)])?/;
-my $REASON    = qr/(?:[:][ ](.+))?/;
-my $CANONICAL = qr/\A$VERB$NAMES$REASON\z/;
-my %KNOWN     = map { $_->name => 1 } Test::Mutation::Mutator::Catalog::mutators()->@*;
+my $CANDIDATE  = qr/\A\s*[#]+\s*(?:no|use)\s*mutat/i;
+my $VERB       = qr/[#][#][ ](no|use)[ ]mutate([ ]sub)?/;
+my $LIST       = qr/[a-z-]+(?:,[ ][a-z-]+)*/;
+my $NAMES      = qr/(?:[ ][(]($LIST)[)])?/;
+my $REASON     = qr/(?:[:][ ](.+))?/;
+my $CANONICAL  = qr/\A$VERB$NAMES$REASON\z/;
+my $CONFIGURED = qr/\A(.+?)[ ][(]($LIST)[)][:][ ](\S.*)\z/;
+my %KNOWN      = map { $_->name => 1 } Test::Mutation::Mutator::Catalog::mutators()->@*;
 
-my $COMMENT = Dict [ line => Int, own => Bool, text => Str, routine => Maybe [ Tuple [ Int, Int ] ] ];
+my $COMMENT = Dict [ line    => Int, own => Bool, text => Str, routine => Maybe [ Tuple [ Int, Int ] ] ];
+my $ENTRY   = Dict [ pattern => Str, directive => Directive ];
+my $MUTANTS = ArrayRef [ InstanceOf ['Test::Mutation::Mutant'] ];
 
 signature_for parse => ( named => [ path => Str, comments => ArrayRef [$COMMENT] ], returns => Suppression );
 
@@ -94,6 +98,18 @@ sub _refusal ( $line, $id, $text ) {
     return { line => $line, id => $id, text => $text };
 }
 
+signature_for entry => ( positional => [Str], returns => Maybe [$ENTRY] );
+
+sub entry ($text) {
+    my ( $pattern, $list, $reason ) = $text =~ $CONFIGURED;
+    return if !defined $pattern;
+    my %every = ( line => 1, first => 1, last => undef, configured => 1 );
+    return {
+        pattern   => $pattern,
+        directive => { %every, text => $text, names => [ split /,[ ]/, $list ], reason => $reason }
+    };
+}
+
 sub _covers ( $directive, $line, $mutator ) {
     my ( $first, $last, $names ) = $directive->@{qw(first last names)};
     return 0 if $line < $first || ( defined $last && $line > $last );
@@ -107,11 +123,17 @@ sub covering ( $directives, $line, $mutator ) {
     return $covering[-1];
 }
 
+signature_for used => ( positional => [ Directive, $MUTANTS ], returns => Bool );
+
+sub used ( $directive, $mutants ) {
+    return ( grep { _covers( $directive, $_->from->[0], $_->mutator ) } @$mutants ) ? 1 : 0;
+}
+
 signature_for refusals => (
     named => [
         path          => Str,
         suppression   => Suppression,
-        mutants       => ArrayRef [ InstanceOf ['Test::Mutation::Mutant'] ],
+        mutants       => $MUTANTS,
         require_names => Bool,
         { default => 0 },
         require_reason => Bool,
@@ -130,7 +152,7 @@ sub refusals ($arg) {
 sub _checked ( $arg, $directive ) {
     my $line = $directive->{line};
     my %at   = ( path => $arg->path, line => $line, comment => $directive->{text} );
-    my $used = grep { _covers( $directive, $_->from->[0], $_->mutator ) } $arg->mutants->@*;
+    my $used = used( $directive, $arg->mutants );
     return (
         $arg->require_names && !$directive->{names} ? _refusal(
             $line, 'suppression-names-missing',
@@ -190,10 +212,23 @@ C<line> is the line of the comment, and C<own> is true for a comment on a line o
 C<text> starts at the first hash sign and ends before the trailing blanks.
 C<routine> holds the first and the last line of the named subroutine or method that starts at the next token, or nothing.
 
+=head2 entry
+
+    my $entry = Test::Mutation::Suppression::entry('lib/Old/*.pm (arithmetic): the old code is frozen');
+
+Returns the parts of an entry of the setting C<suppress>, or nothing for a text in another form.
+An entry consists of a glob, the names of its mutators in parentheses, and a colon with the reason, and it needs all three.
+C<pattern> is the glob, and C<directive> covers every line of each file that the glob names.
+
 =head2 covering
 
 Returns the directive that covers a mutant on the given line of the given mutator, or nothing.
-Among several, the one whose comment comes last wins, which is the most specific one.
+Among several, the last one of the list wins.
+The comments of a file stand in the order of their lines, so the last one is the most specific one, and the entries of the setting stand before them.
+
+=head2 used
+
+Tells whether a directive covers at least one of the mutants, also when a later directive covers it too.
 
 =head2 refusals
 

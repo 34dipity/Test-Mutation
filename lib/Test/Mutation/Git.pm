@@ -1,6 +1,7 @@
 package Test::Mutation::Git;
 use v5.36;
 use Cwd             ();
+use Encode          ();
 use File::Spec      ();
 use Scalar::Util    ();
 use Types::Standard qw(ArrayRef HashRef Int Str Tuple);
@@ -8,6 +9,7 @@ use Type::Params    qw(signature_for);
 use Test::Mutation::Diff;
 use Test::Mutation::Environment;
 use Test::Mutation::Error;
+use Test::Mutation::NativePath;
 use Test::Mutation::Pool;
 use Test::Mutation::Try;
 
@@ -42,7 +44,17 @@ sub changed ( $root, $revision ) {
     for my $path ( split /\0/, _git( $root, undef, 'ls-files', '--others', '--exclude-standard', '-z' ) ) {
         $changed->{$path} = [ [ 1, $WHOLE_FILE ] ];
     }
-    return $changed;
+    return $^O eq 'MSWin32' ? _in_code_page($changed) : $changed;
+}
+
+sub _in_code_page ($changed) {
+    my %spelled;
+    for my $path ( keys %$changed ) {
+        my $characters = Encode::decode( 'UTF-8', $path );
+        my $name       = Test::Mutation::Try::attempt( sub { return Test::Mutation::NativePath::bytes($characters) } );
+        $spelled{ $name->{value} } = $changed->{$path} if exists $name->{value};
+    }
+    return \%spelled;
 }
 
 sub _git ( $root, $revision, @arguments ) {
@@ -101,6 +113,7 @@ Returns, for each file under C<$root>, the line ranges that differ from the revi
 The diff options fix the prefixes, rename detection, and text handling, so the diff settings of the user don't change the result.
 A copied file counts as a new file.
 A file that Git does not track counts as changed from its first line to its last.
+On Windows, each path has its spelling in the active code page, and a file whose name the code page can't write is left out.
 An unknown revision raises a usage error that names the revision.
 An operational failure raises an environment error with the first line of the Git diagnostic.
 

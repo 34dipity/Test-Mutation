@@ -165,6 +165,7 @@ my @PROGRESS = (
     $ANNOUNCED,
     qr/\AThe unmodified run passed: \d+ tests?, \d+ jobs?\z/,
     qr{\A(?:Resolve|Analyze|Plan|Acquire|Copy|Build|Mutants|Conclude|Release|Baseline(?: [(]\d+/\d+ tests[)])?) [|] \d+s elapsed\z},
+    qr{\ALine coverage [(]\d+/\d+ tests[)] [|] \d+s elapsed\z},
     qr{\A\[\s*\d+/\d+\](?: \d+ [a-z ]+(?:, \d+ [a-z ]+)*)?(?: [|] \d+s elapsed(?:, \d+s remaining)?)?\z},
 );
 

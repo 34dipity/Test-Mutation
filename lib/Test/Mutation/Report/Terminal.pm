@@ -33,34 +33,28 @@ sub render ( $result, $arg ) {
               map { $_->{cells} } @$files;
         }
     }
-    my @notes = (
-        ( map { "warning: $_" } $result->warnings->@* ),
-        ( map { "skipped $_->{path}: $_->{problem}" } $result->problems->@* ),
-    );
+    my @notes = Test::Mutation::Report::Results::notes($result)->@*;
     push @blocks, join "\n", @notes if @notes;
     push @blocks, Test::Mutation::Report::Results::next_step( $result, $arg->floor );
     return join( "\n\n", @blocks ) . "\n";
 }
 
-sub _plural ( $count, $noun ) {
-    return $count == 1 ? "$count $noun" : "$count ${noun}s";
-}
-
 sub _summary ( $result, $arg ) {
-    my $tally  = $result->tally;
-    my $counts = $tally->{counts};
+    my $tally   = $result->tally;
+    my $counts  = $tally->{counts};
+    my $counted = \&Test::Mutation::Report::Results::counted;
     my @parts =
       map { "$counts->{ $_->name } " . $_->word } grep { $counts->{ $_->name } } Test::Mutation::Status::rows()->@*;
-    my @lines = ( _plural( $tally->{total}, 'mutant' ) . ( @parts ? ': ' . join ', ', @parts : q{} ) );
+    my @lines = ( $counted->( $tally->{total}, 'mutant' ) . ( @parts ? ': ' . join ', ', @parts : q{} ) );
     if ( defined $result->shard && $result->inventory ) {
         my ( $part, $of ) = split m{/}, $result->shard;
-        push @lines, "Part $part of $of of a run with " . _plural( $result->inventory->{mutants}, 'mutant' ) . q{.};
+        push @lines, "Part $part of $of of a run with " . $counted->( $result->inventory->{mutants}, 'mutant' ) . q{.};
     }
 
     my $score = 'Score: none (no valid mutant)';
     if ( defined $tally->{score} ) {
         $score = sprintf 'Score: %.1f%% (%d of %s)', $tally->{score}, $counts->{Killed},
-          _plural( $tally->{valid}, 'valid mutant' );
+          $counted->( $tally->{valid}, 'valid mutant' );
         $score = _colored( $score, $tally->{score}, $arg ) if $arg->color;
     }
     push @lines, $score;
@@ -68,8 +62,8 @@ sub _summary ( $result, $arg ) {
     push @lines, 'The run was interrupted by SIG' . $result->interrupted . q{.} if defined $result->interrupted;
 
     my $seconds = sprintf '%.1f s', $result->finished - $result->started;
-    my @facts   = ( _plural( scalar $result->tests->@*, 'test' ), _plural( $result->jobs, 'job' ), $seconds );
-    push @facts, _plural( $result->reused, 'result' ) . ' from the cache' if $result->reused;
+    my @facts   = ( $counted->( scalar $result->tests->@*, 'test' ), $counted->( $result->jobs, 'job' ), $seconds );
+    push @facts, $counted->( $result->reused, 'result' ) . ' from the cache' if $result->reused;
     push @lines, join ', ', @facts;
     return join "\n", @lines;
 }

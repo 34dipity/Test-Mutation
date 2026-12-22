@@ -61,6 +61,8 @@ subtest 'every native test belongs to the Windows check' => sub {
         $listed{$_} = 1 for @matched;
     }
     is [ grep { !$listed{$_} } @native ], [], 'a test for Windows alone runs there';
+    ok $listed{'t/e2e/memory-limit.t'}, 'a run there limits the memory of its tests through the job';
+    ok $listed{'t/e2e/run-events.t'},   'a run there writes its events';
     Gate::checked( 'native Windows tests',       scalar @native,      at_least => 6 );
     Gate::checked( 'tests of the Windows check', scalar keys %listed, at_least => 60 );
 };

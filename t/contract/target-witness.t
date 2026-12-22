@@ -621,15 +621,20 @@ subtest 'a diagnostic trace refines a blind load only after the same original te
             'd-absent.t' => { result => { passed => 1 }, record => Test::Mutation::Record::parse( ["begin\t1\n"] ) },
         };
     };
+    my @heard;
+    $run->{listener} = sub ( $event, $data ) { push @heard, [ $event, $data ] };
     Test::Mutation::Runner::_trace_blind( $run, \%outcome );
     is \@tested, [qw(a-fails.t b-passes.t b-reverse.t c-blind.t d-absent.t)],
       'only tests with an untraced and byte-insensitive target run';
+    is \@heard, [ [ 'line_coverage_started', { tests => 5 } ], [ 'line_coverage_finished', {} ] ],
+      'the listener hears how many tests run again and when they are done';
     is $outcome{'b-passes.t'}{record}{served}{"$root/lib/A.pm"}, { traced => 1, hits => { 2 => 1 } },
       'the passing traced load supplies the original project line';
     is $outcome{'b-passes.t'}{record}{breakable}{"$root/lib/A.pm"}, { 2 => 1, 3 => 1 },
       'the breakable-line map accompanies the trace';
     is $outcome{'b-reverse.t'}{record}{served}{"$root/lib/B.pm"}, { traced => 1, hits => { 7 => 1 } },
       'an anomalous load of A preserves the traced lines of B in the same test';
+
     for my $case (
         [ 'a-fails.t',   'A' ],
         [ 'b-passes.t',  'B' ],

@@ -1,11 +1,12 @@
 package Test::Mutation::Launch;
 use v5.36;
-use Config           qw(%Config);
-use Getopt::Long     ();
-use List::Util       qw(uniq);
-use Text::ParseWords ();
-use Types::Standard  qw(ArrayRef Bool Dict HashRef Int Maybe Optional Str);
-use Type::Params     qw(signature_for);
+use Config                 qw(%Config);
+use Getopt::Long           ();
+use List::Util             qw(uniq);
+use Text::ParseWords       ();
+use Types::Standard        qw(ArrayRef Bool Dict HashRef Int Maybe Optional Str);
+use Types::Common::Numeric qw(PositiveInt);
+use Type::Params           qw(signature_for);
 use Test::Mutation::Build;
 use Test::Mutation::Error;
 use Test::Mutation::Tree;
@@ -64,10 +65,11 @@ signature_for test_command => (
         first     => Optional [ Maybe [Str] ],
         arguments => ArrayRef [Str],
         { default => sub { [] } },
-        shim => Optional [$SHIM],
-        env  => HashRef [ Maybe [Str] ],
+        shim   => Optional [$SHIM],
+        env    => HashRef [ Maybe [Str] ],
+        memory => Optional [ Maybe [PositiveInt] ],
     ],
-    returns => Dict [ command => ArrayRef [Str], env => HashRef [ Maybe [Str] ] ],
+    returns => Dict [ command => ArrayRef [Str], env => HashRef [ Maybe [Str] ], memory => Optional [PositiveInt] ],
 );
 
 sub test_command ($arg) {
@@ -120,7 +122,12 @@ sub test_command ($arg) {
     else {
         push @switch, map { "-I$_" } grep { index( $_, $separator ) >= 0 } @paths;
     }
-    return { command => [ $arg->perl, @switch, $arg->arguments->@*, $arg->program ], env => \%env };
+    my @command = ( $arg->perl, @switch, $arg->arguments->@*, $arg->program );
+    my $memory  = $arg->memory;
+    return { command => \@command, env => \%env } if !defined $memory;
+    return { command => \@command, env => \%env, memory => $memory } if $^O eq 'MSWin32';
+    my @shell = ( '/bin/sh', '-c', 'ulimit -S -v "$1" && shift && exec "$@"', 'sh', $memory );
+    return { command => [ @shell, @command ], env => \%env };
 }
 
 signature_for interpreter_options => ( positional => [ Str, ArrayRef [Str], ArrayRef [Str] ], returns => $DEFAULTS );
@@ -176,5 +183,8 @@ Resolves library directories in the project and separates them from other interp
 Returns the argument vector and environment changes for a test or a standalone compilation.
 Libraries are resolved in the copy that the process enters.
 Tainted processes receive their libraries and inherited switches as arguments.
+C<memory> limits the process and each of its children to that many KiB of memory.
+A shell sets the limit before it starts Perl.
+On Windows the result names the limit, and the pool sets it.
 
 =cut

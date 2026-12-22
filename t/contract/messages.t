@@ -253,6 +253,12 @@ subtest 'invalid generated code identifies the mutant and its source' => sub {
       'the terminal report includes the site, cause and function';
 };
 
+subtest 'a comparison names an earlier report that covers a part of the project' => sub {
+    is printed( [qw(report part.json --compare part.json)] ),
+      "mutation: cannot compare with part.json, because its run did not cover the whole project\n",
+      'the report of a shard is no base for a comparison';
+};
+
 subtest 'an unverified copied cache key reports an internal defect' => sub {
     my $root   = directory( 'input' => "measured\n" );
     my $config = Test::Mutation::Settings::of_call( { root => $root, cache => 1 } );
@@ -389,6 +395,13 @@ Test::Mutation::Suppression::refusals(
     require_names  => 1,
     require_reason => 1,
 );
+subtest 'an entry that suppresses no mutant stands with its setting in the refusal' => sub {
+    my $root     = directory( 'lib/Plain.pm' => "package Plain;\nsub one { return \$_[0] + 1 }\n1;\n" );
+    my $entry    = 'lib/Plain.pm (regex-anchor): plain';
+    my $settings = Test::Mutation::Settings::of_call( { root => $root, suppress => [$entry] } );
+    like raised( sub { Test::Mutation::Runner::analyze($settings) } ),
+      qr/\Ainvalid suppressions: suppress "\Q$entry\E" suppresses no mutant$/, 'the refusal of the whole selection';
+};
 
 # The merge of the parts of a run, and the report file that it reads.
 merged();
@@ -571,6 +584,19 @@ subtest 'POSIX driver stream failures reach standard error' => sub {
     pass 'both POSIX driver stream messages were observed';
 };
 heard( 'command-unstartable', pooled( command => ["$scratch/no-such-program"] ) );
+subtest 'a memory limit on macOS needs the address space that ps reports' => sub {
+    Capability::has( 'posix-processes', $^O ne 'MSWin32', 'Perl starts ps without a shell' ) or return;
+    my $limit   = Test::Mutation::Runner->can('_memory_limit');
+    my $config  = Test::Mutation::Settings::of_call( { root => $tree, memory_limit => 256 } );
+    my $without = directory();
+    my $error   = raised(
+        sub {
+            local ( $^O, $ENV{PATH} ) = ( 'darwin', $without );
+            $limit->( { config => $config, perl => $^X, root => $tree } );
+        }
+    );
+    is $error, "memory-limit needs the address space of $^X, and ps reports none\n", 'a search path without ps';
+};
 
 # The defects of the tool: an error without a type, a message with other values, a shim without its lines, and a verdict.
 {
@@ -839,7 +865,7 @@ subtest 'report lock failures preserve transaction state and secondary context' 
 my %inapplicable =
   $^O eq 'MSWin32'
   ? map { $_ => 1 }
-  qw(test-directory-closed test-streams-unset pipe-unclosable pipe-unopenable process-output-read-failed process-unstartable process-wait-failed)
+  qw(address-space-unknown test-directory-closed test-streams-unset pipe-unclosable pipe-unopenable process-output-read-failed process-unstartable process-wait-failed)
   : ();
 my @applicable = grep { !$inapplicable{$_} } @catalog;
 my @unsaid     = unsaid( \@applicable, \%said );

@@ -66,22 +66,24 @@ for my $case ( $cases->@* ) {
 
 is \@broken, [], 'no command dies, and every exit status stands in the table';
 
-my ( $expected, %place ) = (0);
-for my $selector ( Space::selectors()->@* ) {
-    my $row = $selector->{row};
-    my @places =
-        $selector->{origins}
-      ? $selector->{origins}->@*
-      : ( ( $row->offers('file') ? 'file' : () ), ( $row->offers('line') ? 'line' : () ) );
-    $place{$_} = 1 for @places, ( $selector->{default} && $selector->{default}->@* ? 'default' : () );
-    $expected += Space::states()->@* * @places + ( $selector->{default} ? $selector->{default}->@* : 0 );
-}
-my @states = Space::states()->@*;
-is scalar $cases->@*,               $expected, 'the cases that the table of selectors and the settings table call for';
-is [ sort keys $seen{kind}->%* ],   [ sort map { $_->{kind} } Space::selectors()->@* ], 'every kind of selector';
-is [ sort keys $seen{origin}->%* ], [ sort keys %place ], 'every place where a user writes a selector';
-is [ sort keys $seen{state}->%* ],  [ sort @states ],     'every state';
-Gate::checked( 'selections', scalar $cases->@*, at_least => 55 );
+subtest 'the space holds each kind of selector in each place and state' => sub {
+    my ( $expected, %place ) = (0);
+    for my $selector ( Space::selectors()->@* ) {
+        my $row = $selector->{row};
+        my @places =
+            $selector->{origins}
+          ? $selector->{origins}->@*
+          : ( ( $row->offers('file') ? 'file' : () ), ( $row->offers('line') ? 'line' : () ) );
+        $place{$_} = 1 for @places, ( $selector->{default} && $selector->{default}->@* ? 'default' : () );
+        $expected += Space::states()->@* * @places + ( $selector->{default} ? $selector->{default}->@* : 0 );
+    }
+    my @states = Space::states()->@*;
+    is scalar $cases->@*, $expected, 'the cases that the table of selectors and the settings table call for';
+    is [ sort keys $seen{kind}->%* ],   [ sort map { $_->{kind} } Space::selectors()->@* ], 'every kind of selector';
+    is [ sort keys $seen{origin}->%* ], [ sort keys %place ], 'every place where a user writes a selector';
+    is [ sort keys $seen{state}->%* ],  [ sort @states ],     'every state';
+    Gate::checked( 'selections', scalar $cases->@*, at_least => 70 );
+};
 
 for my $gate (qw(selector one-line no-leak no-effect)) {
     Gate::findings( "contract-$gate-selectors", Space::folded( $violations{$gate} || [], 'selectors', 'origins' ) );

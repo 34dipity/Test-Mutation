@@ -11,7 +11,7 @@ with 'Test::Mutation::Value';
 has kind => (
     is  => 'ro',
     isa => Enum [
-        qw(operator word number string regex statement condition sub_body return branches comparison guarded_exit filter collection)
+        qw(operator word number string regex statement condition sub_body return branches comparison guarded_exit filter collection local)
     ],
     required => 1,
 );
@@ -41,10 +41,11 @@ Mutators receive sites and return replacement text.
 =head2 kind
 
 Token sites have kind C<operator>, C<word>, C<number>, C<string>, or C<regex>.
-Larger spans have kind C<statement>, C<condition>, C<sub_body>, C<return>, C<branches>, C<comparison>, C<guarded_exit>, C<filter>, or C<collection>.
+Larger spans have kind C<statement>, C<condition>, C<sub_body>, C<return>, C<branches>, C<comparison>, C<guarded_exit>, C<filter>, C<collection>, or C<local>.
 A C<branches> site spans the two branches of a conditional operator, from the start of the first to the end of the second.
 A C<comparison> spans its two operands and a C<guarded_exit> spans the guarding operator and the exit.
 A C<filter> spans the predicate and a C<collection> spans the delimited literal.
+A C<local> spans the word, or its whole statement when the statement only localizes and computes nothing.
 
 =head2 text
 
@@ -64,6 +65,7 @@ How the text is used.
 An operator is C<binary>, C<unary>, or C<update>.
 A word is C<compound>, C<modifier>, C<control>, or C<call>.
 A part of a pattern is an C<anchor>, C<quantifier>, C<class>, trailing C<flag>, or inline C<modifier>.
+A collection without an element is C<empty>.
 
 =head2 scope
 

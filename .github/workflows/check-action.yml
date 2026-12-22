@@ -1,0 +1,39 @@
+name: check the action
+
+on:
+  pull_request:
+    paths:
+      - action.yml
+      - xt/bin/install-and-measure
+      - .github/workflows/check-action.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-action-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  measure:
+    name: measure a small project on ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner:
+          - ubuntu-24.04
+          - macos-15
+          - windows-2025
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shogo82148/actions-setup-perl@5ea674d4659deeadfc66a192e90a239404c012f2 # v1.44.6
+        with:
+          distribution: strawberry
+      - uses: ./ # zizmor: ignore[self-repository]
+        with:
+          directory: t/fixtures/calc
+          min-score: 50

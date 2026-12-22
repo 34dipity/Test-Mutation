@@ -106,6 +106,26 @@ subtest 'Git can enter an explicit root when the caller directory has no name' =
     is \@locations,                                [ ($root) x 3 ], 'each query enters the available absolute root';
 };
 
+subtest 'a changed file on Windows has the name of its directory entry in the code page' => sub {
+    local $^O = 'MSWin32';
+    local $INC{'Win32.pm'} = __FILE__;
+    no warnings qw(once redefine);
+    local *Win32::GetACP = sub { return 1252 };
+    my $quoted = 'lib/Caf\\303\\251.pm';
+    my @patch  = ( qq{diff --git "a/$quoted" "b/$quoted"}, qq{--- "a/$quoted"}, qq{+++ "b/$quoted"} );
+    my %output = (
+        'rev-parse' => "commit\n",
+        'ls-files'  => "lib/\xc3\x89t\xc3\xa9.pm\0docs/\xe6\x97\xa5\xe6\x9c\xac.md\0",
+        diff        => join( "\n", @patch, '@@ -2 +2 @@', '-old', '+new', q{} ),
+    );
+    local *Test::Mutation::Pool::capture = sub ( $command, $cwd ) {
+        return { exit => 0, signal => 0, output => $output{ $command->[4] }, errors => q{} };
+    };
+    is Test::Mutation::Git::changed( $root, 'HEAD' ),
+      { "lib/Caf\xe9.pm" => [ [ 2, 2 ] ], "lib/\xc9t\xe9.pm" => [ [ 1, 2**31 ] ] },
+      'the code page spells two names, and a name that it cannot write selects no file';
+};
+
 {
     local $ENV{PATH} = $plain;
     like Raised::message( sub { changed( $root, 'HEAD' ) } ),

@@ -24,11 +24,11 @@ sub violation ( $gate, $what, $setting, $surface ) {
 }
 
 # The answer of a surface to what a case says there: the configuration, or the observation of a refusal.
-sub answer ( $surface, $said ) {
+sub answer ( $surface, $said, $command = 'run' ) {
     return Space::library( $project, $said->@* ) if $surface eq 'library';
     write_file( "$project/case.toml", $said )    if $surface eq 'file';
     my @line        = $surface eq 'file' ? ( '--config', 'case.toml' ) : $said->@*;
-    my $observation = World::observe( [ 'run', @line ], cwd => $project, run => 'cheap' );
+    my $observation = World::observe( [ $command, @line ], cwd => $project, run => 'cheap' );
     die "the plan died: $observation->{died}\n" if defined $observation->{died};
     return $observation->{plan}{refused} ? ( undef, $observation ) : $observation->{plan}{config};
 }
@@ -38,7 +38,8 @@ subtest 'each sample of each setting on each surface' => sub {
     my %seen;
     for my $case ( $cases->@* ) {
         my ( $setting, $surface ) = $case->@{qw(setting surface)};
-        my ( $config,  $refusal ) = answer( $surface, $case->{said} );
+        my $command = Space::accepts( $setting, 'run' ) ? 'run' : 'report';
+        my ( $config, $refusal ) = answer( $surface, $case->{said}, $command );
         my $name = $setting->name;
         $seen{surface}{$surface} = $seen{setting}{$name} = $seen{type}{ $setting->type->name } = 1;
 
@@ -61,7 +62,7 @@ subtest 'each sample of each setting on each surface' => sub {
     is [ sort keys $seen{surface}->%* ], [ sort @surfaces ],                  'every surface';
     is [ sort keys $seen{setting}->%* ], [ sort map { $_->name } @settings ], 'every setting';
     is [ sort keys $seen{type}->%* ],    Samples::types(),                    'every type that has samples';
-    Gate::checked( 'samples on a surface', scalar $cases->@*, at_least => 150 );
+    Gate::checked( 'samples on a surface', scalar $cases->@*, at_least => 450 );
 };
 
 subtest 'the default of each setting on each surface' => sub {
@@ -160,6 +161,7 @@ my %CONTRACT = (
     'timeout-factor'          => '4',
     'timeout-floor'           => '10',
     'baseline-timeout'        => '600',
+    'memory-limit'            => 'none',
     equivalence               => 'on',
     'in-place'                => 'off',
     cache                     => 'on',
@@ -168,12 +170,16 @@ my %CONTRACT = (
     link                      => 'local',
     'cache-dir'               => '.mutation',
     'report-dir'              => 'mutation-report',
+    events                    => 'off',
     format                    => 'terminal json html',
     'min-score'               => 'none',
     'threshold-high'          => '80',
     'threshold-low'           => '60',
+    as                        => 'markdown',
+    compare                   => 'none',
     github                    => 'on inside GitHub Actions',
     color                     => 'on for a terminal without NO_COLOR',
+    suppress                  => 'none',
     'suppress-require-names'  => 'off',
     'suppress-require-reason' => 'off',
 );

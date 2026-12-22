@@ -2,8 +2,10 @@ use v5.36;
 use Test2::V0;
 use File::Temp ();
 use lib 't/lib', 't/e2e/lib';
+use PhysicalPath;
 use Fixture ();
 use Gate;
+use Raised;
 use Test::Mutation;
 use Test::Mutation::Mutant;
 use Test::Mutation::Settings;
@@ -237,6 +239,74 @@ subtest 'the run refuses a comment that suppresses no mutant, and asks for names
         'lib/B.pm:5: "## no mutate (arithmetic)" suppresses no mutant',
       ],
       'the text of each refusal names the given file, in the order of the lines and of the checks';
+};
+
+subtest 'an entry of the configuration names its files, its mutators, and its reason' => sub {
+    my $entry = Test::Mutation::Suppression->can('entry');
+    ok $entry, 'the reader of an entry' or return;
+    my $text = 'lib/Old/*.pm (arithmetic, comparison-boundary): the old code is frozen';
+    my %line = ( line => 1, first => 1, last => undef );
+    is $entry->($text),
+      {
+        pattern   => 'lib/Old/*.pm',
+        directive => {
+            %line,
+            configured => 1,
+            text       => $text,
+            names      => [ 'arithmetic', 'comparison-boundary' ],
+            reason     => 'the old code is frozen'
+        }
+      },
+      'the parts of an entry, as a directive for every line of a file';
+    my $nested = $entry->('lib/A (old).pm (logical): see (below): a (short) note');
+    is [ $nested->{pattern}, $nested->{directive}->@{qw(names reason)} ],
+      [ 'lib/A (old).pm', ['logical'], 'see (below): a (short) note' ], 'a glob and a reason with parentheses';
+    my @broken = (
+        'lib/A.pm',
+        'lib/A.pm: a reason',
+        'lib/A.pm (logical)',
+        'lib/A.pm (logical): ',
+        'lib/A.pm (logical):  a reason',
+        'lib/A.pm (logical):a reason',
+        'lib/A.pm (logical) a reason',
+        'lib/A.pm(logical): a reason',
+        'lib/A.pm (): a reason',
+        'lib/A.pm (logical,arithmetic): a reason',
+        'lib/A.pm (Logical): a reason',
+        ' (logical): a reason',
+        "a line\nlib/A.pm (logical): a reason",
+        "lib/A.pm (logical): a reason\n",
+    );
+    is [ grep { defined $entry->($_) } @broken ], [], 'an entry in another form';
+};
+
+subtest 'a directive counts as used when it covers one of the mutants' => sub {
+    my $used = Test::Mutation::Suppression->can('used');
+    ok $used, 'the check of the use' or return;
+    my $directive = Test::Mutation::Suppression::entry('lib/A.pm (logical): a reason')->{directive};
+    my @others    = ( mutant( 2, 'arithmetic' ), mutant( 7, 'comparison-boundary' ) );
+    is [ map { $used->( $directive, $_ ) } [], \@others, [ @others, mutant( 9, 'logical' ) ] ], [ 0, 0, 1 ],
+      'no mutant, the mutants of other mutators, and one that it covers';
+};
+
+subtest 'the setting suppress takes entries of this form alone' => sub {
+    my ($setting) = grep { $_->name eq 'suppress' } Test::Mutation::Settings::rows()->@*;
+    ok $setting, 'the row of the setting' or return;
+    my $directory = PhysicalPath::temporary();
+    my $entries   = sub (%given) {
+        return Test::Mutation::Settings::of_call( { root => $directory, %given } )->suppress;
+    };
+    is $entries->(), [], 'no entry by default';
+    my @given = ( 'lib/A.pm (logical): the first', 'lib/**/*.pm (arithmetic, logical): the second' );
+    is $entries->( suppress => \@given ), \@given, 'the entries of a call';
+    is Raised::error( sub { $entries->( suppress => [ @given, 'lib/B.pm' ] ) } ),
+      [
+        'usage', 'setting-invalid',
+        "suppress takes a list of entries GLOB (MUTATOR, ...): REASON, not [$given[0], $given[1], lib/B.pm]"
+      ],
+      'an entry without its mutators and its reason';
+    Fixture::write_file( "$directory/mutation.toml", qq{suppress = ["$given[1]"]\n} );
+    is $entries->(), [ $given[1] ], 'the entry of the configuration file';
 };
 
 sub unwired ( $attributes, $analyze ) {

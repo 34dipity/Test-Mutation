@@ -16,7 +16,7 @@ use Test::Mutation::Runner;
 
 my $project = Space::tree();
 write_file( "$project/ci.toml", "\n" );
-my @flags        = Space::flags()->@*;
+my @flags        = grep { Space::accepts( $_, 'run' ) } Space::flags()->@*;
 my @environments = Space::environments()->@*;
 my ( %violations, %plain, @broken );
 my $count = 0;
@@ -56,6 +56,8 @@ subtest 'the comparison of a pair rejects a setting that the other one changes' 
     is Space::flag_words( ( grep { $_->flag eq '--equivalence' } @flags )[0] ), ['--no-equivalence'],
       'a flag that is on by default has its negated form in a pair';
     my %flag = map { $_->flag => $_ } @flags;
+    is [ grep { !$flag{$_} } map { $_->flag } Space::flags()->@* ], [qw(--as --compare)],
+      'the flags that only another command takes form no pair';
     is [
         map { Space::interaction( @flag{ $_->@* } ) } [qw(--in-place --link)], [qw(--link --in-place)],
         [qw(--jobs --link)]

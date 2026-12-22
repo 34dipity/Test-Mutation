@@ -1,13 +1,13 @@
 package Test::Mutation::Store::History;
 use v5.36;
 use Cpanel::JSON::XS ();
-use Types::Standard  qw(ArrayRef Bool Dict HashRef InstanceOf Maybe Num Str Undef);
+use Types::Standard  qw(ArrayRef Bool Dict HashRef InstanceOf Maybe Num Slurpy Str Undef);
 use Type::Params     qw(signature_for);
 use Test::Mutation::Diff;
 use Test::Mutation::Store;
 use Test::Mutation::Store::Key;
 use Test::Mutation::Tree;
-use Test::Mutation::Types qw(PathSelection StatusName);
+use Test::Mutation::Types qw(Entry PathSelection);
 
 our $VERSION = '0.001';
 
@@ -69,15 +69,14 @@ signature_for entries => (
     positional => [
         $CONFIG, HashRef [ InstanceOf ['Test::Mutation::Source'] ], ArrayRef [ InstanceOf ['Test::Mutation::Mutant'] ]
     ],
-    returns => Maybe [
-        HashRef [ Dict [ status => StatusName, finished => Num, covered_by => ArrayRef [Str], by => Maybe [Str] ] ]
-    ],
+    returns => Maybe [ HashRef [ Dict [ finished => Num, Slurpy [Entry] ] ] ],
 );
 
 sub entries ( $config, $sources, $mutants ) {
     return unless $config->cache;
     my $project = Test::Mutation::Tree::physical( $config->root )                                   or return;
     my $db      = Test::Mutation::Store::read_database( Test::Mutation::Store::path( $config, 0 ) ) or return;
+    my %mutants = map { $_->id => $_ } @$mutants;
     my ( %digests, %requested );
     for my $mutant (@$mutants) {
         my $file   = $mutant->path;
@@ -88,9 +87,7 @@ sub entries ( $config, $sources, $mutants ) {
 WITH measured AS (
     SELECT project FROM measurement WHERE project = ? LIMIT 1
 ), latest AS (
-    SELECT found.id, found.status, json_extract(found.data, '$.covered_by') AS covered,
-           json_extract(found.data, '$.by') AS detector,
-           coalesce(json_extract(found.data, '$.measured'), measurement.finished) AS finished
+    SELECT found.id, found.data, coalesce(json_extract(found.data, '$.measured'), measurement.finished) AS finished
     FROM json_each(?) files CROSS JOIN json_each(files.value) requested
     CROSS JOIN observation found JOIN measurement USING(run)
     WHERE found.rowid = (
@@ -100,14 +97,14 @@ WITH measured AS (
         ORDER BY coalesce(json_extract(prior.data, '$.measured'), seen.finished) DESC, seen.run DESC LIMIT 1
     )
 )
-SELECT latest.* FROM measured LEFT JOIN latest ON 1
+SELECT latest.* FROM measured CROSS JOIN latest
 SQL
-    return unless @$rows;
     my %entries;
     for my $row (@$rows) {
-        my ( $id, $status, $covered, $by, $finished ) = @$row;
-        $entries{$id} = { status => $status, covered_by => $JSON->decode($covered), by => $by, finished => $finished }
-          if defined $id;
+        my ( $id, $data, $finished ) = @$row;
+        my $facts = $JSON->decode($data);
+        delete $facts->@{qw(lines measured)};
+        $entries{$id} = { $facts->%*, mutant => $mutants{$id}, finished => $finished };
     }
     return \%entries;
 }
@@ -200,7 +197,7 @@ Returns the selected gaps and the identifiers of every remaining gap from one da
 
 =head2 entries
 
-Returns the latest matching observation and finish time for each requested mutant.
-The result is undefined when the project has no indexed measurement.
+Returns the latest matching entry of each requested mutant with its finish time.
+The result is empty for a project without a measurement and undefined without a saved history.
 
 =cut

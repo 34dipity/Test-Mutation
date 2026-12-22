@@ -26,7 +26,8 @@ has introduced_call => (
     isa     => Maybe [ Tuple [ StrMatch [qr/\A(?:[^\W\d]\w*::)*[^\W\d]\w*\z/], Int ] ],
     default => undef
 );
-has comparable => ( is => 'ro', isa => Bool, default => 1 );
+has comparable            => ( is => 'ro', isa => Bool, default => 1 );
+has suppressed_by_setting => ( is => 'ro', isa => Bool, default => 0 );
 
 signature_for line_span => ( method => InstanceOf [__PACKAGE__], positional => [], returns => Tuple [ Int, Int ] );
 
@@ -95,11 +96,15 @@ The first and last line of the statement that runs the mutated code.
 
 =head2 suppressed
 
-True when a C<## no mutate> comment covers the mutant.
+True when a C<## no mutate> comment or an entry of the setting C<suppress> covers the mutant.
+
+=head2 suppressed_by_setting
+
+True when an entry of the setting covers the mutant and no comment does.
 
 =head2 suppression_reason
 
-The reason that the comment gives after its colon, or nothing.
+The reason that the comment or the entry gives after its colon, or nothing.
 
 =head2 introduced_call
 

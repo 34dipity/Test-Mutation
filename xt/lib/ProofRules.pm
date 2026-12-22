@@ -2720,6 +2720,10 @@ process->job = CreateJobObjectW(NULL, NULL);
 if (!process->job)
     return GetLastError();
 limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+if (process->memory) {
+    limits.BasicLimitInformation.LimitFlags |= JOB_OBJECT_LIMIT_PROCESS_MEMORY;
+    limits.ProcessMemoryLimit = process->memory;
+}
 if (!SetInformationJobObject(process->job, JobObjectExtendedLimitInformation, &limits, sizeof(limits)))
     return GetLastError();
 if (relay) {
@@ -3154,7 +3158,7 @@ sub windows_retry_boundary_rules ($xs) {
     my $new_port = _xs_scope_source_if_unique( $xs, '_new_port()' );
     my $launch =
       _xs_scope_source_if_unique( $xs,
-        '_launch(port, program, search, command, environment, cwd, witness, relay, input)' );
+        '_launch(port, program, search, command, environment, cwd, witness, relay, input, memory = 0)' );
     my $port =
       _xs_scope_source_if_unique( $xs, 'MODULE = Test::Mutation  PACKAGE = Test::Mutation::Pool::Windows::Port' );
     return ( 0, 0, 0, 0 ) unless defined $new_port && defined $launch && defined $port;
@@ -3251,7 +3255,7 @@ _new_port()
 XS
     my $launch = <<'XS';
 void
-_launch(port, program, search, command, environment, cwd, witness, relay, input)
+_launch(port, program, search, command, environment, cwd, witness, relay, input, memory = 0)
         SV *port
         SV *program
         SV *search
@@ -3261,6 +3265,7 @@ _launch(port, program, search, command, environment, cwd, witness, relay, input)
         UV witness
         int relay
         SV *input
+        UV memory
     PREINIT:
         tm_process *process;
         HANDLE handle;
@@ -3280,6 +3285,7 @@ _launch(port, program, search, command, environment, cwd, witness, relay, input)
         process = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(*process));
         if (!process)
             tm_error("HeapAlloc", ERROR_NOT_ENOUGH_MEMORY);
+        process->memory = memory;
         error = tm_spawn(process, handle, (WCHAR *)SvPVbyte_nolen(program), (WCHAR *)SvPVbyte_nolen(search),
                          (WCHAR *)SvPVbyte_nolen(command),
                          (WCHAR *)SvPVbyte_nolen(environment), (WCHAR *)SvPVbyte_nolen(cwd),
@@ -3359,7 +3365,7 @@ DESTROY(object)
 XS
     return _xs_scope_matches( $windows, '_new_port()', $new_port )
       && _xs_scope_matches( $windows,
-        '_launch(port, program, search, command, environment, cwd, witness, relay, input)', $launch )
+        '_launch(port, program, search, command, environment, cwd, witness, relay, input, memory = 0)', $launch )
       && _xs_scope_matches( $process, 'end_job(object)', $end_job )
       && _xs_scope_matches( $process, 'release(object)', $release )
       && _xs_scope_matches( $process, 'DESTROY(object)', $process_destroy )
@@ -4794,7 +4800,7 @@ my %JOB_REVIEWED = (
         _after_task                     => 'c67ea25b166df179ef9d3a97a340cd3c285772c90f8971aeebbe3149df7cac08',
         _after_test                     => '5ec862d3b728528c4323e45089a6a3327e5031da1b1b411fadb73d3754958881',
         _check_load                     => '681505fb21eb45e6b733a543a60fceb976ca3ed9c2f77da11009975efb8559dd',
-        _compile_task                   => '71ae0cc2485228b77af2494c25b4626f98db61ec3b300761f159e45fad0996cd',
+        _compile_task                   => '2647621afe244102157827d011112145c05ddee4ae4db44f7170ce0477246237',
         _compiler_inputs                => '448501f902aca5e560adbdb82a261d88e2668be6d2182f78154efc09af4fddec',
         _confirmation_transition        => 'b0418c1c4023f1a8d774b809a9c0fbd9dbd34db67495cf5b707538ad64ed3820',
         _control_copy                   => 'e5249a5923a7bf214353e771bbef0641a33b3fa80c56721b1fe178b42267f51c',
@@ -4811,13 +4817,13 @@ my %JOB_REVIEWED = (
         _publish_finished               => 'a6f916327c1126fa4f9c51f50eb58896899b50e83b8983362dcda60cd4d82486',
         _record_observation             => '48934dc359f6932d1867af918c67a89661198f908851cd1adf628954ad292fac',
         _remember_compiler_inputs       => '2d58b6c94a1fdad4cec45a18dbad1d1e7cb681c70a5e7297c4cdd2b00bb60e17',
-        _save_observation               => '53d33f3e2cba55d4803e22ae2982040728df01849ab5dbe30c1b33062f236d6d',
+        _save_observation               => '661c474783b0e1f39a0e939e5383179d445e5c21d96c0acde599f3c75cf7118d',
         _scheduled_result               => 'cddb59b8e701cd26865a06ccdcf02fac9eb69e2172dfd1d038808bc3b7d832d2',
         _spread_jobs                    => '2b18b4e56bf74333f2ec9ba2b1a750856c76bfcb530bb6eae9fb5213dde24dac',
         _start_job                      => '613d53ce4c29a0de858f5f6174cb7151ef9867f1fe689f5fee43aa092d795fbc',
         _take_ready                     => 'd9ce69e2d5688536515afb502427475e165642ff01b5d6d95746ddbbda32e13f',
         _test_task                      => '191a2bd10f233fe3d7de67b407ddc6b1cac608cf9cd814be766c4b6824d5ed10',
-        _unmodified                     => '18400be8f80fc81987f2ebe5afcf7c04262435039a74ffec8f688d0ae2801940',
+        _unmodified                     => 'b76e75ab82a81a2c9581af02a4bfa4a809de44a30471f23821a53a3bd7b487ba',
         _verified_reference             => '251706881598bfee201895e1b40a2178874b8e4524bd9122a3ef85c238ac9666',
         _verify_read                    => '1ac71917ea92596a2a71ddaad0847414dc2ecc9a6b474bd552cf30d1bdeddc88',
     },

@@ -2,7 +2,7 @@ use v5.36;
 use Test2::V0;
 use File::Temp ();
 use lib 't/e2e/lib';
-use Fixture qw(write_file run_fixture);
+use Fixture qw(write_file run_fixture with_driver_shims);
 use Test::Mutation::Source;
 
 subtest 'a child with a relative include path reports only the statements it executes' => sub {
@@ -27,6 +27,34 @@ TEST
       grep { $_->{mutant}->mutator eq 'arithmetic' } $report->entries->@*;
     is \%arithmetic, { '+' => [ 'Killed', ['t/child.t'] ], '*' => [ 'NoCoverage', [] ] },
       'loading the module on the command line observes the addition and leaves the multiplication uncovered';
+};
+
+subtest 'the pass that finds the lines of a child reports its size and each finished test' => sub {
+    my $root = File::Temp::tempdir( CLEANUP => 1 );
+    write_file( "$root/lib/Loaded.pm", "package Loaded;\nsub value { return \$_[0] + 1 }\n1;\n" );
+    write_file( "$root/t/child.t",     <<'TEST' );
+use Test::More tests => 1;
+delete $ENV{PERL5LIB};
+my $status = system $^X, '-Ilib', '-MLoaded', '-e', 'exit(Loaded::value(2) == 3 ? 0 : 1)';
+is $status, 0, 'the child computes three';
+TEST
+    write_file( "$root/t/direct.t",
+        "use Test::More tests => 1;\nuse Loaded;\nis Loaded::value(2), 3, 'the test computes three';\n" );
+    my @events;
+    my $listen = sub ( $event, $data ) {
+        push @events, [ $event, $data ] if $event =~ /\A(?:baseline_test|line_coverage_\w+)\z/;
+    };
+    with_driver_shims(
+        sub { Test::Mutation::run( root => $root, cache => 0, jobs => 1, equivalence => 0, on_event => $listen ) } );
+    is \@events,
+      [
+        [ 'baseline_test',          { test  => 't/child.t',  passed => 1 } ],
+        [ 'baseline_test',          { test  => 't/direct.t', passed => 1 } ],
+        [ 'line_coverage_started',  { tests => 1 } ],
+        [ 'line_coverage_test',     { test  => 't/child.t', passed => 1 } ],
+        [ 'line_coverage_finished', {} ],
+      ],
+      'only the test whose child compiles the module runs in the second pass';
 };
 
 subtest 'children with an empty environment still identify the test that loaded the file' => sub {

@@ -105,6 +105,40 @@ PERL
 my ($added) = grep { $_->mutator eq 'arithmetic' && $_->original eq '+' } $selected->mutants->@*;
 my $id = $added->id;
 
+subtest 'show explains a result and names the command that measures the change' => sub {
+    my $copy  = copy_of('calc');
+    my $lines = sub ($wanted) {
+        my ($facts) = World::observe( [ 'show', $wanted ], cwd => $copy )->{stdout} =~ /\A(.*?)^--- /ms;
+        return [ map { s/\d{4}-\S+Z/TIME/r } split /\n/, $facts ];
+    };
+    my $heading = "$id  lib/Calc.pm:7:15  arithmetic  replaced + with -";
+    is $lines->($id), [ $heading, 'Last result: unmeasured', "Measure: mutation run --mutant $id" ],
+      'an unmeasured change';
+    World::observe( [ 'run', '--mutant', $id, '--format', 'terminal', '--jobs', 1 ], cwd => $copy );
+    is $lines->($id),
+      [
+        $heading,
+        'Last result: Killed',
+        'Measured at: TIME',
+        'Reached by: t/add.t',
+        'Killed by: t/add.t',
+        'First attempt: t/add.t failed',
+        'Second attempt: t/add.t failed',
+        "Recheck: mutation run --mutant $id",
+      ],
+      'a detected change';
+    write_file( "$copy/lib/Quiet.pm",
+        "package Quiet;\nsub step { return \$_[0] + 1 }    ## no mutate (arithmetic): the step is fixed\n1;\n" );
+    my $inventory = World::observe( [ 'list', 'lib/Quiet.pm' ], cwd => $copy )->{stdout};
+    my ($quiet) = $inventory =~ /^(\S+)  \S+  arithmetic  /m;
+    is $lines->($quiet),
+      [
+        "$quiet  lib/Quiet.pm:2:25  arithmetic  replaced + with -  (suppressed: the step is fixed)",
+        'Last result: unmeasured',
+      ],
+      'a suppressed change has a reason and no command';
+};
+
 subtest 'an HTML report alone supplies the last verdict without a cache' => sub {
     my $copy = copy_of('calc');
     write_file( "$copy/mutation-report/mutation.json/marker", "existing directory\n" );

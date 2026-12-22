@@ -78,8 +78,11 @@ description = "Generate the reference sections of the installed mutation command
 run = "perl xt/bin/generate-manual"
 
 [tasks.schema]
-description = "Fetch the report schema of the pinned viewer release"
-run = "curl --fail --silent --show-error --location --output xt/schema/mutation-testing-report-schema.json https://raw.githubusercontent.com/stryker-mutator/mutation-testing-elements/v3.9.0/packages/report-schema/src/mutation-testing-report-schema.json"
+description = "Fetch the report schema of the pinned viewer release and the schema of SARIF 2.1.0"
+run = [
+  "curl --fail --silent --show-error --location --output xt/schema/mutation-testing-report-schema.json https://raw.githubusercontent.com/stryker-mutator/mutation-testing-elements/v3.9.0/packages/report-schema/src/mutation-testing-report-schema.json",
+  "curl --fail --silent --show-error --location --output xt/schema/sarif-schema-2.1.0.json https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json",
+]
 
 [tasks.discover-mutants]
 description = "Judge the mutants of every installed module and of every generated snippet with perl"

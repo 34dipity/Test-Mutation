@@ -1,24 +1,64 @@
 package Test::Mutation::Report::Results;
 use v5.36;
 use List::Util      qw(sum0);
-use Types::Standard qw(ArrayRef Dict InstanceOf Maybe Num Str);
+use Types::Standard qw(ArrayRef Dict InstanceOf Int Maybe Num Str);
 use Type::Params    qw(signature_for);
+use Test::Mutation::Mutant::Refusal;
 use Test::Mutation::Outcome;
 use Test::Mutation::Score;
 use Test::Mutation::Status;
-use Test::Mutation::Types qw(Entry);
+use Test::Mutation::Types qw(Change Entry);
 
 our $VERSION = '0.001';
 
 my @scored = grep { $_->role ne 'outside' } Test::Mutation::Status::rows()->@*;
 my $RESULT = InstanceOf ['Test::Mutation::Result'];
 my $FILE   = Dict [ path => Str, entries => ArrayRef [Entry], cells => ArrayRef [Str] ];
+my %ENDING = (
+    pass     => 'passed',
+    fail     => 'failed',
+    timeout  => 'exceeded its time limit',
+    overflow => 'exceeded its output limit',
+);
 
 signature_for heading => ( positional => [ InstanceOf ['Test::Mutation::Mutant'] ], returns => Str );
 
 sub heading ($mutant) {
     my $place = join q{:}, $mutant->path, $mutant->from->@*;
     return join q{  }, $mutant->id, $place, $mutant->mutator, $mutant->description;
+}
+
+signature_for counted => ( positional => [ Int, Str ], returns => Str );
+
+sub counted ( $count, $noun ) {
+    return "$count $noun" . ( $count == 1 ? q{} : 's' );
+}
+
+signature_for explanation => ( positional => [Entry], returns => ArrayRef [Str] );
+
+sub explanation ($entry) {
+    my ( $status, $detail, $by ) = $entry->@{qw(status detail by)};
+    my @lines;
+    push @lines, 'Reason: ' . ( defined $detail ? $detail : Test::Mutation::Status::of($status)->description )
+      if $status ne 'Killed';
+    push @lines, 'Reached by: ' . ( join( q{, }, $entry->{covered_by}->@* ) || 'no test' );
+    push @lines, ( $status eq 'Killed' ? 'Killed by' : 'Deciding test' ) . ": $by" if defined $by;
+    my @attempts = map { _attempt($_) } @{ $entry->{observations} || [] };
+    for my $name (qw(First Second)) {
+        my $attempt = shift @attempts;
+        push @lines, "$name attempt: $attempt" if $attempt;
+    }
+    return \@lines;
+}
+
+sub _attempt ($observations) {
+    my ( %passed, @ended );
+    for my $observed (@$observations) {
+        my $ending = $ENDING{ $observed->{result} } . ( $observed->{served} ? q{} : ' without loading the mutant' );
+        if   ( $observed->{result} eq 'pass' ) { $passed{$ending}++ }
+        else                                   { push @ended, "$observed->{test} $ending" }
+    }
+    return join q{, }, ( map { counted( $passed{$_}, 'test' ) . " $_" } sort keys %passed ), @ended;
 }
 
 signature_for files => ( positional => [$RESULT], returns => ArrayRef [$FILE] );
@@ -86,6 +126,37 @@ sub decision ( $result, $floor ) {
     return \@lines;
 }
 
+signature_for notes => ( positional => [$RESULT], returns => ArrayRef [Str] );
+
+sub notes ($result) {
+    return _noted( $result->warnings, $result->problems );
+}
+
+sub _noted ( $warnings, $problems ) {
+    return [ ( map { "warning: $_" } @$warnings ), map { "skipped $_->{path}: $_->{problem}" } @$problems ];
+}
+
+signature_for omissions => ( positional => [ InstanceOf ['Test::Mutation::Selection'] ], returns => ArrayRef [Str] );
+
+sub omissions ($selection) {
+    my %count;
+    $count{ $_->{rule} }++ for $selection->rejected->@*;
+    my @lines =
+      map { "  $count{$_}  " . Test::Mutation::Mutant::Refusal::reason($_) }
+      grep { $count{$_} } Test::Mutation::Mutant::Refusal::rules()->@*;
+    unshift @lines, counted( scalar $selection->rejected->@*, 'change' ) . ' not made:' if @lines;
+    return [ @lines, _noted( $selection->warnings, $selection->unanalyzed )->@* ];
+}
+
+signature_for caveats =>
+  ( positional => [ $RESULT, ArrayRef [Change], { default => sub { [] } } ], returns => ArrayRef [Str] );
+
+sub caveats ( $result, $changes ) {
+    my @failed     = map  { "original test failed: $_->{test}" } $result->baseline_failures->@*;
+    my $unmeasured = grep { $_->{change} eq 'unmeasured' } $changes->@*;
+    return [ @failed, notes($result)->@*, ( $unmeasured ? "earlier changes not measured now: $unmeasured" : () ) ];
+}
+
 signature_for next_step => ( positional => [ $RESULT, Maybe [Num], { default => undef } ], returns => Str );
 
 sub next_step ( $result, $floor ) {
@@ -116,6 +187,15 @@ Test::Mutation::Report::Results - present measured changes by source file
 
 Returns the identifier, location, mutator name and description of a change.
 
+=head2 counted
+
+Returns a number with its noun, which takes the plural for every number but one.
+
+=head2 explanation
+
+Returns the lines that explain the result of one change: its reason, the tests that reach the line, the deciding test, and the outcome of each attempt.
+An attempt counts the tests that passed and names every other one.
+
 =head2 files
 
 Returns the file paths in order, their entries and the cells of the score table.
@@ -131,6 +211,18 @@ Returns the selected sources, lines, or identifiers and the number of observed g
 =head2 decision
 
 Returns the measured outcome and the requested threshold decision.
+
+=head2 notes
+
+Returns the warnings of the run and the source files that it skipped, each with its reason.
+
+=head2 omissions
+
+Returns what the analysis of a selection made no mutant of: the number of refused changes under each reason, the files with places left out, and the skipped files.
+
+=head2 caveats
+
+Returns what limits the conclusions from a result: the original tests that failed, the notes, and the number of earlier changes that a comparison leaves unmeasured.
 
 =head2 next_step
 

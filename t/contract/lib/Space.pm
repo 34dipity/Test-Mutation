@@ -274,9 +274,11 @@ sub _dashed_case ($written) {
     my ( $form, $command, $flag, $least ) = $written->@{qw(form command flag least)};
     my @behind = ( $flag, $written->{value}->@* );
     my $exec   = $command->name eq 'exec';
-    my $fits   = $exec || $command->operands eq 'reports';
+    my $files  = $command->operands =~ /\Areports?\z/;
+    my $spare  = !$files ? 0 : defined $command->most ? $command->most - $least : @behind;
+    my $fits   = $exec || @behind <= $spare;
     my @before = $exec ? ( $form->{word}, Samples::operands( 'exec', 1 )->@* ) : line( $form, [], $least )->@*;
-    return [ 'after-dashes', [ @before, q{--}, @behind ], $fits ? 'accept' : 'refuse', $flag ];
+    return [ 'after-dashes', [ @before, q{--}, @behind ], $fits ? 'accept' : 'refuse', $behind[$spare] ];
 }
 
 # The cases of one setting on one form of a command, each with what the tables call for.
@@ -494,6 +496,23 @@ my @SELECTORS = (
         malformed => 'broken.json'
     },
     {
+        kind      => 'report',
+        command   => 'report',
+        origins   => ['line'],
+        matches   => 'whole.json',
+        nothing   => 'absent.json',
+        malformed => 'broken.json'
+    },
+    {
+        kind      => 'compare',
+        setting   => 'compare',
+        command   => 'report',
+        default   => [],
+        matches   => 'whole.json',
+        nothing   => 'absent.json',
+        malformed => 'broken.json'
+    },
+    {
         kind      => 'suppression',
         command   => 'list',
         origins   => ['source'],
@@ -541,6 +560,8 @@ my %TINY = (
         high => 80,
         low  => 60
     ),
+    'whole.json' =>
+      Test::Mutation::Report::Json::render( Samples::result( statuses => ['Killed'] ), high => 80, low => 60 ),
 );
 
 sub _git ( $root, @arguments ) {
@@ -580,7 +601,8 @@ sub _changes ( $selector, $origin, $state, $value ) {
 sub _selection ( $selector, $origin, $state, $identifier ) {
     my ( $kind, $row, $command ) = $selector->@{qw(kind row command)};
     my $value = $kind eq 'mutant' && $state eq 'matches' ? $identifier : $selector->{$state};
-    my @line  = ( $command, $command eq 'list' ? () : ( '--format', 'terminal' ) );
+    my @line  = ( $command, $command =~ /\A(?:list|report)\z/ ? () : ( '--format', 'terminal' ) );
+    push @line, 'whole.json' if $kind eq 'compare';
 
     # One mutant keeps a run short, and the run still reads its tests and its interpreter.
     push @line, '--jobs', 1, '--mutant', $identifier if $command eq 'run';

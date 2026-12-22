@@ -5,7 +5,9 @@ use Types::Standard        qw(ArrayRef Bool RegexpRef Str);
 use Types::Common::Numeric qw(PositiveInt);
 use Type::Params           qw(signature_for);
 use Test::Mutation::Error;
+use Test::Mutation::NativePath;
 use Test::Mutation::Tree;
+use Test::Mutation::Try;
 
 our $VERSION = '0.001';
 
@@ -15,7 +17,7 @@ signature_for pattern_regex => ( positional => [Str], returns => RegexpRef );
 
 sub pattern_regex ($pattern) {
     my $regex = q{};
-    my @parts = split m{(\*\*/|\*\*|\*|\?)}, $pattern;
+    my @parts = split m{(\*\*/|\*\*|\*|\?)}, _native($pattern);
     for my $part (@parts) {
         $regex .=
             $part eq '**/' ? '(?:.*/)?'
@@ -25,6 +27,11 @@ sub pattern_regex ($pattern) {
           :                  quotemeta $part;
     }
     return qr/\A$regex\z/;
+}
+
+sub _native ($pattern) {
+    my $name = Test::Mutation::Try::attempt( sub { return Test::Mutation::NativePath::bytes($pattern) } );
+    return exists $name->{value} ? $name->{value} : q{};
 }
 
 sub _static_directory ($pattern) {
@@ -41,7 +48,7 @@ sub files ( $requested_root, $include, $exclude ) {
     my $root     = Test::Mutation::Tree::find_root($requested_root);
     my @excluded = map { pattern_regex($_) } $exclude->@*;
     my %found;
-    for my $pattern ( $include->@* ) {
+    for my $pattern ( map { _native($_) } $include->@* ) {
         my $regex     = pattern_regex($pattern);
         my $directory = _static_directory($pattern);
         my $start     = length $directory ? "$root/$directory" : $root;
@@ -110,6 +117,8 @@ Test::Mutation::Project - find the files of a project
 
 Compiles a glob pattern to a regular expression that matches a whole relative path.
 C<*> matches within one path segment, C<?> matches one character, and C<**> matches across segments.
+A path holds native bytes, so a pattern in characters takes the bytes that the platform writes for them.
+A pattern that the code page of Windows can't write matches no file.
 
 =head2 files
 

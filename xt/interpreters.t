@@ -132,7 +132,9 @@ subtest 'every interpreter runs its tests in its own image' => sub {
 subtest 'one interpreter can run alone' => sub {
     local $ENV{CHECK_PARTNERS} = 1;
     my $one = checked( 'driver', '5.42' );
-    is $one->{status},                                  0,        'the selected check passes' or diag $one->{output};
+    is $one->{status}, 0, 'the selected check passes' or diag $one->{output};
+    my $printed = qr/Checking the driver on Perl 5[.]42\nThe driver tests on Perl 5[.]42 passed\noutput of [0-9]+\n/;
+    like $one->{output}, qr/\A$printed\z/, 'the output holds the run and no warning of the launcher';
     is [ map { scalar $one->{$_}->@* } qw(build run) ], [ 1, 1 ], 'only the selected interpreter is built and run';
     ok scalar( grep { $_ eq 'CHECK_PERL=perl542' } map { @$_ } $one->{build}->@* ), 'the image holds the selected Perl';
     my $unknown = checked( 'driver', '5.10' );

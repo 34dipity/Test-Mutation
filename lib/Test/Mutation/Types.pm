@@ -2,11 +2,12 @@ package Test::Mutation::Types;
 use v5.36;
 use Type::Library -base,
   -declare =>
-  qw(Analysis Assessment Directive Dropped Entry Facts Heredoc Names Observations PathSelection PosixChildPid ReportSelection Reason Refusal Rejected StatusName Suppression TaskRecord TestObservation);
+  qw(Analysis Assessment Change Directive Dropped Entry Facts Heredoc Names Observations PathSelection PosixChildPid ReportSelection Reason Refusal Rejected StatusName Suppression TaskRecord TestObservation);
 use POSIX                  ();
 use Type::Utils            qw(as declare where);
 use Types::Common::Numeric qw(IntRange);
 use Types::Standard        qw(ArrayRef Bool Dict Enum HashRef InstanceOf Int Maybe Num Optional Str StrMatch Tuple);
+use Test::Mutation::Mutant::Refusal;
 use Test::Mutation::Status;
 
 our $VERSION = '0.001';
@@ -82,6 +83,14 @@ declare Entry,
   ],
   where { Test::Mutation::Status::fits( $_->{status}, $_->{reason} ) };
 
+declare Change,
+  as Dict [
+    change => Enum [qw(new remaining detected suppressed removed undecided unmeasured)],
+    site   => Str,
+    before => Maybe [Entry],
+    after  => Maybe [Entry],
+  ];
+
 declare Facts,
   as Dict [
     right         => Optional [Num],
@@ -113,12 +122,13 @@ declare Dropped, as Dict [ line => Int, kind => Enum [qw(span regex conditional)
 
 declare Directive,
   as Dict [
-    line   => Int,
-    text   => Str,
-    first  => Int,
-    last   => Maybe [Int],
-    names  => Maybe [ ArrayRef [Str] ],
-    reason => Maybe [Str],
+    line       => Int,
+    text       => Str,
+    first      => Int,
+    last       => Maybe [Int],
+    names      => Maybe [ ArrayRef [Str] ],
+    reason     => Maybe [Str],
+    configured => Optional [Bool],
   ];
 
 declare Refusal, as Dict [ line => Int, id => StrMatch [qr/\Asuppression-[a-z-]+\z/], text => Str ];
@@ -137,7 +147,7 @@ declare Rejected,
   as Dict [
     mutator => Str,
     line    => Int,
-    rule => Enum [qw(same-text line-count here-document declaration final-value unresolved-call same-result same-code)],
+    rule    => Enum [ Test::Mutation::Mutant::Refusal::rules()->@* ],
   ];
 
 declare Analysis,
@@ -198,6 +208,7 @@ A conditional operator without its colon or its second branch is such a place.
 
 C<Directive> is a C<## no mutate> comment that the grammar accepts: its line and its text, the range of lines that it covers, the mutators it names, and its reason.
 A block that the file leaves open has no last line.
+An entry of the setting C<suppress> is such a directive too, for every line of a file, and C<configured> marks it.
 C<Refusal> is a comment that the run refuses, with its line, the identifier of its message, and the text.
 C<Suppression> holds what L<Test::Mutation::Suppression> reads from the comments of a file: the directives and the refusals of the grammar.
 
@@ -206,7 +217,7 @@ C<Heredoc> holds four offsets of a here-document: the start and the end of its i
 C<Names> holds the subroutine names that the file resolves: each C<use> statement with its module and the names it imports, and the names the file declares.
 The statements stay apart because each one imports into the scope where it stands.
 
-C<Rejected> names a change that the generator refused, with the mutator, the line, and the rule.
+C<Rejected> names a change that the generator refused, with the mutator, the line, and the rule of L<Test::Mutation::Mutant::Refusal>.
 
 C<Analysis> is the result for one file: the sites, the suppressions, the places left out, the here-documents, the names, and the problem that kept the whole file from the analysis.
 
@@ -215,6 +226,7 @@ C<TestObservation> describes one test outcome and the evidence that the test loa
 C<Observations> keeps the outcomes in execution order and groups them by the first attempt and its confirmation.
 C<Entry> is the result of one mutant: the mutant, its status, the reason that its status calls for, a sentence about the case, the deciding test, the selected tests, the number of tests that ran, and the time they took.
 The verdict, the result, the reports, and the cache share these types, so a status outside the catalog or a reason of another status fails at the first of them.
+C<Change> names what became of a mutant between two reports, with the fingerprint of its site and its entry in each report that holds it.
 
 C<PathSelection> maps each selected source path to its inclusive line ranges.
 An empty list of ranges selects the whole file.

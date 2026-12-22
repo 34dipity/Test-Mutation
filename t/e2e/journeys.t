@@ -59,10 +59,14 @@ my $patch = <<'PATCH';
 +sub sum { return $_[0] - $_[1] }
  1;
 PATCH
-my $listed = ran( 0, $project, 'list' )->{stdout};
-my ($id) = $listed =~ /^([0-9a-f]{12})  .*  arithmetic  /m;
+my $reason  = 'Reason: every test that loaded the mutant passed';
+my $attempt = 'First attempt: 1 test passed';
+my $recheck = 'Recheck: mutation run --mutant a07c204622f4';
+my $listed  = ran( 0, $project, 'list' )->{stdout};
+my ($id)    = $listed =~ /^([0-9a-f]{12})  .*  arithmetic  /m;
 is $id, 'a07c204622f4', 'the catalog identifies the addition';
-is ran( 0, $project, 'show', $id )->{stdout}, "$change\nLast result: unmeasured\n$patch",
+is ran( 0, $project, 'show', $id )->{stdout},
+  "$change\nLast result: unmeasured\nMeasure: mutation run --mutant $id\n$patch",
   'a new project has no prior verdict';
 my $first = ran( 0, $project );
 is elapsed( $first->{stdout} ), $first_report, 'the complete first report names the next command';
@@ -71,8 +75,9 @@ ok -s "$project/mutation-report/mutation.json" && -s "$project/mutation-report/m
 my $shown = ran( 0, $project, 'show', $id )->{stdout};
 my ($stamp) = $shown =~ /^Measured at: (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)$/m;
 ok defined $stamp, 'show records the measurement time in UTC';
-is $shown, "$change\nLast result: Survived\nMeasured at: $stamp\nReached by: t/sum.t\n$patch",
-  'the survivor, the reaching test and the exact patch';
+is $shown,
+  "$change\nLast result: Survived\nMeasured at: $stamp\n$reason\nReached by: t/sum.t\n$attempt\n$recheck\n$patch",
+  'the survivor, the reaching test, the next command and the exact patch';
 like ran( 0, $project, 'list', 'lib/Totals.pm' )->{stdout}, qr/^\Q$id\E  .*  \[Survived\] \Q$stamp\E$/m,
   'the list identifies the measured survivor';
 
@@ -100,12 +105,22 @@ is elapsed( $narrow->{stdout} ),
   . "$columns\nlib/Totals.pm  100.0%  1  0  0  -\n\nNext: mutation run --min-score 100\n$reports\n",
   'the focused measurement reports precisely the repaired survivor';
 unlink "$project/mutation-report/mutation.json" or die $!;
-my $killed = ran( 0, $project, 'show', $id )->{stdout};
-my ($killed_at) = $killed =~ /^Measured at: (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)$/m;
-ok defined $killed_at, 'the focused measurement records its own time';
-is $killed,
-  "$change\nLast result: Killed\nMeasured at: $killed_at\nReached by: t/positive.t, t/sum.t\nKilled by: t/positive.t\n$patch",
-  'the HTML report carries the killing test and the complete patch after a narrow rerun';
+subtest 'the HTML report explains the detection after a narrow rerun' => sub {
+    my $killed = ran( 0, $project, 'show', $id )->{stdout};
+    my ($killed_at) = $killed =~ /^Measured at: (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)$/m;
+    ok defined $killed_at, 'the focused measurement records its own time';
+    my @detected = (
+        $change,
+        'Last result: Killed',
+        "Measured at: $killed_at",
+        'Reached by: t/positive.t, t/sum.t',
+        'Killed by: t/positive.t',
+        'First attempt: t/positive.t failed',
+        'Second attempt: t/positive.t failed',
+        "Recheck: mutation run --mutant $id",
+    );
+    is $killed, join( "\n", @detected, $patch ), 'the killing test, both attempts and the complete patch';
+};
 my $passed = ran( 0, $project, @gate );
 is elapsed( $passed->{stdout} ),
   "Scope: changes since HEAD\nUndetected: 0\nResult: measured\nGate: passed (minimum 100%)\n\n3 mutants: 3 killed\nScore: 100.0% (3 of 3 valid mutants)\n2 tests, 1 job, TIME s\n\n"

@@ -51,6 +51,7 @@ my @accepted = (
     [ 'string-literal',     { kind => 'string', text => q{'abc'} },                                      [q{''}] ],
     [ 'statement-removal',  { kind => 'statement', text => 'f();', facts => { head => 'f' } },           [q{}] ],
     [ 'close-removal',      { kind => 'statement', text => 'close $h;', facts => { head => 'close' } },  [q{}] ],
+    [ 'local-removal',      { kind => 'local', text => "local\n\$x;" },                                  ["\n"] ],
     [ 'return-value',       { kind => 'return', text => '$x' },                                          [q{}] ],
     [ 'sub-body',           { kind => 'sub_body', text => ' f() ', facts => { name => 'g' } },           [q{}] ],
     [ 'condition-fixed',    { kind => 'condition', text => '$x', facts => { keyword => 'if' } },         [ '1', '0' ] ],
@@ -64,8 +65,9 @@ my @accepted = (
         { kind => 'branches', text => '$a = 1 : 2', facts => { branches => [ 6, 9 ], loose => 1 } },
         ['2 : ($a = 1)']
     ],
-    [ 'unary-minus', { kind => 'number', text => '-0x1f' }, ['0x1f'] ],
+    [ 'unary-minus', { kind => 'number', text => '-0x1f' },                                              ['0x1f'] ],
     [ 'match', { kind => 'operator', role => 'binary', text => q{=~}, facts => { operand => 'match' } }, [q{!~}] ],
+    [ 'empty-collection', { kind => 'collection', role => 'empty', text => "[\n]" }, ["['mutant'\n]"] ],
 );
 
 my %covered;
@@ -81,7 +83,15 @@ for my $case (@accepted) {
     next if !exists $site->{role};
     is replacements( $name, $site->%*, role => 'other' ), [], "$name leaves that text in another role alone";
 }
-is [ sort keys %covered ], [ sort keys %mutator ], 'every mutator of the catalog has a case';
+subtest 'every mutator of the catalog has a case' => sub {
+    is [ sort keys %covered ], [ sort keys %mutator ], 'the cases name each mutator';
+};
+
+subtest 'a collection has one mutator with elements and another without' => sub {
+    is replacements( 'literal-collection', kind => 'collection', role => 'empty', text => '[ ]' ), [],
+      'an empty array has no element to lose';
+    is replacements( 'empty-collection', kind => 'collection', text => '[2]' ), [], 'and any other needs no element';
+};
 
 is replacements( 'match', kind => 'operator', role => 'binary', text => q{=~}, facts => { operand => 'substitute' } ),
   [],
