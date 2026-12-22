@@ -1,0 +1,42 @@
+use v5.36;
+use Test2::V0;
+use JSON::PP ();
+use lib 't/contract/lib';
+use Samples;
+use Test::Mutation::Mutant::Fingerprint;
+
+subtest 'the log holds one result for each undetected change and each timeout' => sub {
+    my $loaded = eval { require Test::Mutation::Report::Sarif };
+    ok $loaded, 'the module loads' or return;
+    my $result   = Samples::result( statuses => [qw(Killed Survived NoCoverage Timeout Ignored)] );
+    my $text     = $result->sources->{'lib/Sample.pm'};
+    my $reported = sub ( $number, $level, $heading ) {
+        my $mutant = $result->entries->[ $number - 1 ]{mutant};
+        my $place  = {
+            artifactLocation => { uri => 'lib/Sample.pm', uriBaseId => 'PROJECTROOT' },
+            region           => { startLine => $number, startColumn => 23, endLine => $number, endColumn => 24 },
+        };
+        return {
+            ruleId              => 'arithmetic',
+            ruleIndex           => 0,
+            level               => $level,
+            message             => { text => "$heading: replaced + with - (" . $mutant->id . ').' },
+            locations           => [ { physicalLocation => $place } ],
+            partialFingerprints =>
+              { 'testMutationSite/v1' => Test::Mutation::Mutant::Fingerprint::of_site( $mutant, $text ) },
+        };
+    };
+    my $log = JSON::PP->new->decode( Test::Mutation::Report::Sarif::render($result) );
+    is $log->{version}, '2.1.0', 'the log names its version';
+    my ($run) = $log->{runs}->@*;
+    is $run->{results},
+      [
+        $reported->( 2, 'warning', 'Survived' ),
+        $reported->( 3, 'warning', 'No coverage' ),
+        $reported->( 4, 'note',    'Timeout' ),
+      ],
+      'each result has a rule, a place, and a fingerprint that the lines before it leave unchanged';
+    is $run->{columnKind}, 'unicodeCodePoints', 'a column counts characters';
+};
+
+done_testing;
