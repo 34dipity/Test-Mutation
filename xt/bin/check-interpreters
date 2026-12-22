@@ -82,18 +82,26 @@ my $bundle  = "$scratch/candidate.bundle";
 system( 'git', 'bundle', 'create', '--quiet', $bundle, 'HEAD' ) == 0 or die "bundle the candidate commit\n";
 
 my ( %running, @failed );
-local @SIG{qw(HUP INT TERM)} = ( sub ( $signal, @ ) { kill TERM => keys %running; die "stopped by SIG$signal\n" } ) x 3;
-while ( %running || ( @waiting && !@failed ) ) {
-    if ( @waiting && !@failed && keys %running < $AT_ONCE ) {
-        my $case = shift @waiting;
-        $running{ start( $case, $bundle ) } = $case;
-        next;
+local @SIG{qw(HUP INT TERM)} = ( sub ( $signal, @ ) { die "stopped by SIG$signal\n" } ) x 3;
+my $finished = eval {
+    while ( %running || ( @waiting && !@failed ) ) {
+        if ( @waiting && !@failed && keys %running < $AT_ONCE ) {
+            my $case = shift @waiting;
+            $running{ start( $case, $bundle ) } = $case;
+            next;
+        }
+        my $pid    = waitpid -1, 0;
+        my $status = $?;
+        my $case   = delete $running{$pid} or next;
+        my $name   = "$case->{kind} tests on Perl $case->{perl}";
+        print "The $name ", ( $status ? 'failed' : 'passed' ), "\n", read_text( $case->{log}->filename );
+        push @failed, $name if $status;
     }
-    my $pid    = waitpid -1, 0;
-    my $status = $?;
-    my $case   = delete $running{$pid} or next;
-    my $name   = "$case->{kind} tests on Perl $case->{perl}";
-    print "The $name ", ( $status ? 'failed' : 'passed' ), "\n", read_text( $case->{log}->filename );
-    push @failed, $name if $status;
-}
+    1;
+};
+my $error = $@;
+kill TERM => keys %running;
+waitpid $_, 0 for keys %running;
+die $error if !$finished;
+
 die 'failed: ' . join( ', ', @failed ) . "\n" if @failed;

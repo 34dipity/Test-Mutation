@@ -27,12 +27,17 @@ my $docker  = write_file( "$scratch/bin/docker", <<'SH' );
 #!/bin/sh
 set -eu
 record() {
-    { printf '%s\t' "$@"; printf '\n'; } >> "$CHECK_LOG"
+    line=$(printf '%s\t' "$@")
+    printf '%s\n' "$line" >> "$CHECK_LOG"
 }
 case "$1" in
 build)
     record "$@"
     case "$*" in
+    *"CHECK_PERL=${CHECK_BROKEN:-none} "*)
+        until grep -q '^run' "$CHECK_LOG"; do sleep 0.1; done
+        exit 4
+        ;;
     *' check-driver '*) kind=1 ;;
     *) kind=2 ;;
     esac
@@ -40,9 +45,9 @@ build)
     printf 'sha256:%064d\n' "$kind$series"
     ;;
 run)
+    trap 'record stopped; exit 143' TERM
     mkdir "$CHECK_RUNNING/$$"
     record "$@"
-    trap 'record stopped; exit 143' TERM
     waited=0
     while [ ! -e "$CHECK_RUNNING.paired" ] && [ "$waited" -lt 100 ]; do
         set -- "$CHECK_RUNNING"/*
@@ -75,7 +80,7 @@ sub checked (@arguments) {
     my $output  = "$ENV{CHECK_LOG}.output";
     my $program = 'log=$1; shift; "$@" > "$log" 2>&1';
     my $status  = system 'sh', '-c', $program, 'check', $output, $^X, $CHECK, @arguments;
-    my %logged  = map { $_ => [] } qw(build run running);
+    my %logged  = map { $_ => [] } qw(build run running stopped);
     for my $line ( split /\n/, Test::Mutation::Source::read_bytes( $ENV{CHECK_LOG} ) ) {
         my @words = split /\t/, $line;
         push $logged{ $words[0] }->@*, \@words;
@@ -142,6 +147,14 @@ subtest 'the matrix rejects a failed interpreter and starts no other one' => sub
     is scalar $failed->{run}->@*, 2, 'no interpreter starts after the first failure';
     like $failed->{output}, qr/^failed: (?:driver tests on Perl 5[.]3[68](?:, )?){2}$/m,
       'the last line names the failures';
+};
+
+subtest 'the matrix rejects a broken image and stops the interpreter that runs' => sub {
+    local $ENV{CHECK_BROKEN} = 'perl538';
+    my $broken = checked();
+    isnt $broken->{status}, 0, 'a failed build fails the local gate';
+    like $broken->{output}, qr/^build the driver image for Perl 5[.]38$/m, 'the output names the image';
+    is [ map { scalar $broken->{$_}->@* } qw(run stopped) ], [ 1, 1 ], 'no container outlives the gate';
 };
 
 subtest 'a stopped matrix stops its containers' => sub {
