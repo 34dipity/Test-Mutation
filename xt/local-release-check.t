@@ -1,6 +1,7 @@
 use v5.36;
 use Test2::V0;
 use Cwd         ();
+use JSON::PP    ();
 use Time::HiRes ();
 use TOML::Tiny  ();
 use lib 't/lib', 't/e2e/lib';
@@ -311,14 +312,70 @@ SH
         is run_mounts( $corpus->[1] ), expected_mounts(undef),
           'the corpus mounts only the read-only bundle from the host';
         like $corpus->[1], qr/^prove\n-l\nxt\/mutants\n\z/m, 'the test command reaches the isolated runtime';
-        like $corpus->[1], qr/^--cpus=2\n--memory=8g\n--memory-swap=8g$/m,
-          'the corpus keeps its larger working set under a fixed memory limit';
+        like $corpus->[1], qr/^--cpus=6\n--memory=8g\n--memory-swap=8g$/m,
+          'the corpus runs under the limits of the self-measurement';
     }
     my $unknown = run_in_project( 'sh', $script, 'unsupported' );
     isnt $unknown->[0], 0,   'the launcher rejects an unsupported check';
     is $unknown->[1],   q{}, 'the invalid check starts no container';
     local $ENV{MEASURE_EXIT} = 19;
     is run_in_project( 'sh', $script )->[0], 19, 'the gate rejects the container failure';
+};
+
+subtest 'a self-measurement can cover the changed lines or the named files alone' => sub {
+    my $script    = Cwd::abs_path('xt/bin') . '/measure-self-in-container';
+    my $forwarded = sub (@arguments) {
+        my ( $exit, $calls ) = run_in_project( 'sh', $script, @arguments )->@*;
+        my ($container) = $calls =~ /^run\n.*^sha256:[a-f0-9]{64}\n(.*)\z/ms;
+        return [ $exit, defined $container ? [ split /\n/, $container ] : $calls ];
+    };
+    chomp( my $fork = qx{git -C "$project" rev-parse HEAD} );
+    my $later =
+      qx{git -C "$project" -c user.name=Fixture -c user.email=check\@example.invalid commit-tree -p HEAD -m later "HEAD^{tree}"};
+    chomp $later;
+    system( @git, 'update-ref', 'refs/heads/base', $later ) == 0 or die 'move the base branch';
+
+    is $forwarded->(), [ 0, ['measure'] ], 'no argument measures the whole project';
+    is $forwarded->( '--since', 'base', 'source:1-3' ), [ 0, [ 'measure', '--since', $fork, 'source:1-3' ] ],
+      'the container receives the commit where the branch left its base and the named lines';
+    is $forwarded->('source'), [ 0, [ 'measure', 'source' ] ], 'a named file needs no revision';
+    {
+        my $directory = "$scratch/earlier reports";
+        write_file( "$directory/one.json", q{} );
+        local $ENV{TEST_MUTATION_DETECTOR_DIR} = $directory;
+        like run_in_project( 'sh', $script, 'source' )->[1],
+          qr/^type=bind,source=\Q$directory\E,target=\/hints,readonly$/m,
+          'a narrowed measurement receives the detector hints';
+    }
+    for my $refused ( [ '--since', 'missing' ], ['--since'], ['--no-cache'], ['missing.pm'], [ 'source', '--shard' ] ) {
+        is $forwarded->(@$refused), [ 2, q{} ], "'@$refused' starts no container";
+    }
+};
+
+subtest 'the image gives the measurement its selection and every earlier report' => sub {
+    my ($stage) =
+      Test::Mutation::Source::read_bytes('xt/realworld/Dockerfile') =~ /^FROM tool AS measure-self\n(.*?)^FROM /ms;
+    my ($encoded) = $stage =~ /^ENTRYPOINT (\[.*?\])\n/ms;
+    my $entry     = JSON::PP->new->decode( $encoded =~ s/\\\n//gr );
+    my $inside    = "$scratch/image";
+    my $program   = $entry->[2] =~ s{(?<=[ =])/(?=(?:work|hints|candidate)\b)}{$inside/}gr;
+    my %fake      = (
+        git  => "mkdir -p \"\$4\"\n",
+        perl => "printf '%s\\n' \"\$@\" >> \"\$CHECK_LOG\"\nmkdir -p mutation-report\n"
+          . "echo '{}' > mutation-report/mutation.json\necho checked\n",
+    );
+    for my $name ( sort keys %fake ) {
+        my $path = write_file( "$inside/bin/$name", "#!/bin/sh\nset -eu\n$fake{$name}" );
+        chmod oct '755', $path or die "make $path executable: $!";
+    }
+    my @reports = map { write_file( "$inside/hints/$_.json", q{} ) } 'one', 'two days';
+    for my $selected ( [], [ '--since', $commit, 'lib/Some.pm:1-3' ] ) {
+        my ( $exit, $calls ) = run_in_project( 'env', "PATH=$inside/bin:$ENV{PATH}", $entry->@[ 0, 1 ],
+            $program, 'sh', 'measure', @$selected )->@*;
+        my ($received) = $calls =~ m{^xt/bin/confirm-self-measurement\n(.*)\z}ms;
+        is [ $exit, split /\n/, $received ], [ 0, @$selected, q{--}, @reports ],
+          @$selected ? 'a selection precedes the reports' : 'a whole measurement reads the reports alone';
+    }
 };
 
 subtest 'the shim measurement runs its three interpreters at once and rejects each failure' => sub {
