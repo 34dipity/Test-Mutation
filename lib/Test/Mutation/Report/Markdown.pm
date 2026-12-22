@@ -45,6 +45,29 @@ sub _table ( $columns, @rows ) {
     return map { row($_) } $columns, [ ('---') x $columns->@* ], @rows;
 }
 
+signature_for render => ( positional => [$RESULT], returns => Str );
+
+sub render ($result) {
+    my $floor  = $result->min_score;
+    my @blocks = overview( $result, $floor );
+    for my $status ( grep { defined $_->heading } Test::Mutation::Status::rows()->@* ) {
+        my @entries = grep { $_->{status} eq $status->name } $result->entries->@*;
+        push @blocks, _section( $status->heading, [qw(ID Location Mutator Change)], map { _change($_) } @entries );
+    }
+    my @files = map { $_->{cells} } Test::Mutation::Report::Results::files($result)->@*;
+    push @blocks, _section( 'Files', Test::Mutation::Report::Results::columns(), @files );
+    return join "\n", @blocks, Test::Mutation::Report::Results::next_step( $result, $floor ) . "\n";
+}
+
+sub _section ( $heading, $columns, @rows ) {
+    return @rows ? join( "\n", "### $heading", q{}, _table( $columns, @rows ), q{} ) : ();
+}
+
+sub _change ($entry) {
+    my $mutant = $entry->{mutant};
+    return [ $mutant->id, join( q{:}, $mutant->path, $mutant->from->@* ), $mutant->mutator, $mutant->description ];
+}
+
 1;
 
 __END__
@@ -70,5 +93,10 @@ Returns the sentence that states the score.
 =head2 overview
 
 Returns the scope, the decision about the minimum score, the score, and the count of every status.
+
+=head2 render
+
+Returns the overview, a table for each status whose changes need attention, the table of the files, and the next step.
+Unlike the summary of L<Test::Mutation::Report::GitHub>, the report lists every such change.
 
 =cut

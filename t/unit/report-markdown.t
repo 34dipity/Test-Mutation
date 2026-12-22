@@ -43,4 +43,36 @@ MARKDOWN
       'no score without a valid mutant';
 };
 
+subtest 'the report lists every change that needs attention' => sub {
+    my $render = Test::Mutation::Report::Markdown->can('render');
+    ok $render, 'the module renders a whole result' or return;
+    my $result = Samples::result(
+        statuses  => [qw(Survived Killed Ignored Survived NoCoverage Timeout CompileError NoVerdict Pending)],
+        min_score => 20,
+    );
+    my $columns = "| ID | Location | Mutator | Change |\n| --- | --- | --- | --- |\n";
+    my $listed  = sub ( $heading, @numbers ) {
+        my @rows = map { "| 00000000000$_ | lib/Sample.pm:$_:23 | arithmetic | replaced + with - |\n" } @numbers;
+        return join q{}, "\n### $heading\n\n", $columns, @rows;
+    };
+    is $render->($result),
+      join( q{},
+        Test::Mutation::Report::Markdown::overview( $result, 20 ),
+        $listed->( 'Survived',       1, 4 ),
+        $listed->( 'No coverage',    5 ),
+        $listed->( 'Timeout',        6 ),
+        $listed->( 'Compile errors', 7 ),
+        $listed->( 'No verdict',     8 ),
+        <<'MARKDOWN' ), 'each section lists its changes in the order of the result';
+
+### Files
+
+| File | Score | Killed | Survived | No coverage | Other |
+| --- | --- | --- | --- | --- | --- |
+| lib/Sample.pm | 25.0% | 1 | 2 | 1 | 1 timeout, 1 compile error, 1 no verdict, 1 ignored, 1 pending |
+
+Next: mutation show 000000000001
+MARKDOWN
+};
+
 done_testing;
