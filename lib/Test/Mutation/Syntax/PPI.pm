@@ -1074,7 +1074,7 @@ sub _filter_site ( $context, $word, $scope ) {
         return unless $word->content =~ /(?:\A|::)grep\z/;
         if ( $first->isa('PPI::Structure::List') ) {
             ($first) = map { $_->schildren } $first->schildren;
-            return unless $first;
+            return if !$first || $first->isa('PPI::Structure::Block');
         }
         $last = $first;
         while ( my $after = $last->snext_sibling ) {

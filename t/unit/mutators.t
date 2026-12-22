@@ -64,6 +64,13 @@ subtest 'an empty array reference gets an element' => sub {
     is $first && $first->description, 'put an element into the empty array', 'the description names the change';
 };
 
+subtest 'a block inside the parentheses of grep is no expression to negate' => sub {
+    my $code = 'sub f { my @a = grep({ $_ > 2 } 1, @x); my @b = grep( { $_ > 2 } @x ); }';
+    is changes( $code, 'filter-negation' ), [], 'the text up to the first comma holds the block and a value';
+    is changes( $code, 'comparison-negation' ), [ [ '>', '<=' ], [ '>', '<=' ] ],
+      'and the code inside the block still changes';
+};
+
 subtest 'the generator refuses a change that breaks the file' => sub {
     is refused("sub f {\n    return 1 + 2;\n}\n"), [], 'a file whose changes all stand';
 
