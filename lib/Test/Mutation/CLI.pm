@@ -378,7 +378,7 @@ sub _baseline ( $invocation, $world ) {
     require Test::Mutation::Runner;
     my $config = $invocation->{config};
     my $result = Test::Mutation::Runner::run( $config, _progress( $invocation, $world ), { baseline_only => 1 } );
-    say { $world->{out} } 'Baseline: ', _plural( scalar $result->tests->@*, 'test' );
+    say { $world->{out} } 'Baseline: ', Test::Mutation::Report::Results::counted( scalar $result->tests->@*, 'test' );
     say { $world->{err} } $_->{test} for $result->baseline_failures->@*;
     return _concluded( $result, undef, $world );
 }
@@ -654,7 +654,7 @@ sub _list ( $invocation, $world ) {
         say { $world->{out} } Test::Mutation::Report::Results::heading($mutant), _suppression($mutant),
           $entry ? "  [$entry->{status}] " . _measured_at($entry) : q{};
     }
-    say { $world->{out} } _plural( scalar $selected->mutants->@*, 'mutant' );
+    say { $world->{out} } Test::Mutation::Report::Results::counted( scalar $selected->mutants->@*, 'mutant' );
     return 0;
 }
 
@@ -702,17 +702,16 @@ sub _show ( $invocation, $world ) {
     );
     my $mutant   = $selected->mutants->[0];
     my $previous = _previous_entries( $invocation->{config}, $selected->sources, [$mutant] )->{ $mutant->id };
-    say { $world->{out} } Test::Mutation::Report::Results::heading($mutant);
+    say { $world->{out} } Test::Mutation::Report::Results::heading($mutant), _suppression($mutant);
     say { $world->{out} } 'Last result: ', $previous ? $previous->{status} : 'unmeasured';
     if ($previous) {
         say { $world->{out} } 'Measured at: ', _measured_at($previous);
-        say { $world->{out} } 'Reached by: ',
-          $previous->{covered_by}->@* ? join( ', ', $previous->{covered_by}->@* ) : 'no test';
-        if ( defined $previous->{by} ) {
-            my $label = $previous->{status} eq 'Killed' ? 'Killed by' : 'Deciding test';
-            say { $world->{out} } "$label: $previous->{by}";
-        }
+        my %entry = $previous->%*;
+        delete $entry{finished};
+        say { $world->{out} } $_ for Test::Mutation::Report::Results::explanation( \%entry )->@*;
     }
+    say { $world->{out} } $previous ? 'Recheck' : 'Measure', ': mutation run --mutant ', $mutant->id
+      if !$mutant->suppressed;
     print { $world->{out} } Test::Mutation::Report::Patch::render(
         text   => $selected->sources->{ $mutant->path }->text,
         mutant => $mutant
@@ -833,10 +832,6 @@ sub _mutators ( $invocation, $world ) {
     my $profile  = List::Util::max( map { length $_->profile } @mutators );
     printf { $world->{out} } "%-*s  %-*s  %s\n", $name, $_->name, $profile, $_->profile, $_->description for @mutators;
     return 0;
-}
-
-sub _plural ( $count, $noun ) {
-    return $count == 1 ? "$count $noun" : "$count ${noun}s";
 }
 
 1;
