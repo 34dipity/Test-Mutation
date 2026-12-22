@@ -62,7 +62,7 @@ subtest 'each sample of each setting on each surface' => sub {
     is [ sort keys $seen{surface}->%* ], [ sort @surfaces ],                  'every surface';
     is [ sort keys $seen{setting}->%* ], [ sort map { $_->name } @settings ], 'every setting';
     is [ sort keys $seen{type}->%* ],    Samples::types(),                    'every type that has samples';
-    Gate::checked( 'samples on a surface', scalar $cases->@*, at_least => 150 );
+    Gate::checked( 'samples on a surface', scalar $cases->@*, at_least => 200 );
 };
 
 subtest 'the default of each setting on each surface' => sub {
@@ -177,6 +177,7 @@ my %CONTRACT = (
     compare                   => 'none',
     github                    => 'on inside GitHub Actions',
     color                     => 'on for a terminal without NO_COLOR',
+    suppress                  => 'none',
     'suppress-require-names'  => 'off',
     'suppress-require-reason' => 'off',
 );

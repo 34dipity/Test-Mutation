@@ -30,6 +30,10 @@ my %TYPE = (
     Revision   => { valid => ['HEAD'] },
     Identifier => { valid => [ '0123456789ab', 'ba9876543210' ] },
     Mutator    => { valid => [ 'arithmetic', 'sub-body' ] },
+    Suppressed => {
+        valid   => [ 'lib/Calc.pm (arithmetic): fixed', 'lib/**/*.pm (arithmetic, sub-body): all fixed' ],
+        invalid => [ 'lib/Calc.pm', 'lib/Calc.pm (arithmetic)', 'lib/Calc.pm: fixed', '(arithmetic): fixed' ]
+    },
 );
 
 sub incomplete_import () {
