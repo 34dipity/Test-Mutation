@@ -15,8 +15,12 @@ my $action   = declared();
 my $program  = $action->{runs}{steps}[0]{run};
 my $runs     = 0;
 
+sub loaded ($path) {
+    return YAML::PP->new( schema => ['Failsafe'] )->load_file($path);
+}
+
 sub declared () {
-    return YAML::PP->new( schema => ['Failsafe'] )->load_file('action.yml');
+    return loaded('action.yml');
 }
 
 sub violations ($action) {
@@ -108,6 +112,16 @@ subtest 'the program rejects a job without an installer, and a failed installati
     is $failed->{exit}, 1, 'the job fails without the command';
     like $failed->{output}, qr/^::endgroup::\n::error::cpanm did not install Test::Mutation[.]/m,
       'and an annotation points at the open log';
+};
+
+subtest 'GitHub tries the action only after a change of its files' => sub {
+    my $path     = '.github/workflows/check-action.yml';
+    my $workflow = loaded($path);
+    is $workflow->{on}, { pull_request => { paths => [ 'action.yml', 'xt/bin/install-and-measure', $path ] } },
+      'another change starts no job';
+    my ( $job, @others ) = values $workflow->{jobs}->%*;
+    is [ $job->@{qw(runs-on timeout-minutes)}, @others ], [ 'ubuntu-24.04', 10 ], 'one short job measures a project';
+    is $job->{steps}[-1]{uses}, './', 'the job runs the action of its commit';
 };
 
 Gate::checked( 'runs of the program', $runs, at_least => 4 );
