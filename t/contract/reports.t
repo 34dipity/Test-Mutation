@@ -42,16 +42,19 @@ subtest 'GitHub reports preserve multibyte Windows file names' => sub {
     my $sample = Samples::result( statuses => ['Survived'] );
     my $errors = q{};
     open my $warnings, '>', \$errors or die "open report warnings: $!";
+    my $world  = { env => { GITHUB_STEP_SUMMARY => $path }, err => $warnings };
+    my $report = Test::Mutation::CLI->can('_report_to_github');
+    my $written;
     {
         no warnings qw(once redefine);
         local $^O                  = 'MSWin32';
         local $INC{'Win32.pm'}     = 'fixture';
         local *Win32::GetACP       = sub { return 932 };
         local *File::Spec::catfile = sub ( $class, @parts ) { return File::Spec::Win32->catfile(@parts) };
-        Test::Mutation::CLI->can('_report_to_github')
-          ->( $sample, { env => { GITHUB_STEP_SUMMARY => $path }, err => $warnings }, $config );
+        $written = lives { $report->( $sample, $world, $config ) };
     }
     close $warnings or die "close report warnings: $!";
+    ok $written, 'the report needs no checkout' or return;
     my $markdown = Encode::decode( 'UTF-8', Test::Mutation::Source::read_bytes($path) );
     like $markdown, qr{saved/\x{30bd}/mutation\.json}, 'only the directory separator becomes a slash';
 };

@@ -613,7 +613,8 @@ sub _report_to_github ( $result, $world, $config ) {
 }
 
 sub _directory_in_checkout ( $root, $workspace ) {
-    my $checkout = Test::Mutation::Tree::physical( Test::Mutation::Tree::absolute( $workspace // q{}, $root ) );
+    return q{} if !defined $workspace;
+    my $checkout = Test::Mutation::Tree::physical( Test::Mutation::Tree::absolute( $workspace, $root ) );
     return q{} if !defined $checkout || !Test::Mutation::Tree::contains( $checkout, $root );
     return ( Test::Mutation::Tree::relative( $checkout, $root ) . q{/} ) =~ s{\A[.]/}{}r;
 }
