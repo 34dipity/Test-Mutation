@@ -101,6 +101,12 @@ subtest 'an entry that covers no mutant ends the selection together with the bro
     my %other = ( config => 'other.toml' );
     is $told->( undef, settings => \%other ), "invalid suppressions: other.toml: $unused", 'the configuration file';
     is $told->( undef, settings => { %other, source => ['lib/Old/B.pm'] } ), undef, 'files that a later layer chooses';
+    is $told->( undef, settings => { %other, source => ['lib/Old/?.pm'] } ),
+      "invalid suppressions: other.toml: $unused",
+      'a later layer that chooses every file of the entry';
+    write_file( "$project/gone.toml", qq{suppress = ["lib/Gone.pm (arithmetic): gone"]\n} );
+    is $told->( undef, settings => { config => 'gone.toml', source => ['lib/A.pm'] } ),
+      'gone.toml: suppress pattern "lib/Gone.pm" matches no project file', 'a file that is gone for every layer';
     write_file( "$project/lib/Old/D.pm", "package Old::D;\r1;\n" );
     is $told->( [$idle] ), undef, 'a file without an analysis';
     write_file( "$project/lib/Old/D.pm", "package Old::D;\n## use mutate\n1;\n" );

@@ -183,7 +183,7 @@ sub resolve ($arg) {
             read_only     => $arg->read_only,
             prefixes      => $prefixes,
             rules         => $rules,
-            entries       => _entries( $config, $files ),
+            entries       => _entries( $config, $root, $files ),
             version       => $version,
             paths         => $arg->identifiers && !@$prefixes ? {} : $paths,
             changed       => $changed,
@@ -422,19 +422,23 @@ sub _parser_versions () {
     return ( $PPI::VERSION, $PPIx::Regexp::VERSION );
 }
 
-sub _entries ( $config, $files ) {
+sub _entries ( $config, $root, $files ) {
     my @entries = map  { Test::Mutation::Suppression::entry($_) } $config->suppress->@*;
     my %known   = map  { $_->name => 1 } Test::Mutation::Mutator::Catalog::mutators()->@*;
     my @unknown = grep { !$known{$_} } map { $_->{directive}{names}->@* } @entries;
     Test::Mutation::Error::raise( 'mutator-unknown', names => join q{, }, @unknown ) if @unknown;
     for my $entry (@entries) {
-        my $regex = Test::Mutation::Project::pattern_regex( $entry->{pattern} );
-        $entry->{files} = { map { $_ => 1 } grep { /$regex/ } @$files };
+        my $pattern = $entry->{pattern};
+        my $regex   = Test::Mutation::Project::pattern_regex($pattern);
+        my @named   = grep { /$regex/ } @$files;
+        push @named, Test::Mutation::Project::files( $root, [$pattern], [] )->@*
+          if _files_chosen_after_entries($config);
         Test::Mutation::Error::raise(
             'glob-unmatched',
             setting => $config->specified->{suppress},
-            pattern => $entry->{pattern}
-        ) if !$entry->{files}->%* && !_files_chosen_after_entries($config);
+            pattern => $pattern
+        ) if !@named;
+        $entry->{files} = { map { $_ => 1 } @named };
     }
     return \@entries;
 }
@@ -449,7 +453,6 @@ sub _unused_entries ( $config, $entries, $used ) {
         my $text = $entry->{directive}{text};
         push @unused, $text if !grep { !$used->{$_} || $used->{$_}{$text} } keys $entry->{files}->%*;
     }
-    return if !@unused || _files_chosen_after_entries($config);
     my $setting = $config->specified->{suppress};
     return
       map { Test::Mutation::Message::text_of( 'suppression-entry-unused', setting => $setting, entry => $_ ) } @unused;
