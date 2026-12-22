@@ -584,6 +584,19 @@ subtest 'POSIX driver stream failures reach standard error' => sub {
     pass 'both POSIX driver stream messages were observed';
 };
 heard( 'command-unstartable', pooled( command => ["$scratch/no-such-program"] ) );
+subtest 'a memory limit on macOS needs the address space that ps reports' => sub {
+    Capability::has( 'posix-processes', $^O ne 'MSWin32', 'Perl starts ps without a shell' ) or return;
+    my $limit   = Test::Mutation::Runner->can('_memory_limit');
+    my $config  = Test::Mutation::Settings::of_call( { root => $tree, memory_limit => 256 } );
+    my $without = directory();
+    my $error   = raised(
+        sub {
+            local ( $^O, $ENV{PATH} ) = ( 'darwin', $without );
+            $limit->( { config => $config, perl => $^X, root => $tree } );
+        }
+    );
+    is $error, "memory-limit needs the address space of $^X, and ps reports none\n", 'a search path without ps';
+};
 
 # The defects of the tool: an error without a type, a message with other values, a shim without its lines, and a verdict.
 {
@@ -852,7 +865,7 @@ subtest 'report lock failures preserve transaction state and secondary context' 
 my %inapplicable =
   $^O eq 'MSWin32'
   ? map { $_ => 1 }
-  qw(test-directory-closed test-streams-unset pipe-unclosable pipe-unopenable process-output-read-failed process-unstartable process-wait-failed)
+  qw(address-space-unknown test-directory-closed test-streams-unset pipe-unclosable pipe-unopenable process-output-read-failed process-unstartable process-wait-failed)
   : ();
 my @applicable = grep { !$inapplicable{$_} } @catalog;
 my @unsaid     = unsaid( \@applicable, \%said );
