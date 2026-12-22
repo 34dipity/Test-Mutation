@@ -17,7 +17,7 @@ subtest 'the native check tests the installed driver and installs the archive' =
     my @tests = WindowsCheck::tests();
     is [ map { join q{ }, $_->@[ 1 .. $#$_ ] } @steps ],
       [
-        '<perl> -S carton install --deployment --without develop',
+        '<perl> -S carton install --deployment --without develop --path <modules>',
         '<perl> Makefile.PL INSTALL_BASE=<prefix>',
         '<make> install',
         "<make> test TEST_FILES=@tests",
@@ -29,9 +29,13 @@ subtest 'the native check tests the installed driver and installs the archive' =
         is [ map { $_->[0]{$name} } @steps ], [ ('<temporary>') x 3, ('<quoted>') x 2, '<temporary>' ],
           "the tests take a quoted temporary directory from $name";
     }
-    is [ map { $_->[0]{PERL5LIB} } @steps ], [ undef, ('<modules>') x 4, undef ],
+    is [ map { $_->[0]{PERL5LIB} } @steps ], [ undef, ('<modules>/lib/perl5') x 4, undef ],
       'the archive finds no locked dependency of the checkout';
     is $steps[-1][0]{TEST_MUTATION_DISTRIBUTION}, '<archive>', 'the last command installs the received archive';
+    my ( $locked, $changed ) = map { WindowsCheck::modules( '<data>', $_ ) } qw(cpanfile.snapshot cpanfile);
+    like $locked, qr{\A<data>/test-mutation/modules-[0-9a-f]{12}\z}, 'the modules stay outside the checkout';
+    is WindowsCheck::modules( '<data>', 'cpanfile.snapshot' ), $locked, 'the next check finds the same modules';
+    isnt $changed,                                             $locked, 'another snapshot gets its own modules';
 };
 
 subtest 'every native test belongs to the Windows check' => sub {

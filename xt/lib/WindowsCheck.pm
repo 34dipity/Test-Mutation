@@ -1,5 +1,6 @@
 package WindowsCheck;
 use v5.36;
+use Digest::SHA ();
 
 my $SWITCHES     = '-Mlib=t/lib -MNoUncapturedWarnings -MNoVanishedSharedTemporaries -MNoLostWrappers';
 my $CAPABILITIES = 'windows-native,perl-threads,git,class,toolchain';
@@ -42,17 +43,22 @@ my @TESTS        = qw(
 
 sub tests () { return @TESTS }
 
+sub modules ( $data, $snapshot ) {
+    my $digest = Digest::SHA->new(256)->addfile( $snapshot, 'b' )->hexdigest;
+    return "$data/test-mutation/modules-" . substr $digest, 0, 12;
+}
+
 sub steps (%place) {
-    my ( $perl, $make, $prefix ) = @place{qw(perl make prefix)};
+    my ( $perl, $make, $prefix, $modules ) = @place{qw(perl make prefix modules)};
     my %plain   = map { $_ => $place{temporary} } qw(TEMP TMP TMPDIR);
     my %locked  = ( %plain, PERL_CARTON_MIRROR => 'https://cpan.metacpan.org' );
-    my %build   = ( %plain, PERL5LIB           => $place{modules} );
+    my %build   = ( %plain, PERL5LIB           => "$modules/lib/perl5" );
     my %quoted  = ( %build, map { $_ => $place{quoted} } keys %plain );
     my %checked = ( %quoted, HARNESS_PERL_SWITCHES => $SWITCHES, TEST_MUTATION_REQUIRE => $CAPABILITIES );
     my %archive = ( %plain, TEST_MUTATION_DISTRIBUTION => $place{archive} );
     return (
-        [ \%locked,  $perl, qw(-S carton install --deployment --without develop) ],
-        [ \%build,   $perl, 'Makefile.PL', "INSTALL_BASE=$prefix" ],
+        [ \%locked,  $perl, qw(-S carton install --deployment --without develop --path), $modules ],
+        [ \%build,   $perl, 'Makefile.PL',                                               "INSTALL_BASE=$prefix" ],
         [ \%build,   $make, 'install' ],
         [ \%checked, $make, 'test',                          "TEST_FILES=@TESTS" ],
         [ \%quoted,  $perl, 'xt/bin/check-installed-driver', $prefix ],
