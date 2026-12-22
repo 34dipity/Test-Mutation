@@ -69,7 +69,9 @@ jobs:
         with:
           ref: ${{ github.workflow_sha }}
           path: controller
-          sparse-checkout: xt/bin/verify-local-release-check
+          sparse-checkout: |
+            xt/bin/find-release-proposal
+            xt/bin/verify-local-release-check
           sparse-checkout-cone-mode: false
           persist-credentials: false
       - name: Require local release checks before building
