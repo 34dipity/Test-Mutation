@@ -15,6 +15,9 @@ on:
       release_id:
         required: true
         type: string
+    secrets:
+      DOPPLER_TOKEN:
+        required: true
 
 permissions: {}
 

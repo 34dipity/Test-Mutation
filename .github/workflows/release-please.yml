@@ -126,3 +126,5 @@ jobs:
       tag: ${{ needs.prepare.outputs.tag }}
       release_id: ${{ needs.prepare.outputs.release_id }}
       version: ${{ needs.prepare.outputs.version }}
+    secrets:
+      DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
