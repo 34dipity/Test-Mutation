@@ -143,6 +143,36 @@ subtest 'the pass that finds the lines of each test counts from zero under its o
       'the display states the pass, its finished tests, and all of its tests';
 };
 
+subtest 'the display returns to its phase and its counts after the pass that finds lines' => sub {
+    my $now    = 20;
+    my $output = q{};
+    open my $stream, '>', \$output or die $!;
+    my $view  = Test::Mutation::Report::Live::listener( $stream, 0, 0, sub { $now }, 'one processor' );
+    my $lines = sub {
+        $view->( 'line_coverage_started',  { tests => 2 } );
+        $view->( 'line_coverage_test',     { test  => 't/a.t' } );
+        $view->( 'line_coverage_finished', {} );
+        $now += 5;
+        return $view->( 'tick', {} );
+    };
+    $view->( 'analyzed',      { mutants => 1, files => 1, tests => 3 } );
+    $view->( 'phase',         { name    => 'baseline' } );
+    $view->( 'baseline_test', { test    => $_ } ) for qw(t/a.t t/b.t t/c.t);
+    $lines->();
+    $view->( 'phase', { name => 'mutants' } );
+    $lines->();
+    close $stream or die $!;
+    is [ ( split /\n/, $output )[ 3 .. 7 ] ],
+      [
+        'Line coverage (0/2 tests) | 0s elapsed',
+        'Baseline (3/3 tests) | 5s elapsed',
+        'Mutants | 5s elapsed',
+        'Line coverage (0/2 tests) | 5s elapsed',
+        'Mutants | 10s elapsed',
+      ],
+      'a quiet period names the original tests or the mutants again';
+};
+
 subtest 'a terminal overwrites a position and ends it before a message or the final count' => sub {
     my $now    = 50.5;
     my $output = q{};

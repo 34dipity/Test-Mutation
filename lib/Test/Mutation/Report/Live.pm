@@ -21,8 +21,13 @@ my %HANDLER = (
     baseline_test              => $test_finished,
     line_coverage_test         => $test_finished,
     line_coverage_started      => sub ( $view, $data, $now ) {
+        $view->{before_lines} = [ $view->@{qw(phase tested tests)} ];
         $view->@{qw(phase tested tests)} = ( $LINES, 0, $data->{tests} );
         return _phase( $view, $now );
+    },
+    line_coverage_finished => sub ( $view, $data, $now ) {
+        $view->@{qw(phase tested tests)} = $view->{before_lines}->@*;
+        return;
     },
     baseline => sub ( $view, $data, $now ) {
         return _message( $view,
