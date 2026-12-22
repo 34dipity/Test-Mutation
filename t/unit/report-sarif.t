@@ -88,6 +88,18 @@ subtest 'a path is a URI reference, and a brace in a message starts no placehold
     }
 };
 
+subtest 'the directory of the project in its checkout precedes each path' => sub {
+    my $result = Samples::result( statuses => ['Survived'] );
+    my $text   = eval { Test::Mutation::Report::Sarif::render( $result, undef, 'apps/a b/' ) };
+    ok defined $text, 'the log takes the directory' or return;
+    my ($run) = JSON::PP->new->decode($text)->{runs}->@*;
+    is $run->{results}[0]{locations}[0]{physicalLocation}{artifactLocation},
+      { uri => 'apps/a%20b/lib/Sample.pm', uriBaseId => 'CHECKOUTROOT' }, 'the path starts from the checkout';
+    is $run->{originalUriBaseIds},
+      { CHECKOUTROOT => { description => { text => 'The root directory of the checkout.' } } },
+      'and the base of the paths says so';
+};
+
 subtest 'a comparison gives each result its state against the earlier report' => sub {
     my $result = Samples::result( statuses => [qw(Killed Survived NoCoverage Timeout Ignored NoVerdict CompileError)] );
     my %entry  = map { $_->{status} => $_ } $result->entries->@*;

@@ -15,30 +15,37 @@ use Test::Mutation::Types qw(Change);
 our $VERSION = '0.001';
 
 my $SCHEMA = 'https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json';
-my $ROOT   = 'PROJECTROOT';
 my %LEVEL  = ( warning => 'warning', notice => 'note' );
 my $HELP   = join q{ }, 'Run mutation show with the identifier in the message to see the change.',
   'Add a test that fails with the change.',
   'If the change keeps the behavior, suppress it with a ## no mutate comment and its reason.';
 
 signature_for render => (
-    positional => [ InstanceOf ['Test::Mutation::Result'], Maybe [ ArrayRef [Change] ], { default => undef } ],
-    returns    => Str,
+    positional => [
+        InstanceOf ['Test::Mutation::Result'],
+        Maybe [ ArrayRef [Change] ],
+        { default => undef },
+        Str, { default => q{} }
+    ],
+    returns => Str,
 );
 
-sub render ( $result, $changes ) {
+sub render ( $result, $changes, $directory ) {
     my @rows = $changes ? map { _compared($_) } $changes->@* : _reported($result);
     my ( %index, @rules );
     for my $name ( uniqstr sort map { $_->{entry}{mutant}->mutator } @rows ) {
         $index{$name} = @rules;
         push @rules, _rule($name);
     }
-    my $run = {
+    my ( $base, $root ) = length $directory ? ( 'CHECKOUTROOT', 'checkout' ) : ( 'PROJECTROOT', 'project' );
+    my $below  = _reference($directory);
+    my $locate = sub ($path) { return { uri => $below . _reference($path), uriBaseId => $base } };
+    my $run    = {
         tool               => { driver => { name => 'Test::Mutation', version => $VERSION, rules => \@rules } },
         columnKind         => 'unicodeCodePoints',
-        originalUriBaseIds => { $ROOT => { description => { text => 'The root directory of the project.' } } },
+        originalUriBaseIds => { $base => { description => { text => "The root directory of the $root." } } },
         invocations        => [ _invocation( $result, $changes || [] ) ],
-        results            => [ map { _result( $_, \%index ) } @rows ],
+        results            => [ map { _result( $_, \%index, $locate ) } @rows ],
     };
     my $log = { '$schema' => $SCHEMA, version => '2.1.0', runs => [$run] };
     return Cpanel::JSON::XS->new->canonical->pretty->encode($log);
@@ -93,12 +100,12 @@ sub _rule ($name) {
     };
 }
 
-sub _result ( $row, $index ) {
+sub _result ( $row, $index, $locate ) {
     my $mutant = $row->{entry}{mutant};
     my $status = Test::Mutation::Status::of( $row->{entry}{status} );
     my ( $from, $to ) = ( $mutant->from, $mutant->to );
     my $place = {
-        artifactLocation => { uri => _reference( $mutant->path ), uriBaseId => $ROOT },
+        artifactLocation => $locate->( $mutant->path ),
         region => { startLine => $from->[0], startColumn => $from->[1], endLine => $to->[0], endColumn => $to->[1] },
     };
     return {
@@ -137,6 +144,8 @@ Test::Mutation::Report::Sarif - render a result in the Static Analysis Results I
 Returns a log of SARIF 2.1.0 with one result for each undetected change and each timeout.
 The rule of a result is the mutator that proposed the change.
 Each path is relative to C<PROJECTROOT>, the root directory of the project, and the log leaves out the place of that directory.
+The optional third argument is the directory of the project below the root of its checkout, with a slash at its end.
+Each path then starts from C<CHECKOUTROOT>, the root directory of the checkout, as code scanning on GitHub expects.
 
 The changes of L<Test::Mutation::Report::Comparison> give each result its state against the earlier report.
 An absent result describes the earlier report, and a change that the later report leaves undecided has no result.
