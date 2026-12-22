@@ -31,13 +31,11 @@ esac
 SH
 tool( 'mise', <<'SH' );
 case "$*" in
-    'run check'|'run check-ci-interpreters')
+    'run check ::: check-ci-interpreters')
         printf '%s\n' "$*" >> "$CHECK_LOG"
-        if [ "$*" = 'run check' ]; then
-            printf '%s\n' "${TEST_MUTATION_REQUIRE:-}" > "$CHECK_REQUIRE_LOG"
-        fi
-        if [ "${EDIT_AFTER:-}" = "$*" ]; then printf 'changed\n' >> source; fi
-        if [ "${COMMIT_AFTER:-}" = "$*" ]; then
+        printf '%s\n' "${TEST_MUTATION_REQUIRE:-}" > "$CHECK_REQUIRE_LOG"
+        if [ -n "${EDIT_DURING_CHECKS:-}" ]; then printf 'changed\n' >> source; fi
+        if [ -n "${COMMIT_DURING_CHECKS:-}" ]; then
             git -c core.hooksPath=/dev/null -c commit.gpgsign=false -c user.name=Fixture \
                 -c user.email=check@example.invalid commit --quiet --allow-empty -m 'Another commit'
         fi
@@ -134,31 +132,29 @@ subtest 'the recording command rejects a failed release gate' => sub {
     unlike $failed->[1], qr/state=success\b/, 'a failed gate cannot record success';
 };
 subtest 'the pre-push gate checks the same clean commit on every interpreter' => sub {
-    my $task       = TOML::Tiny::from_toml( Test::Mutation::Source::read_bytes('mise.toml') )->{tasks}{'check-ci'}{run};
-    my $program    = ref $task eq 'ARRAY' ? join( "\n", @$task ) : $task;
-    my $workflow   = Test::Mutation::Source::read_bytes('.github/workflows/check.yml');
-    my ($required) = $workflow =~ /^\h*TEST_MUTATION_REQUIRE:\h*([^\r\n]+)$/m;
-    ok defined $required, 'the hosted fast gate declares every required capability' or return;
-    my $check = sub { return run_in_project( 'sh', '-ec', $program ) };
-    my $clean = $check->();
-    is $clean, [ 0, "run check\nrun check-ci-interpreters\n" ], 'the clean commit receives both checks';
-    is Test::Mutation::Source::read_bytes($require_log), "$required\n",
-      'the local check receives the hosted capability contract';
+    my $task     = TOML::Tiny::from_toml( Test::Mutation::Source::read_bytes('mise.toml') )->{tasks}{'check-ci'}{run};
+    my $drivers  = TOML::Tiny::from_toml( Test::Mutation::Source::read_bytes('xt/interpreters.toml') )->{driver}{require};
+    my ($newest) = sort { version->parse("v$b") <=> version->parse("v$a") } keys %$drivers;
+    my $check    = sub { return run_in_project( 'sh', '-ec', $task ) };
+    is $check->(), [ 0, "run check ::: check-ci-interpreters\n" ], 'the clean commit receives both checks at once';
+    is Test::Mutation::Source::read_bytes($require_log), "$drivers->{$newest}\n",
+      'the pinned Perl needs every capability of the newest driver series';
     my $untracked = write_file( "$project/local-only.t", "uncommitted test\n" );
     my $dirty     = $check->();
     isnt $dirty->[0], 0,   'an uncommitted test fails the pre-push check';
     is $dirty->[1],   q{}, 'the mismatched checkout starts no expensive checks';
     unlink $untracked or die "remove the temporary test: $!";
 
-    for my $stage ( 'run check', 'run check-ci-interpreters' ) {
-        local $ENV{EDIT_AFTER} = $stage;
-        my $changed = $check->();
-        isnt $changed->[0], 0, "an edit during $stage invalidates the result";
-        is $changed->[1], "run check\n", 'a change during fast checks stops the remaining work'
-          if $stage eq 'run check';
+    {
+        local $ENV{GATE_EXIT} = 5;
+        is $check->()->[0], 5, 'a failed check fails the pre-push gate';
+    }
+    {
+        local $ENV{EDIT_DURING_CHECKS} = 1;
+        isnt $check->()->[0], 0, 'an edit during the checks invalidates the result';
         write_file( "$project/source", "tracked\n" );
     }
-    local $ENV{COMMIT_AFTER} = 'run check-ci-interpreters';
+    local $ENV{COMMIT_DURING_CHECKS} = 1;
     isnt $check->()->[0], 0, 'a different clean commit cannot inherit the local result';
 };
 {
