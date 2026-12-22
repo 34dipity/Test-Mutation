@@ -3,7 +3,8 @@
 Merging the release-please pull request into protected `main` authorizes publication.
 Review its dated `Changes` entry and the proposed version before merging.
 For example, Git tag `v0.1.0` corresponds to Perl version `0.001` and the archive `Test-Mutation-0.001.tar.gz`.
-After the merge, the workflow checks the release commit and submits the verified archive to the Perl Authors Upload Server (PAUSE).
+The [push of the merge commit](adr/start-the-publication-from-the-push-to-main.md) starts the `Release proposal` workflow.
+The workflow checks the release commit and submits the verified archive to the Perl Authors Upload Server (PAUSE).
 It compares the bytes on the Comprehensive Perl Archive Network (CPAN) with the verified archive.
 It also confirms that MetaCPAN marks the matching `Test::Mutation` version as authorized and indexed before publishing the GitHub draft.
 
@@ -66,6 +67,7 @@ GitHub verifies that the repository account recorded the status.
 The hosted release gate requires the recorded status, builds the archive, compares every file in it with the candidate commit, and installs it on Linux.
 The comparison applies the packing rules of `main`, so it can refuse a candidate from before a change of those rules.
 A merged release proposal passes the pull request check before release-please creates its tag.
+A push that changes the release version without a merged release proposal fails.
 A release proposal with changed content needs a fresh local check.
 Run the hosted checks with the candidate commit and its expected Perl version before merging.
 
@@ -75,7 +77,8 @@ gh workflow run release-gate.yml --ref main -f source_sha="$candidate_sha" -f ve
 ```
 
 The credential check confirms that the release-please GitHub App can read the repository.
-For PAUSE it checks token delivery, local token format, the public `YASUNOBU` account, and indexing permissions for `Test::Mutation`.
+For PAUSE it passes the token to a called workflow, as the publication does.
+The called workflow checks token delivery, local token format, the public `YASUNOBU` account, and indexing permissions for `Test::Mutation`.
 PAUSE authenticates the token only during submission.
 
 ## Renew credentials
@@ -87,7 +90,7 @@ Run the credential check after rotation.
 
 ## Recover an interrupted submission
 
-Use the original merge workflow run and the archive attached to its GitHub draft.
+Use the `Release proposal` run of the merge commit and the archive attached to its GitHub draft.
 The attached `.sha256` file claims the archive digest, and a `.submission` file records a request that may have reached PAUSE.
 Without a `.submission` file, rerunning the failed job resumes the claim and submits the archive once.
 When the `.submission` label records a definite rejection or an unsent request, rerunning the job removes the file and permits one corrected attempt.
