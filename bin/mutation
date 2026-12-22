@@ -145,6 +145,10 @@ Run a command with one mutant active.
 
 Report one run from the mutation.json of every part of --shard.
 
+=item C<mutation report [FILE] [options]>
+
+Print the mutation.json of a run as Markdown or SARIF.
+
 =item C<mutation mutators [options]>
 
 Print the name, the profile, and the description of every mutator.
@@ -242,6 +246,20 @@ Score below which a report marks the result as poor.
 The configuration key is C<threshold-low>.
 The Perl argument is C<threshold_low>.
 The default is 60.
+
+=item C<--as>
+
+Form in which to print a saved report: markdown or sarif.
+The configuration key is C<as>.
+The Perl argument is C<as>.
+The default is markdown.
+
+=item C<--compare>
+
+Earlier report of the whole project to compare a saved report with.
+The configuration key is C<compare>.
+The Perl argument is C<compare>.
+The default is none.
 
 =item C<--perl>
 
@@ -956,6 +974,11 @@ The reports of a merge lack one part of the run.
 
 C<parts {list} of {parts} are missing>
 The reports of a merge lack several parts of the run.
+
+=item C<comparison-partial>
+
+C<cannot compare with {path}, because its run did not cover the whole project>
+The earlier report comes from a narrowed, interrupted, or failed run, so it lacks most of the changes.
 
 =item C<report-not-json>
 
