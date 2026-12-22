@@ -94,20 +94,23 @@ function githubService(github, manifest) {
 async function prepare(event, manifest, service) {
 	if (event.ref !== "refs/heads/main")
 		throw new Error("Release preparation requires main");
-	if (["push", "workflow_dispatch"].includes(event.name)) {
+	if (!["push", "workflow_dispatch"].includes(event.name))
+		throw new Error("Unexpected release workflow event");
+	if (!event.proposal) {
 		await manifest.createPullRequests();
 		return;
 	}
-	if (event.name !== "pull_request" || event.action !== "closed")
-		throw new Error("Unexpected release workflow event");
-	return draftForMerge(event, service);
+	const pull = await service.pull(event.proposal);
+	const release = await draftForMerge({ ...event, pull }, service);
+	if (!release)
+		throw new Error("The pull request is not a merged release proposal");
+	return release;
 }
 async function main() {
 	const env = process.env;
 	const [owner, repo] = env.GITHUB_REPOSITORY.split("/");
 	const github = await GitHub.create({ owner, repo, token: env.GH_TOKEN });
 	const manifest = await Manifest.fromManifest(github, "main");
-	const payload = JSON.parse(fs.readFileSync(env.GITHUB_EVENT_PATH, "utf8"));
 	const output = await prepare(
 		{
 			name: env.GITHUB_EVENT_NAME,
@@ -115,8 +118,7 @@ async function main() {
 			source: env.GITHUB_SHA,
 			slug: env.RELEASE_APP_SLUG,
 			repository: env.GITHUB_REPOSITORY,
-			action: payload.action,
-			pull: payload.pull_request,
+			proposal: env.PROPOSAL_NUMBER,
 		},
 		manifest,
 		githubService(github, manifest),
