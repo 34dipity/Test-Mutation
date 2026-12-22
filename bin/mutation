@@ -94,6 +94,8 @@ L<Test::Mutation::Report::Events> lists the events and their facts.
 
 C<--github> writes workflow annotations to standard error.
 When C<GITHUB_ACTIONS> is C<true>, annotations are enabled by default.
+Annotations and SARIF logs name each file from the root of the checkout, so the project may lie in a subdirectory.
+F<docs/github-actions.md> shows a workflow with the action that installs and runs the command.
 The C<GITHUB_STEP_SUMMARY> file receives the measured scope, score, gate, gap count, examples and paths to the detailed reports.
 Use the following setting to request GitHub output explicitly.
 

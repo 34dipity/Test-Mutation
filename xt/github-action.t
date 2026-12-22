@@ -120,8 +120,20 @@ subtest 'GitHub tries the action only after a change of its files' => sub {
     is $workflow->{on}, { pull_request => { paths => [ 'action.yml', 'xt/bin/install-and-measure', $path ] } },
       'another change starts no job';
     my ( $job, @others ) = values $workflow->{jobs}->%*;
-    is [ $job->@{qw(runs-on timeout-minutes)}, @others ], [ 'ubuntu-24.04', 10 ], 'one short job measures a project';
-    is $job->{steps}[-1]{uses}, './', 'the job runs the action of its commit';
+    is [ $job->@{qw(runs-on timeout-minutes)}, $job->{steps}[-1]{uses}, @others ], [ 'ubuntu-24.04', 10, './' ],
+      'one short job runs the action of its commit';
+};
+
+subtest 'the guide shows a workflow with the action and explains each input' => sub {
+    my $guide    = Test::Mutation::Source::read_bytes('docs/github-actions.md');
+    my ($text)   = $guide =~ /^```yaml\n(.*?)^```$/ms;
+    my $workflow = YAML::PP->new( schema => ['Failsafe'] )->load_string($text);
+    my ($step)   = grep { ( $_->{uses} // q{} ) =~ m{\AP4suta/Test-Mutation\@v} } $workflow->{jobs}{measure}{steps}->@*;
+    my @unknown  = grep { !$action->{inputs}{$_} } sort keys $step->{with}->%*;
+    my @unnamed  = grep { $guide !~ /^`\Q$_\E` /m } sort keys $action->{inputs}->%*;
+    is [ @unknown, @unnamed ], [], 'the step passes inputs of the action, and a sentence starts with each input';
+    like Test::Mutation::Source::read_bytes('bin/mutation'), qr{F<docs/github-actions[.]md>},
+      'the manual names the guide';
 };
 
 Gate::checked( 'runs of the program', $runs, at_least => 4 );
