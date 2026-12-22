@@ -1,0 +1,10 @@
+#!perl
+use v5.36;
+use Digest::SHA ();
+
+die "usage: $0 ARCHIVE SHA256\n" if @ARGV != 2;
+my ( $archive, $expected ) = @ARGV;
+die "the check needs Strawberry Perl 5.42 on Windows, and this is Perl $^V on $^O\n"
+  if $^O ne 'MSWin32' || $] < 5.042 || $] >= 5.043;
+my $received = Digest::SHA->new(256)->addfile( $archive, 'b' )->hexdigest;
+die "the received archive has the SHA-256 $received\n" if $received ne $expected;

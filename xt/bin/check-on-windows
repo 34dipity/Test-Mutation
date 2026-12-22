@@ -1,0 +1,7 @@
+#!perl
+use v5.36;
+
+my $remote = $ENV{TEST_MUTATION_WINDOWS_COMMAND} // q{};
+die 'TEST_MUTATION_WINDOWS_COMMAND must name a command that copies the current Git checkout to a Windows machine'
+  . " and runs its arguments there.\n"
+  if $remote !~ /\S/;
