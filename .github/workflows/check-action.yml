@@ -31,6 +31,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: shogo82148/actions-setup-perl@5ea674d4659deeadfc66a192e90a239404c012f2 # v1.44.6
+        with:
+          distribution: strawberry
       - uses: ./ # zizmor: ignore[self-repository]
         with:
           directory: t/fixtures/calc

@@ -28,6 +28,7 @@ jobs:
 
 The action runs the first `perl` and `cpanm` of the `PATH`, so an earlier step selects the interpreter.
 It runs on the Linux, macOS, and Windows runners of GitHub and needs Perl 5.36 or later and a C compiler.
+On Windows, set `distribution: strawberry` for `shogo82148/actions-setup-perl`, because [its default Perl stops when it loads a compiled module](https://github.com/shogo82148/actions-setup-perl/issues/2310).
 The modules that it installs stay outside the search path of the measured tests.
 
 ## Inputs
