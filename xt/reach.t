@@ -1,9 +1,11 @@
 use v5.36;
 use Test2::V0;
 use TOML::Tiny ();
-use lib 't/lib';
+use lib 't/lib', 'xt/lib';
 use Gate;
 use Library;
+use TaskGraph              ();
+use Test::Mutation::Source ();
 
 # A test file that no task runs checks nothing.
 
@@ -37,30 +39,6 @@ sub reached ( $proves, $file ) {
         }
     }
     return 0;
-}
-
-sub driver_isolation_overlap ( $driver, $isolated ) {
-    return [ grep { reached( $driver, $_ ) } @$isolated ];
-}
-
-# The commands of a task and of every task it depends on.
-sub commands ( $tasks, $name, $seen = {} ) {
-    return if $seen->{$name}++;
-    my $task     = $tasks->{$name} or die "no task is named $name\n";
-    my $run      = $task->{run};
-    my @commands = map { commands( $tasks, $_, $seen ) } @{ $task->{depends} || [] };
-    for my $command ( ref $run ? @$run : defined $run ? ($run) : () ) {
-        my ($nested) = $command =~ /\Amise run ([\w-]+)\z/;
-        push @commands, defined $nested ? commands( $tasks, $nested, $seen ) : $command;
-    }
-    return @commands;
-}
-
-sub slurp ($path) {
-    open my $handle, '<:encoding(UTF-8)', $path or die "read $path: $!";
-    my $text = do { local $/ = undef; readline $handle };
-    close $handle or die "close $path: $!";
-    return $text;
 }
 
 subtest 'the gate rejects a test file that no command reaches' => sub {
@@ -99,33 +77,34 @@ subtest 'the gate rejects a test file that no command reaches' => sub {
         test  => { run     => 'prove -lr t/unit' },
         gate  => { run     => [ 'prove -l xt', 'prove -l xt/corpus' ], depends => ['test'] },
     );
-    is [ commands( \%tasks, 'check' ) ], [ 'prove -lr t/unit', 'prove -l xt', 'prove -l xt/corpus' ],
+    is [ TaskGraph::commands( \%tasks, 'check' ) ], [ 'prove -lr t/unit', 'prove -l xt', 'prove -l xt/corpus' ],
       'the commands of a task and of the tasks it depends on, each once';
-    $tasks{'release-gate'} = { run => [ 'mise run check', 'mise run discovery', 'mise run check' ] };
+    $tasks{'release-gate'} = { run => [ 'mise run check ::: discovery', 'mise run check' ] };
     $tasks{discovery}      = { run => 'prove -l xt/discovery' };
-    is [ commands( \%tasks, 'release-gate' ) ],
+    is [ TaskGraph::commands( \%tasks, 'release-gate' ) ],
       [ 'prove -lr t/unit', 'prove -l xt', 'prove -l xt/corpus', 'prove -l xt/discovery' ],
       'a release reaches exactly the commands of its invoked tasks';
-    $tasks{'release-gate'}{run} = ['mise run absent'];
-    like dies { commands( \%tasks, 'release-gate' ) }, qr/no task is named absent/,
+    $tasks{'release-gate'}{run} = ['mise run check ::: absent'];
+    like dies { TaskGraph::commands( \%tasks, 'release-gate' ) }, qr/no task is named absent/,
       'a missing nested task cannot claim test coverage';
-    like dies { commands( \%tasks, 'chek' ) }, qr/\Ano task is named chek/, 'an unknown task is refused';
+    like dies { TaskGraph::commands( \%tasks, 'chek' ) }, qr/\Ano task is named chek/, 'an unknown task is refused';
 };
 
-my ( $data, $error ) = TOML::Tiny::from_toml( slurp('mise.toml') );
-die "mise.toml: $error\n" if !defined $data;
-my $tasks = $data->{tasks};
+my $tasks = TaskGraph::tasks();
 
 # The release gate adds the campaigns that take minutes.
 # The runs on real distributions need a container, so a task of their own belongs to the release gate.
 my $HEAVY    = qr{\Axt/(?:install|mutants|release|realworld)/};
-my $fast     = proves( commands( $tasks, 'check' ) );
-my $release  = proves( commands( $tasks, 'release-gate' ) );
-my $isolated = proves( commands( $tasks, 'capture-isolation' ) );
+my @local    = TaskGraph::commands( $tasks, 'check' );
+my $fast     = proves(@local);
+my $release  = proves( TaskGraph::commands( $tasks, 'release-gate' ) );
+my $isolated = proves( TaskGraph::commands( $tasks, 'capture-isolation' ) );
+my $series   = TOML::Tiny::from_toml( Test::Mutation::Source::read_bytes('xt/interpreters.toml') );
+my $driver   = proves( $series->{driver}{command} );
 
-my @local    = commands( $tasks, 'check' );
 my $author   = $tasks->{'test-release-tools'} || {};
-my @proposal = slurp('.github/workflows/release-please.yml') =~ /^ +node-version: '([0-9]+[.][0-9]+[.][0-9]+)'$/mg;
+my $workflow = Test::Mutation::Source::read_bytes('.github/workflows/release-please.yml');
+my @proposal = $workflow =~ /^ +node-version: '([0-9]+[.][0-9]+[.][0-9]+)'$/mg;
 is scalar @proposal, 1, 'the proposal workflow pins one Node.js release';
 is $author->{tools}, { node => $proposal[0], rust => match(qr/\A[0-9]+[.][0-9]+[.][0-9]+\z/) },
   'the author tests select the Node.js release of the proposal workflow and an exact Rust release';
@@ -138,21 +117,19 @@ ok scalar grep( { $_ eq 'python3 -I xt/release-publish/test_pause.py' } @local )
 ok reached( $fast, 'xt/release-publish/draft.t' ),       'the fast gate exercises draft recovery';
 ok reached( $fast, 'xt/release-publish/credentials.t' ), 'the fast gate exercises credential transport';
 
-my $driver         = proves( TOML::Tiny::from_toml( slurp('xt/interpreters.toml') )->{driver}{command} );
 my @tests          = grep { !m{\At/(?:fixtures|corpus)/} } map { Library::tests($_)->@* } 't', 'xt';
 my @heavy          = grep { $_ =~ $HEAVY } @tests;
 my @isolated_tests = grep { reached( $isolated, $_ ) } @tests;
 is \@isolated_tests, ['t/isolation/bounded-process-capture.t'],
   'only the process-group safety test requires a private PID namespace';
-is driver_isolation_overlap( $driver, \@isolated_tests ), [],
-  'the hosted interpreter driver never reaches a private-namespace safety test';
+is [ grep { reached( $driver, $_ ) } @isolated_tests ], [],
+  'no other interpreter runs the safety test, whose regression could signal unrelated processes';
 
-# The safety test cannot run in a hosted interpreter process because a regression could signal unrelated processes.
 my @found = (
     ( map { "$_ is in no task of the fast gate" } grep { !reached( $fast, $_ ) } grep { $_ !~ $HEAVY } @tests ),
     ( map { "$_ is in no task of the release gate" } grep { !reached( $release, $_ ) } @heavy ),
     (
-        map  { "$_ is not in the driver job" }
+        map  { "$_ runs on no other interpreter" }
         grep { !reached( $isolated, $_ ) }
         grep { !reached( $driver,   $_ ) } grep { m{\At/} } @tests
     ),
@@ -160,7 +137,7 @@ my @found = (
 is \@found, [], 'every test belongs to a task, and every non-isolated tool test runs on the other interpreters';
 Gate::checked( 'test files',                             scalar @tests,        at_least => 60 );
 Gate::checked( 'commands of the fast gate',              scalar $fast->@*,     at_least => 4 );
-Gate::checked( 'commands of the driver job',             scalar $driver->@*,   at_least => 1 );
+Gate::checked( 'commands of the other interpreters',     scalar $driver->@*,   at_least => 1 );
 Gate::checked( 'commands of the private namespace gate', scalar $isolated->@*, at_least => 1 );
 Gate::checked( 'tests of the release gate',              scalar @heavy,        at_least => 3 );
 
