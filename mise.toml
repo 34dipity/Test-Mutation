@@ -38,7 +38,7 @@ run = "prove -l xt/perl-files.t"
 
 [tasks.test]
 description = "Run the unit, assumption, and contract tests, and the fast subset of the mutant quality harness"
-run = "sh xt/bin/run-in-private-container sh xt/bin/run-in-quoted-temporary-directory prove -lr t/unit t/assumptions t/contract t/discovery"
+run = "sh xt/bin/run-in-private-container sh xt/bin/run-in-quoted-temporary-directory prove -lr -j3 t/unit t/assumptions t/contract t/discovery"
 
 [tasks.test-shim]
 description = "Run the shim tests"
@@ -46,7 +46,6 @@ run = "sh xt/bin/run-in-private-container sh xt/bin/run-in-quoted-temporary-dire
 
 [tasks.e2e]
 description = "Run the end-to-end tests"
-# Each end-to-end test runs its own campaign workers, so two files fill the three processors of the container, as in the driver jobs.
 run = "sh xt/bin/run-in-private-container sh xt/bin/run-in-quoted-temporary-directory prove -l -j2 t/e2e"
 
 [tasks.gate]
@@ -100,10 +99,10 @@ description = "Measure the installed shim with Perl 5.10, 5.14, and 5.18 at once
 run = "sh xt/bin/measure-shim-interpreters"
 
 [tasks.release-gate]
-description = "Verify the complete self measurement, coverage, discovery, and pinned distributions"
+description = "Verify every platform and interpreter, the proofs, coverage, pinned distributions, and the complete self measurement"
 run = [
+  "mise run check-on-windows ::: check ::: check-interpreters",
   "mise run proofs",
-  "mise run check",
   "mise run release-compatibility",
   "mise run dist",
   "make disttest",
@@ -132,9 +131,13 @@ run = [
   "mise run realworld",
 ]
 
-[tasks.check-ci-interpreters]
-description = "Test the candidate commit on the driver and shim versions from the CI matrix"
-run = "perl xt/bin/check-ci-interpreters"
+[tasks.check-interpreters]
+description = "Test the candidate commit on every other supported Perl series, two at a time"
+run = "perl xt/bin/check-interpreters"
+
+[tasks.check-on-windows]
+description = "Test the candidate commit and install its archive on the machine of TEST_MUTATION_WINDOWS_COMMAND"
+run = "perl xt/bin/check-on-windows"
 
 [tasks.check-ci]
 description = "Run the local pull request checks before pushing a commit"
@@ -150,9 +153,8 @@ run = '''
     fi
   }
   check_checkout
-  TEST_MUTATION_REQUIRE=git,class,second-perl,processor-count,unprivileged,toolchain,linux-subreaper,private-pid-namespace mise run check
-  check_checkout
-  mise run check-ci-interpreters
+  TEST_MUTATION_REQUIRE=git,class,second-perl,processor-count,unprivileged,toolchain,linux-subreaper,private-pid-namespace \
+    mise run check ::: check-interpreters
   check_checkout
 '''
 
@@ -221,20 +223,11 @@ run = "prove -l xt/viewer"
 description = "Build hosted gate tools on every supported container architecture"
 run = "sh xt/bin/check-campaign-architectures"
 
-[tasks.check-discovery-oracles]
-description = "Run the discovery oracle suite without the local component dependency"
-run = "sh xt/bin/run-in-private-container prove -l xt/discovery"
-
-[tasks.check-hosted-policy]
-description = "Run hosted policy checks without repeating the runtime or architecture matrices"
-depends = [
-  "capture-isolation",
-  "audit",
-  "secrets",
-  "test-release-tools",
-  "test-viewer",
-]
-run = "sh xt/bin/run-in-private-container prove -l -j3 xt"
+[tasks.check-hosted]
+description = "Run the tests of an installation and the audits, as GitHub does for a pull request"
+depends = ["audit", "secrets"]
+env = { HARNESS_PERL_SWITCHES = "-Mlib=t/lib -MNoUncapturedWarnings -MNoVanishedSharedTemporaries -MNoLostWrappers" }
+run = "sh xt/bin/run-in-quoted-temporary-directory prove -lr -j4 t/unit t/shim t/assumptions"
 
 [tasks.check-components]
 description = "Run component tests, discovery, structural checks, and audits"

@@ -1,6 +1,11 @@
 #!/bin/sh
 set -eu
 
+host=$(uname)
+if [ "${host}" != Darwin ]; then
+	echo 'The local release check needs a Mac, because its gate installs the archive on the host.' >&2
+	exit 1
+fi
 root=$(git rev-parse --show-toplevel)
 cd "${root}"
 candidate=$(git rev-parse --verify HEAD)
@@ -21,6 +26,7 @@ status() {
 }
 
 status pending 'Running the local release gate'
+unset TEST_MUTATION_DISTRIBUTION
 if mise run release-gate; then
 	current=$(snapshot)
 	if [ "${current}" = "${candidate}" ]; then

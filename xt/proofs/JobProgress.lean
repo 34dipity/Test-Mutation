@@ -269,6 +269,51 @@ theorem idleQueueStartsATask (retrying : Nat → Nat) (ready : List Task)
     · obtain ⟨alone, member, same, isolated⟩ := accounted test (Nat.pos_of_ne_zero idle)
       exact ⟨alone, member, by simp [allowed, same, isolated]⟩
 
+/-- `_spread_jobs` on the jobs that have not started, in the order of the inventory.
+It takes the first job whose first test can start beside the active tests, or the first of all when no such job is left. -/
+def takeJob {α : Type} (idle : α → Bool) (jobs : List α) : Option (α × List α) :=
+  match jobs.find? idle with
+  | some job => some (job, jobs.eraseP idle)
+  | none => jobs.head?.map fun job => (job, jobs.tail)
+
+private theorem takenJobLeavesTheOthers {α : Type} (idle : α → Bool) (job : α) (jobs : List α)
+    (found : jobs.find? idle = some job) : (job :: jobs.eraseP idle).Perm jobs := by
+  induction jobs with
+  | nil => simp at found
+  | cons first later ih =>
+    by_cases now : idle first = true
+    · simp only [List.find?_cons, now, Option.some.injEq] at found
+      subst found
+      simp [now]
+    · simp only [List.find?_cons, now] at found
+      simp only [List.eraseP_cons, now]
+      exact (List.Perm.swap first job _).trans ((ih found).cons first)
+
+/-- Each call takes one job and keeps the others, and a call finds no job only when none is left.
+An interruption leaves the jobs that no call took pending, so each job of the inventory starts once or stays pending. -/
+theorem everyJobIsTakenOnce {α : Type} (idle : α → Bool) (jobs : List α) :
+    JobProgressRules.spreadJobsKeepTheInventory = true ∧
+      (∀ job rest, takeJob idle jobs = some (job, rest) → (job :: rest).Perm jobs) ∧
+      (takeJob idle jobs = none ↔ jobs = []) := by
+  refine ⟨by decide, ?_, ?_⟩
+  · intro job rest taken
+    unfold takeJob at taken
+    split at taken
+    · next chosen found =>
+      simp only [Option.some.injEq, Prod.mk.injEq] at taken
+      obtain ⟨rfl, rfl⟩ := taken
+      exact takenJobLeavesTheOthers idle chosen jobs found
+    · cases jobs with
+      | nil => simp at taken
+      | cons first later =>
+        simp only [List.head?_cons, Option.map_some, List.tail_cons, Option.some.injEq, Prod.mk.injEq] at taken
+        obtain ⟨rfl, rfl⟩ := taken
+        exact List.Perm.refl _
+  · unfold takeJob
+    cases jobs with
+    | nil => simp
+    | cons first later => split <;> simp
+
 /-- What the pool does when it can start nothing more. -/
 inductive Idle where
   | wait
@@ -353,6 +398,7 @@ theorem finishedTestLeavesTheActiveSetIsSourceBound :
     JobProgressRules.finishedTestLeavesTheActiveSet = true := by
   decide
 theorem everyTaskReachesThePoolIsSourceBound : JobProgressRules.everyTaskReachesThePool = true := by decide
+theorem spreadJobsKeepTheInventoryIsSourceBound : JobProgressRules.spreadJobsKeepTheInventory = true := by decide
 theorem poolStopsWhenIdleIsSourceBound : JobProgressRules.poolStopsWhenIdle = true := by decide
 theorem flushWaitsWhenNoTaskRunsIsSourceBound : JobProgressRules.flushWaitsWhenNoTaskRuns = true := by decide
 theorem checkpointPublishesWhenItMayWaitIsSourceBound :

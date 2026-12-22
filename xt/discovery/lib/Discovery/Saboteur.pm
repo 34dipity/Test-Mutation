@@ -258,8 +258,8 @@ my %SABOTEUR = (
     },
     'I1' => {
         'a process that the tests leave unexplained' => _distort( sub ( $run, $settings ) { $run->{stats}{spawns}++ } ),
-        'a walk of a tree for each test'             =>
-          _distort( sub ( $run, $settings ) { $run->{stats}{walks} += 2 + keys $run->{status}->%* } ),
+        'a walk that the mutants leave unexplained'  =>
+          _distort( sub ( $run, $settings ) { $run->{stats}{walks} = 3 + 2 * keys $run->{status}->%* } ),
     },
 
     # The saboteur of the wait is the pool adapter with a clock whose wait returns at once.

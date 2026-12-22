@@ -23,6 +23,13 @@ example (retrying : Nat → Nat) (ready : List Task)
     (nonempty : ready ≠ []) : (takeReady JobProgressRules.isolatedRepeatSkipsTheWait retrying ready).isSome :=
   (idleQueueStartsATask retrying ready accounted nonempty).2.2.2
 
+example {α : Type} (idle : α → Bool) (jobs rest : List α) (job : α) (taken : takeJob idle jobs = some (job, rest)) :
+    (job :: rest).Perm jobs :=
+  (everyJobIsTakenOnce idle jobs).2.1 job rest taken
+
+example {α : Type} (idle : α → Bool) (jobs : List α) (waiting : jobs ≠ []) : takeJob idle jobs ≠ none :=
+  fun none => waiting ((everyJobIsTakenOnce idle jobs).2.2.1 none)
+
 example (active pending waiting : Nat) (h : idleAction active pending waiting = .stop) :
     active = 0 ∧ pending = 0 :=
   ⟨(poolStopsOnlyWhenIdle active pending waiting h).1, (poolStopsOnlyWhenIdle active pending waiting h).2.1⟩
@@ -46,6 +53,7 @@ example (cs : List (Bool → Bool)) (publishes : ∀ c ∈ cs, c true = true) (r
 #print axioms JobProgress.fixedPointRunsForever
 #print axioms JobProgress.everyRuleIsNeeded
 #print axioms JobProgress.idleQueueStartsATask
+#print axioms JobProgress.everyJobIsTakenOnce
 #print axioms JobProgress.poolStopsOnlyWhenIdle
 #print axioms JobProgress.decliningCheckpointStaysPending
 #print axioms JobProgress.idlePoolWaitsOnlyForATask
@@ -62,6 +70,7 @@ example (cs : List (Bool → Bool)) (publishes : ∀ c ∈ cs, c true = true) (r
 #print axioms JobProgress.retryingCountsIsolatedRepeatsIsSourceBound
 #print axioms JobProgress.finishedTestLeavesTheActiveSetIsSourceBound
 #print axioms JobProgress.everyTaskReachesThePoolIsSourceBound
+#print axioms JobProgress.spreadJobsKeepTheInventoryIsSourceBound
 #print axioms JobProgress.poolStopsWhenIdleIsSourceBound
 #print axioms JobProgress.flushWaitsWhenNoTaskRunsIsSourceBound
 #print axioms JobProgress.checkpointPublishesWhenItMayWaitIsSourceBound

@@ -10,13 +10,32 @@ It also confirms that MetaCPAN marks the matching `Test::Mutation` version as au
 ## Check a branch before pushing
 
 From a clean checkout, run `mise run check-ci`.
-The command runs the fast checks on the pinned Perl and repeats the pull request's driver and shim tests in Linux containers.
-The release also checks the [measurement proofs and test assertions](measurement-proofs.md).
+The command runs every fast test on the pinned Perl and repeats the driver and shim tests on the other supported Perl versions in Linux containers.
+GitHub runs only `mise run check-hosted`, which holds the quickest tests and two audits.
+Run `mise run proofs` after a change to a [proved module or its model](measurement-proofs.md).
+
+## Check a change before merging it
+
+Measure the mutants on the lines that a branch changed.
+
+```sh
+mise run mutation -- --since origin/main
+```
+
+Name a file, or a file with lines such as `lib/Test/Mutation/Pool.pm:100-140`, to measure its mutants instead.
+The release check rejects the report of such a selection.
+
+Set `TEST_MUTATION_WINDOWS_COMMAND` to a shell command that copies the current Git checkout to a new directory on a Windows machine and runs its arguments there.
+Then run `mise run check-on-windows`, which tests the committed source and installs its archive on that machine.
+The check runs the code of the branch with the rights of the account on that machine, so review the branch first.
+The machine needs Git, Carton, and Strawberry Perl 5.42 as the first `perl` of its `PATH`.
+The first check installs the locked modules under `%LOCALAPPDATA%\test-mutation`, and later checks reuse them until `cpanfile.snapshot` changes.
 
 ## Check the candidate before merging
 
 Use a separate checkout for the release proposal so you can continue working during the local checks.
-The local release gate checks the whole mutation inventory, test coverage, the shim on its oldest interpreters, and real Perl distributions.
+The local release gate repeats these checks and starts with the Windows machine, so an unreachable machine stops the gate at once.
+It then checks the whole mutation inventory, test coverage, the shim on its oldest interpreters, and real Perl distributions.
 The self-measurement runs in a Linux container with a private PID namespace, no network, and a read-only source bundle.
 Run `mise run mutation` for an isolated measurement of the committed source or `mise run discover-mutants` for the isolated corpus checks.
 The gate builds the archive, runs `make disttest`, and tests a fresh installation.
@@ -42,12 +61,11 @@ If an edit moves a mutant, the gate matches its span, mutator, and replacement w
 The matching text includes up to two lines on each side and must occur once in each version of the same file.
 
 The recording task sets the `release/local` commit status using your GitHub CLI account.
+It runs only on macOS, because the gate installs the archive on its own host.
 GitHub verifies that the repository account recorded the status.
-The release gate runs every pull request check on the candidate commit.
-The pull request checks include the driver and shim interpreter matrix.
-A merged release proposal passes the same checks before release-please creates its tag.
-It builds and installs the distribution on Linux and macOS.
-Windows verifies the Linux archive's SHA-256, installs those bytes, and runs the installed command and Perl API.
+The hosted release gate requires the recorded status, builds the archive, compares every file in it with the candidate commit, and installs it on Linux.
+The comparison applies the packing rules of `main`, so it can refuse a candidate from before a change of those rules.
+A merged release proposal passes the pull request check before release-please creates its tag.
 A release proposal with changed content needs a fresh local check.
 Run the hosted checks with the candidate commit and its expected Perl version before merging.
 

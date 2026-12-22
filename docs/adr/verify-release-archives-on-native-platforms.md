@@ -8,27 +8,28 @@ date: 2026-12-02
 ## Context
 
 Release archives must install on Linux, macOS, and Windows.
-GitHub documents that the arm64 `macos-15` runner lacks [nested virtualization](https://docs.github.com/en/actions/reference/runners/github-hosted-runners#limitations-for-arm64-macos-runners).
-The shared Linux-container task can't validate macOS.
+The shared Linux-container task can't validate macOS or Windows.
 
 ## Decision
 
-Run `verify-install-linux` in the private Linux container, then upload its archive as an immutable Actions artifact.
-On macOS and Windows, download the artifact by ID, verify its Linux-recorded SHA-256, and run native `verify-install` with the same bytes.
+The hosted release gate runs `verify-install-linux` in the private Linux container, then uploads its archive as an immutable Actions artifact.
+The [local release gate](run-heavy-checks-locally.md) runs `verify-install` on macOS and on a Windows machine.
+Both gates build the archive from the candidate commit, and the hosted gate compares every published file with that commit.
 Use cpanm `--notest` with the selected mirror.
 `make disttest` owns distribution tests, and the probe checks installed module origins, command, and API behavior.
 
 ## Alternatives
 
-An Intel macOS runner with a container runtime adds cost and still tests Linux.
-Duplicated workflow commands can drift from the shared archive contract.
+Hosted macOS and Windows jobs install the published bytes, but they repeat the local checks.
+Duplicated commands can drift from the shared archive contract.
 
 ## Consequences
 
-Linux remains isolated while macOS and Windows gain native coverage without local rebuilds.
+macOS and Windows install the published files from another archive.
 
 ## Confirmation
 
-Reject a release workflow unless both native jobs depend on the Linux artifact ID and SHA-256.
-Require each native check to consume the uploaded archive, skip dependency tests, and exercise the installed driver.
-Revisit when every hosted runner can isolate its native operating system.
+Reject a release workflow unless verification reads the artifact by ID, SHA-256, and commit.
+Require each native check to skip dependency tests and exercise the installed driver.
+Record the local result only on macOS.
+Revisit when a platform fault passes the local checks.

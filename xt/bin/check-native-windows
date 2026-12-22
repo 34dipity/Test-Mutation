@@ -1,0 +1,43 @@
+#!perl
+use v5.36;
+use Config         qw(%Config);
+use File::Basename qw(dirname);
+use File::Temp     ();
+use lib 'xt/lib';
+use WindowsCheck ();
+
+die "usage: $0 ARCHIVE SHA256\n" if @ARGV != 2;
+my ( $archive, $expected ) = @ARGV;
+die "the check needs Strawberry Perl 5.42 on Windows, and this is Perl $^V on $^O\n"
+  if $^O ne 'MSWin32' || $] < 5.042 || $] >= 5.043;
+
+require Win32;
+my $temporary = "$ENV{LOCALAPPDATA}\\Temp";
+my $scratch   = File::Temp->newdir( 'test-mutation-XXXXXXXX', DIR => $temporary );
+my $kept      = WindowsCheck::received( $archive, $expected, $scratch );
+my $long      = "$scratch\\a space and an apostrophe's";
+mkdir $long or die "create $long: $!\n";
+my $quoted = Win32::GetShortPathName($long);
+die "the volume of $temporary gives no short file names\n" if !defined $quoted || $quoted eq $long;
+
+my $binary = dirname($^X);
+my $root   = dirname( dirname($binary) );
+local $ENV{PATH} = join q{;}, "$root\\c\\bin", "$root\\perl\\site\\bin", $binary, $ENV{PATH};
+local $ENV{OS}   = 'Windows_NT';
+my @steps = WindowsCheck::steps(
+    archive   => $kept,
+    make      => $Config{make},
+    modules   => WindowsCheck::modules( $ENV{LOCALAPPDATA}, 'cpanfile.snapshot' ),
+    perl      => $^X,
+    prefix    => "$scratch\\mutation install",
+    quoted    => $quoted,
+    temporary => $temporary,
+);
+
+STDOUT->autoflush(1);
+for my $step (@steps) {
+    my ( $environment, @command ) = @$step;
+    local @ENV{ keys %$environment } = values %$environment;
+    say scalar(localtime), " @command";
+    system(@command) == 0 or die 'exit status ', $? >> 8, " from @command\n";
+}

@@ -20,7 +20,7 @@ Only the current run decides the verdict.
 
 Record a successful local gate in the candidate's [GitHub commit status](https://docs.github.com/en/rest/commits/statuses).
 Verify the exact merge commit or its tree-equivalent release proposal before creating a release tag or draft.
-GitHub Actions checks the status, builds and installs the archive on Linux and macOS, and verifies the archive selected for the Perl Authors Upload Server.
+GitHub Actions checks the status, builds and installs the archive on Linux, and verifies the archive selected for the Perl Authors Upload Server.
 
 ## Alternatives
 

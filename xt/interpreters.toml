@@ -1,0 +1,17 @@
+[driver]
+command = "sh xt/bin/run-in-quoted-temporary-directory perl -S prove -lr -j3 t/unit t/shim t/assumptions t/contract t/discovery t/e2e xt/release-archive.t"
+
+[driver.require]
+"5.36" = "git,second-perl,processor-count,unprivileged,toolchain,linux-subreaper,private-pid-namespace"
+"5.38" = "git,class,second-perl,processor-count,unprivileged,toolchain,linux-subreaper,private-pid-namespace"
+"5.40" = "git,class,second-perl,processor-count,unprivileged,toolchain,linux-subreaper,private-pid-namespace"
+"5.42" = "git,class,second-perl,processor-count,unprivileged,toolchain,linux-subreaper,private-pid-namespace"
+
+[shim]
+command = "sh xt/bin/run-in-quoted-temporary-directory prove -l t/shim"
+
+[shim.require]
+"5.10" = "toolchain"
+"5.14" = "toolchain"
+"5.18" = "toolchain"
+"5.26" = "toolchain"

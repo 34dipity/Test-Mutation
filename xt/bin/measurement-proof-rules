@@ -360,9 +360,13 @@ for my $case (
         TestFactWithoutRunInputs => 'Runner',
         'digest( $shared, $test, $test_digest, @digests )', 'digest( $test, $test_digest, @digests )'
     ],
-    [ KilledKeyThroughEveryTest => 'Runner', 'splice @needed, $index + 1;',               q{} ],
-    [ DetectorHintsUnderCache   => 'Runner', '$config->cache || $filtered ? {} : $hints', '$filtered ? {} : $hints' ],
-    [ UnframedDigestParts       => 'Key',    '$sha->add( length($bytes) . q{:} . $bytes );', '$sha->add($bytes);' ],
+    [ KilledKeyThroughEveryTest => 'Runner', 'splice @needed, $index + 1;', q{} ],
+    [
+        DetectorHintsUnderCache => 'Runner',
+        '$config->cache || _confirms_named_mutants($config) ? {} : $hints',
+        '_confirms_named_mutants($config) ? {} : $hints'
+    ],
+    [ UnframedDigestParts => 'Key', '$sha->add( length($bytes) . q{:} . $bytes );', '$sha->add($bytes);' ],
     [
         UnmarkedDetectorKey => 'Runner',
         q{$mutation = Test::Mutation::Store::Key::digest( $mutation, 'through-detector' );}, q{}
@@ -618,14 +622,14 @@ write_memory_rules(
     'UnboundedMeasurementContainer',
     runner => altered_boundary_source(
         'UnboundedMeasurementContainer',
-        $measurement_runner_source, "cpus=6\n\tmemory=8g", "cpus=6\n\tmemory=1g"
+        $measurement_runner_source, "cpus=6\nmemory=8g", "cpus=6\nmemory=1g"
     )
 );
 write_memory_rules(
     'OvercommittedMeasurementContainer',
     runner => altered_boundary_source(
-        'OvercommittedMeasurementContainer', $measurement_runner_source,
-        "cpus=6\n\tmemory=8g",               "cpus=8\n\tmemory=8g"
+        'OvercommittedMeasurementContainer',
+        $measurement_runner_source, "cpus=6\nmemory=8g", "cpus=8\nmemory=8g"
     )
 );
 write_memory_rules(
@@ -2187,6 +2191,19 @@ for my $case (
     ],
     [ PreparedTaskDropped         => runner => 'return $prepared if $prepared;',         'return if $prepared;' ],
     [ PublishedJobStaysUnfinished => runner => "        delete \$unfinished->{\$id};\n", q{} ],
+    [
+        WaitingJobReplaced => runner => 'push $waiting{$test}->@*, { place => ++$drawn, mutant => $job->{mutant} };',
+        '$waiting{$test} = [ { place => ++$drawn, mutant => $job->{mutant} } ];'
+    ],
+    [ WaitingMutantPassedOver => runner => 'return $inventory->( $next->{mutant} );', 'return $inventory->();' ],
+    [
+        AnotherMutantPrepared => runner => 'while ( !defined $mutant && $position < @$mutants ) {',
+        'while ( $position < @$mutants ) {'
+    ],
+    [
+        InterruptionForgetsWaitingJobs => runner => '_pending_jobs( $next_job, $entries, values %unfinished );',
+        '_pending_jobs( $inventory, $entries, values %unfinished );'
+    ],
     [
         IndexAdvancesInDeadCode => runner =>
           "    push \$job->{observations}[\$attempt]->@*, \$job->{outcome};\n    \$job->{index}++;\n    return;\n}",

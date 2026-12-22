@@ -1,0 +1,58 @@
+#!perl
+use v5.36;
+use Config         qw(%Config);
+use Cwd            ();
+use Digest::SHA    ();
+use File::Basename qw(basename);
+use File::Glob     qw(bsd_glob);
+use File::Temp     ();
+
+my $remote = $ENV{TEST_MUTATION_WINDOWS_COMMAND} // q{};
+die 'TEST_MUTATION_WINDOWS_COMMAND must name a command that copies the current Git checkout'
+  . " to a new directory on a Windows machine and runs its arguments there.\n"
+  if $remote !~ /\S/;
+
+my $child;
+
+sub stopped ( $signal, @ ) {
+    kill TERM => $child if $child;
+    die "stopped by SIG$signal\n";
+}
+local @SIG{qw(HUP INT TERM)} = ( \&stopped ) x 3;
+
+sub must_run ( $directory, @command ) {
+    $child = fork // die "start $command[0]: $!\n";
+    if ( !$child ) {
+        local @SIG{qw(HUP INT TERM)} = ('DEFAULT') x 3;
+        chdir $directory              or die "enter $directory: $!\n";
+        exec { $command[0] } @command or die "start $command[0]: $!\n";
+    }
+    waitpid $child, 0;
+    my $status = $?;
+    undef $child;
+    die "failed: @command\n" if $status;
+    return;
+}
+
+my $checkout = Cwd::getcwd();
+my $scratch  = File::Temp->newdir;
+my $source   = "$scratch/source";
+must_run( $checkout, qw(git clone --quiet --no-local --depth 1), $checkout, $source );
+open my $git, q{-|}, 'git', '-C', $source, qw(rev-parse --verify HEAD) or die "start Git: $!\n";
+chomp( my $candidate = readline($git) // q{} );
+close $git or die "read the candidate commit\n";
+must_run( $source, $^X,           'Makefile.PL' );
+must_run( $source, $^X,           'xt/bin/distribution-manifest' );
+must_run( $source, $Config{make}, 'dist' );
+my @archives = bsd_glob("$source/Test-Mutation-*.tar.gz");
+die "the candidate commit must build one archive\n" if @archives != 1;
+my $name = basename( $archives[0] );
+rename $archives[0], "$scratch/$name" or die "keep the archive: $!\n";
+must_run( $source, qw(git clean --quiet --force -d -x) );
+mkdir "$source/distribution" or die "create the archive directory: $!\n";
+rename "$scratch/$name", "$source/distribution/$name" or die "add the archive: $!\n";
+
+my $digest = Digest::SHA->new(256)->addfile( "$source/distribution/$name", 'b' )->hexdigest;
+my @native = ( 'perl', 'xt/bin/check-native-windows', "distribution/$name", $digest );
+must_run( $source, 'sh', '-c', "exec $remote \"\$@\"", 'check-on-windows', @native );
+say "The Windows check passed for $candidate";

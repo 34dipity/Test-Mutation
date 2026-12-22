@@ -1,6 +1,7 @@
 use v5.36;
 use Test2::V0;
 use Cwd         ();
+use JSON::PP    ();
 use Time::HiRes ();
 use TOML::Tiny  ();
 use lib 't/lib', 't/e2e/lib';
@@ -30,24 +31,23 @@ esac
 SH
 tool( 'mise', <<'SH' );
 case "$*" in
-    'run check'|'run check-ci-interpreters')
+    'run check ::: check-interpreters')
         printf '%s\n' "$*" >> "$CHECK_LOG"
-        if [ "$*" = 'run check' ]; then
-            printf '%s\n' "${TEST_MUTATION_REQUIRE:-}" > "$CHECK_REQUIRE_LOG"
-        fi
-        if [ "${EDIT_AFTER:-}" = "$*" ]; then printf 'changed\n' >> source; fi
-        if [ "${COMMIT_AFTER:-}" = "$*" ]; then
+        printf '%s\n' "${TEST_MUTATION_REQUIRE:-}" > "$CHECK_REQUIRE_LOG"
+        if [ -n "${EDIT_DURING_CHECKS:-}" ]; then printf 'changed\n' >> source; fi
+        if [ -n "${COMMIT_DURING_CHECKS:-}" ]; then
             git -c core.hooksPath=/dev/null -c commit.gpgsign=false -c user.name=Fixture \
                 -c user.email=check@example.invalid commit --quiet --allow-empty -m 'Another commit'
         fi
         exit "${GATE_EXIT:-0}" ;;
     'run release-gate')
-        printf 'run %s\n' "$(git rev-parse HEAD)" >> "$CHECK_LOG"
+        printf 'run %s%s\n' "$(git rev-parse HEAD)" "${TEST_MUTATION_DISTRIBUTION:+ with an archive}" >> "$CHECK_LOG"
         if [ -n "${CHANGE_FILE:-}" ]; then printf 'changed\n' >> source; fi
         exit "${GATE_EXIT:-0}" ;;
     *) exit 2 ;;
 esac
 SH
+tool( 'uname', "echo \"\${CHECK_HOST:-Darwin}\"\n" );
 
 write_file( "$project/source", "tracked\n" );
 my @git = (
@@ -132,32 +132,41 @@ subtest 'the recording command rejects a failed release gate' => sub {
     like $failed->[1],   qr/state=failure\b/, 'a failure supersedes any earlier success';
     unlike $failed->[1], qr/state=success\b/, 'a failed gate cannot record success';
 };
+subtest 'the recording command rejects a host that cannot install the archive on macOS' => sub {
+    local $ENV{CHECK_HOST} = 'Linux';
+    my $refused = record();
+    isnt $refused->[0], 0,   'another host cannot record a release check';
+    is $refused->[1],   q{}, 'and it starts no gate and changes no status';
+};
+subtest 'the recording command ignores an archive that the environment names' => sub {
+    local $ENV{TEST_MUTATION_DISTRIBUTION} = 'earlier.tar.gz';
+    like record()->[1], qr/^run $commit$/m, 'so the gate installs the archive that it builds';
+};
 subtest 'the pre-push gate checks the same clean commit on every interpreter' => sub {
-    my $task       = TOML::Tiny::from_toml( Test::Mutation::Source::read_bytes('mise.toml') )->{tasks}{'check-ci'}{run};
-    my $program    = ref $task eq 'ARRAY' ? join( "\n", @$task ) : $task;
-    my $workflow   = Test::Mutation::Source::read_bytes('.github/workflows/check.yml');
-    my ($required) = $workflow =~ /^\h*TEST_MUTATION_REQUIRE:\h*([^\r\n]+)$/m;
-    ok defined $required, 'the hosted fast gate declares every required capability' or return;
-    my $check = sub { return run_in_project( 'sh', '-ec', $program ) };
-    my $clean = $check->();
-    is $clean, [ 0, "run check\nrun check-ci-interpreters\n" ], 'the clean commit receives both checks';
-    is Test::Mutation::Source::read_bytes($require_log), "$required\n",
-      'the local check receives the hosted capability contract';
+    my $task = TOML::Tiny::from_toml( Test::Mutation::Source::read_bytes('mise.toml') )->{tasks}{'check-ci'}{run};
+    my $drivers =
+      TOML::Tiny::from_toml( Test::Mutation::Source::read_bytes('xt/interpreters.toml') )->{driver}{require};
+    my ($newest) = sort { version->parse("v$b") <=> version->parse("v$a") } keys %$drivers;
+    my $check = sub { return run_in_project( 'sh', '-ec', $task ) };
+    is $check->(), [ 0, "run check ::: check-interpreters\n" ], 'the clean commit receives both checks at once';
+    is Test::Mutation::Source::read_bytes($require_log), "$drivers->{$newest}\n",
+      'the pinned Perl needs every capability of the newest driver series';
     my $untracked = write_file( "$project/local-only.t", "uncommitted test\n" );
     my $dirty     = $check->();
     isnt $dirty->[0], 0,   'an uncommitted test fails the pre-push check';
     is $dirty->[1],   q{}, 'the mismatched checkout starts no expensive checks';
     unlink $untracked or die "remove the temporary test: $!";
 
-    for my $stage ( 'run check', 'run check-ci-interpreters' ) {
-        local $ENV{EDIT_AFTER} = $stage;
-        my $changed = $check->();
-        isnt $changed->[0], 0, "an edit during $stage invalidates the result";
-        is $changed->[1], "run check\n", 'a change during fast checks stops the remaining work'
-          if $stage eq 'run check';
+    {
+        local $ENV{GATE_EXIT} = 5;
+        is $check->()->[0], 5, 'a failed check fails the pre-push gate';
+    }
+    {
+        local $ENV{EDIT_DURING_CHECKS} = 1;
+        isnt $check->()->[0], 0, 'an edit during the checks invalidates the result';
         write_file( "$project/source", "tracked\n" );
     }
-    local $ENV{COMMIT_AFTER} = 'run check-ci-interpreters';
+    local $ENV{COMMIT_DURING_CHECKS} = 1;
     isnt $check->()->[0], 0, 'a different clean commit cannot inherit the local result';
 };
 {
@@ -215,7 +224,7 @@ subtest 'the local release tasks run a cold measurement in a bounded container' 
     my $tasks  = $config->{tasks};
     my $inside = 'sh xt/bin/run-in-private-container ';
     my $quoted = $inside . 'sh xt/bin/run-in-quoted-temporary-directory ';
-    is $tasks->{test}{run}, $quoted . 'prove -lr t/unit t/assumptions t/contract t/discovery',
+    is $tasks->{test}{run}, $quoted . 'prove -lr -j3 t/unit t/assumptions t/contract t/discovery',
       'component tests use the private campaign launcher and a quoted temporary directory';
     is $tasks->{'test-shim'}{run}, $quoted . 'prove -l t/shim',
       'shim tests use the private campaign launcher and a quoted temporary directory';
@@ -240,16 +249,12 @@ subtest 'the local release tasks run a cold measurement in a bounded container' 
       'one maintained task builds every campaign package architecture';
     ok scalar grep( { $_ eq 'campaign-architectures' } $tasks->{'check-components'}{depends}->@* ),
       'the local pull-request gate checks both campaign architectures';
-    is $tasks->{'check-hosted-policy'}{run}, $inside . 'prove -l -j3 xt',
-      'the hosted fast gate runs the author policy in isolation';
-    is $tasks->{'check-discovery-oracles'}{run}, $tasks->{'discover-fast'}{run},
-      'the hosted gate uses the same discovery oracle command without the local component dependency';
-    is [ sort( $tasks->{'check-hosted-policy'}{depends}->@* ) ],
-      [qw(audit capture-isolation secrets test-release-tools test-viewer)],
-      'the hosted policy gate omits matrices and discovery covered by dedicated checks';
     is $tasks->{check}{run}, [ 'mise run check-components', 'mise run e2e' ],
-      'one local machine runs the separately hosted CI jobs without resource contention';
+      'the end-to-end tests wait for the component checks that compete with them';
     my @release = $tasks->{'release-gate'}{run}->@*;
+    is [ @release[ 0, 1 ] ],
+      [ 'mise run check-on-windows ::: check ::: check-interpreters', 'mise run proofs' ],
+      'a missing Windows machine stops the release before the long checks';
     is $release[-1], 'mise run mutation-gate', 'the full inventory runs after compatibility and installation checks';
     my @steps = $tasks->{'mutation-gate'}{run}->@*;
     is [ @steps[ 0, 2 ] ], [ 'mise run discover-mutants', 'prove -l xt/release' ],
@@ -311,14 +316,74 @@ SH
         is run_mounts( $corpus->[1] ), expected_mounts(undef),
           'the corpus mounts only the read-only bundle from the host';
         like $corpus->[1], qr/^prove\n-l\nxt\/mutants\n\z/m, 'the test command reaches the isolated runtime';
-        like $corpus->[1], qr/^--cpus=2\n--memory=8g\n--memory-swap=8g$/m,
-          'the corpus keeps its larger working set under a fixed memory limit';
+        like $corpus->[1], qr/^--cpus=6\n--memory=8g\n--memory-swap=8g$/m,
+          'the corpus runs under the limits of the self-measurement';
     }
     my $unknown = run_in_project( 'sh', $script, 'unsupported' );
     isnt $unknown->[0], 0,   'the launcher rejects an unsupported check';
     is $unknown->[1],   q{}, 'the invalid check starts no container';
     local $ENV{MEASURE_EXIT} = 19;
     is run_in_project( 'sh', $script )->[0], 19, 'the gate rejects the container failure';
+};
+
+subtest 'a self-measurement can cover the changed lines or the named files alone' => sub {
+    my $script    = Cwd::abs_path('xt/bin') . '/measure-self-in-container';
+    my $forwarded = sub (@arguments) {
+        my ( $exit, $calls ) = run_in_project( 'sh', $script, @arguments )->@*;
+        my ($container) = $calls =~ /^run\n.*^sha256:[a-f0-9]{64}\n(.*)\z/ms;
+        return [ $exit, defined $container ? [ split /\n/, $container ] : $calls ];
+    };
+    chomp( my $fork = qx{git -C "$project" rev-parse HEAD} );
+    my $later =
+      qx{git -C "$project" -c user.name=Fixture -c user.email=check\@example.invalid commit-tree -p HEAD -m later "HEAD^{tree}"};
+    chomp $later;
+    system( @git, 'update-ref', 'refs/heads/base', $later ) == 0 or die 'move the base branch';
+
+    is $forwarded->(), [ 0, ['measure'] ], 'no argument measures the whole project';
+    is $forwarded->( '--since', 'base', 'source:1-3' ), [ 0, [ 'measure', '--since', $fork, 'source:1-3' ] ],
+      'the container receives the commit where the branch left its base and the named lines';
+    is $forwarded->('source'), [ 0, [ 'measure', 'source' ] ], 'a named file needs no revision';
+    is $forwarded->("$project/source:1-3"), [ 0, [ 'measure', 'source:1-3' ] ],
+      'the container receives the path below the checkout for a full path';
+    {
+        my $directory = "$scratch/earlier reports";
+        write_file( "$directory/one.json", q{} );
+        local $ENV{TEST_MUTATION_DETECTOR_DIR} = $directory;
+        like run_in_project( 'sh', $script, 'source' )->[1],
+          qr/^type=bind,source=\Q$directory\E,target=\/hints,readonly$/m,
+          'a narrowed measurement receives the detector hints';
+    }
+    for my $refused ( [ '--since', 'missing' ], ['--since'], ['--no-cache'], ['missing.pm'], [ 'source', '--shard' ] ) {
+        is $forwarded->(@$refused), [ 2, q{} ], "'@$refused' starts no container";
+    }
+    is $forwarded->($_), [ 2, q{} ], "$_ is outside the candidate commit and starts no container"
+      for $runner, '../events', write_file( "$project/draft", q{} );
+};
+
+subtest 'the image gives the measurement its selection and every earlier report' => sub {
+    my ($stage) =
+      Test::Mutation::Source::read_bytes('xt/realworld/Dockerfile') =~ /^FROM tool AS measure-self\n(.*?)^FROM /ms;
+    my ($encoded) = $stage =~ /^ENTRYPOINT (\[.*?\])\n/ms;
+    my $entry     = JSON::PP->new->decode( $encoded =~ s/\\\n//gr );
+    my $inside    = "$scratch/image";
+    my $program   = $entry->[2] =~ s{(?<=[ =])/(?=(?:work|hints|candidate)\b)}{$inside/}gr;
+    my %fake      = (
+        git  => "mkdir -p \"\$4\"\n",
+        perl => "printf '%s\\n' \"\$@\" >> \"\$CHECK_LOG\"\nmkdir -p mutation-report\n"
+          . "echo '{}' > mutation-report/mutation.json\necho checked\n",
+    );
+    for my $name ( sort keys %fake ) {
+        my $path = write_file( "$inside/bin/$name", "#!/bin/sh\nset -eu\n$fake{$name}" );
+        chmod oct '755', $path or die "make $path executable: $!";
+    }
+    my @reports = map { write_file( "$inside/hints/$_.json", q{} ) } 'one', 'two days';
+    for my $selected ( [], [ '--since', $commit, 'lib/Some.pm:1-3' ] ) {
+        my ( $exit, $calls ) = run_in_project( 'env', "PATH=$inside/bin:$ENV{PATH}", $entry->@[ 0, 1 ],
+            $program, 'sh', 'measure', @$selected )->@*;
+        my ($received) = $calls =~ m{^xt/bin/confirm-self-measurement\n(.*)\z}ms;
+        is [ $exit, split /\n/, $received ], [ 0, @$selected, q{--}, @reports ],
+          @$selected ? 'a selection precedes the reports' : 'a whole measurement reads the reports alone';
+    }
 };
 
 subtest 'the shim measurement runs its three interpreters at once and rejects each failure' => sub {

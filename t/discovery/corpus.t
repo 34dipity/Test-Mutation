@@ -50,12 +50,11 @@ subtest 'the walk rejects a file that perl refuses as it stands' => sub {
 };
 
 subtest 'the walk rejects no file for the perl that it asks for' => sub {
-    is wanted_perl('t/corpus/modern/Heredoc.pm'), 36, 'a file for the oldest perl of the hosted jobs';
+    is wanted_perl('t/corpus/modern/Heredoc.pm'), 36, 'a file for the oldest perl of the interpreter matrix';
     is wanted_perl('t/corpus/modern/Class.pm'),   38, 'a file with the class syntax';
     is wanted_perl('lib/Test/Mutation/Shim.pm'),  36, 'a file without a version line runs on every perl';
 };
 
-# A file that asks for a newer perl than the oldest one of the hosted jobs stands apart, under a capability.
 my @files  = map  { Library::modules($_)->@* } 't/corpus', 't/fixtures', 'lib';
 my %wanted = map  { $_ => wanted_perl($_) } @files;
 my @modern = grep { $wanted{$_} > $OLDEST } @files;

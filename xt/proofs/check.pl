@@ -226,7 +226,7 @@ verify_axioms( 'OutcomeContracts', 'Outcome',
 job_progress_rules('JobProgressRules');
 checked('JobProgress');
 verify_axioms( 'JobProgressContracts', 'JobProgress',
-    qw(stepDecreases runsBounded tasksOfEveryJobAreBounded firstResultMayAskForTheRetry noJobIssuesTasksForever fixedPointRunsForever everyRuleIsNeeded idleQueueStartsATask poolStopsOnlyWhenIdle decliningCheckpointStaysPending idlePoolWaitsOnlyForATask isolatedRepeatRunsOnceIsSourceBound controlRepeatRunsOnceIsSourceBound readCheckRunsOnceIsSourceBound syntaxChecksRunOnceIsSourceBound recordAdvancesTheIndexIsSourceBound confirmationRunsOnceIsSourceBound discardDropsTheDetectorIsSourceBound codeComparisonRunsOnceIsSourceBound compilerRetryRunsOnceIsSourceBound isolatedRepeatSkipsTheWaitIsSourceBound retryingCountsIsolatedRepeatsIsSourceBound finishedTestLeavesTheActiveSetIsSourceBound everyTaskReachesThePoolIsSourceBound poolStopsWhenIdleIsSourceBound flushWaitsWhenNoTaskRunsIsSourceBound checkpointPublishesWhenItMayWaitIsSourceBound jobEdgesAreKnownIsSourceBound resultFollowsItsTaskIsSourceBound subroutinesKeepTheirReviewedTextIsSourceBound)
+    qw(stepDecreases runsBounded tasksOfEveryJobAreBounded firstResultMayAskForTheRetry noJobIssuesTasksForever fixedPointRunsForever everyRuleIsNeeded idleQueueStartsATask everyJobIsTakenOnce poolStopsOnlyWhenIdle decliningCheckpointStaysPending idlePoolWaitsOnlyForATask isolatedRepeatRunsOnceIsSourceBound controlRepeatRunsOnceIsSourceBound readCheckRunsOnceIsSourceBound syntaxChecksRunOnceIsSourceBound recordAdvancesTheIndexIsSourceBound confirmationRunsOnceIsSourceBound discardDropsTheDetectorIsSourceBound codeComparisonRunsOnceIsSourceBound compilerRetryRunsOnceIsSourceBound isolatedRepeatSkipsTheWaitIsSourceBound retryingCountsIsolatedRepeatsIsSourceBound finishedTestLeavesTheActiveSetIsSourceBound everyTaskReachesThePoolIsSourceBound spreadJobsKeepTheInventoryIsSourceBound poolStopsWhenIdleIsSourceBound flushWaitsWhenNoTaskRunsIsSourceBound checkpointPublishesWhenItMayWaitIsSourceBound jobEdgesAreKnownIsSourceBound resultFollowsItsTaskIsSourceBound subroutinesKeepTheirReviewedTextIsSourceBound)
 );
 replayed(
     qw(Rules Measurement Contracts BoundedProcessCaptureRules BoundedProcessCapture BoundedProcessCaptureContracts)) ==
@@ -1256,6 +1256,10 @@ for my $case (
     [ FinishedTestKeepsItsEntry        => 'idleQueueStartsATask',      'finishedTestLeavesTheActiveSetIsSourceBound' ],
     [ PreparedTaskDropped              => 'idleQueueStartsATask',      'everyTaskReachesThePoolIsSourceBound' ],
     [ PublishedJobStaysUnfinished      => 'idleQueueStartsATask',      'everyTaskReachesThePoolIsSourceBound' ],
+    [ WaitingJobReplaced               => 'everyJobIsTakenOnce',       'spreadJobsKeepTheInventoryIsSourceBound' ],
+    [ WaitingMutantPassedOver          => 'everyJobIsTakenOnce',       'spreadJobsKeepTheInventoryIsSourceBound' ],
+    [ AnotherMutantPrepared            => 'everyJobIsTakenOnce',       'spreadJobsKeepTheInventoryIsSourceBound' ],
+    [ InterruptionForgetsWaitingJobs   => 'everyJobIsTakenOnce',       'spreadJobsKeepTheInventoryIsSourceBound' ],
     [ IndexAdvancesInDeadCode          => 'tasksOfEveryJobAreBounded', 'recordAdvancesTheIndexIsSourceBound' ],
     [ AnotherTestReachesTheTask        => 'tasksOfEveryJobAreBounded', 'resultFollowsItsTaskIsSourceBound' ],
     [ KindChoosesTheSwitchOfAnOriginal => 'tasksOfEveryJobAreBounded', 'resultFollowsItsTaskIsSourceBound' ],
@@ -1304,8 +1308,10 @@ for my $case (
 my @counterexample_failures = check_counterexamples(2);
 say 'Lean time by module, summed over the workers:';
 for my $module ( sort { $spent{$b}{ticks} <=> $spent{$a}{ticks} || $a cmp $b } keys %spent ) {
-    printf "  %-48s %4d runs %8.2f s\n", $module, $spent{$module}{runs}, $spent{$module}{ticks} / $TICKS;
+    my ( $runs, $ticks ) = $spent{$module}->@{qw(runs ticks)};
+    printf "  %-48s %4d runs %8.2f s\n", $module, $runs, $ticks / $TICKS;
 }
-printf "Wall time of the proof check: %.2f s\n", ( elapsed_ticks() - $run_started ) / $TICKS;
+my $run_ticks = elapsed_ticks() - $run_started;
+printf "Wall time of the proof check: %.2f s\n", $run_ticks / $TICKS;
 chdir $inputs or die "leave $work: $!";
 die join( "\n\n", @counterexample_failures ) . "\n" if @counterexample_failures;
