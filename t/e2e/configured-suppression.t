@@ -28,4 +28,24 @@ subtest 'a run ignores the mutants of an entry and measures them without it' => 
     is $statuses->(@entry), \%ignored, 'the entry after a stored verdict';
 };
 
+subtest 'the detail of an ignored mutant names the setting or the comment that suppressed it' => sub {
+    write_file( "$project/lib/Small.pm", <<'MODULE' );
+package Small;
+use strict;
+use warnings;
+sub next_one { return $_[0] + 1 }
+sub previous { return $_[0] - 1 }    ## no mutate (arithmetic): the way back
+sub double { return $_[0] * 2 }    ## no mutate (arithmetic)
+1;
+MODULE
+    my ($result) = run_fixture( $project, @entry );
+    is [ map { $_->{detail} } grep { $_->{status} eq 'Ignored' } $result->entries->@* ],
+      [
+        'suppressed by the setting suppress: the step is fixed',
+        'suppressed by a comment: the way back',
+        'suppressed by a comment'
+      ],
+      'an entry, a comment with a reason, and a comment without one';
+};
+
 done_testing;

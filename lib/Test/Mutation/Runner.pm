@@ -779,7 +779,8 @@ sub _entry ( $mutant, $status, $reason, $detail, $by, $covered_by, $tests_run, $
 
 sub _suppressed ($mutant) {
     my $reason = $mutant->suppression_reason;
-    my $detail = 'suppressed by a comment' . ( defined $reason ? ": $reason" : q{} );
+    my $origin = $mutant->suppressed_by_setting ? 'the setting suppress' : 'a comment';
+    my $detail = "suppressed by $origin" . ( defined $reason ? ": $reason" : q{} );
     return _entry( $mutant, 'Ignored', 'suppressed', $detail, undef, [], 0, 0 );
 }
 
@@ -2826,7 +2827,8 @@ The C<left_out> key maps a file to the number of its places that the analysis le
 The C<rejected> key holds every change that the generator refused, with the file, the mutator, the line, and the rule.
 The C<inventory> key holds the count and the digest of the mutants before C<shard> takes its part.
 A suppression comment that L<Test::Mutation::Suppression> refuses, in any analyzed file, ends the analysis with one usage error that lists every refusal.
-The mutants of every mutator decide whether a comment suppresses one, so the choice of mutators changes no refusal.
+An entry of the setting C<suppress> joins that error when the run analyzed all of its files and the entry covers no mutant.
+The mutants of every mutator decide whether a comment or an entry suppresses one, so the choice of mutators changes no refusal.
 
 =head2 run
 
