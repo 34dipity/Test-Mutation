@@ -127,6 +127,9 @@ subtest 'GitHub tries the action only after a change of its files' => sub {
       'each system that the guide names has its own job';
     is [ $job->@{qw(runs-on timeout-minutes)}, $job->{steps}[-1]{uses}, @others ],
       [ '${{ matrix.runner }}', 15, './' ], 'and a short job runs the action of its commit';
+    is $job->{steps}[-2]{with}, { distribution => 'strawberry' }, 'with a Perl that loads compiled modules on Windows';
+    like Test::Mutation::Source::read_bytes('docs/github-actions.md'), qr/`distribution: strawberry`/,
+      'and the guide names that Perl';
 };
 
 subtest 'the guide shows a workflow with the action and explains each input' => sub {
