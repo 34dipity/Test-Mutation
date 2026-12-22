@@ -25,8 +25,9 @@ mise run mutation -- --since origin/main
 Name a file, or a file with lines such as `lib/Test/Mutation/Pool.pm:100-140`, to measure its mutants instead.
 The release check rejects the report of such a selection.
 
-Set `TEST_MUTATION_WINDOWS_COMMAND` to a shell command that copies the current Git checkout to a Windows machine and runs its arguments there.
+Set `TEST_MUTATION_WINDOWS_COMMAND` to a shell command that copies the current Git checkout to a new directory on a Windows machine and runs its arguments there.
 Then run `mise run check-on-windows`, which tests the committed source and installs its archive on that machine.
+The check runs the code of the branch with the rights of the account on that machine, so review the branch first.
 The machine needs Git, Carton, and Strawberry Perl 5.42 as the first `perl` of its `PATH`.
 The first check installs the locked modules under `%LOCALAPPDATA%\test-mutation`, and later checks reuse them until `cpanfile.snapshot` changes.
 
@@ -63,6 +64,7 @@ The recording task sets the `release/local` commit status using your GitHub CLI 
 It runs only on macOS, because the gate installs the archive on its own host.
 GitHub verifies that the repository account recorded the status.
 The hosted release gate requires the recorded status, builds the archive, compares every file in it with the candidate commit, and installs it on Linux.
+The comparison applies the packing rules of `main`, so it can refuse a candidate from before a change of those rules.
 A merged release proposal passes the pull request check before release-please creates its tag.
 A release proposal with changed content needs a fresh local check.
 Run the hosted checks with the candidate commit and its expected Perl version before merging.
