@@ -1,7 +1,10 @@
 use v5.36;
 use Test2::V0;
 use lib 't/lib', 'xt/lib';
-use WindowsCheck ();
+use Gate;
+use Library                ();
+use Test::Mutation::Source ();
+use WindowsCheck           ();
 
 subtest 'the native check tests the installed driver and installs the archive' => sub {
     my @steps = WindowsCheck::steps( map { $_ => "<$_>" } qw(archive make modules perl prefix quoted temporary) );
@@ -23,6 +26,22 @@ subtest 'the native check tests the installed driver and installs the archive' =
     is [ map { $_->[0]{PERL5LIB} } @steps ], [ undef, ('<modules>') x 4, undef ],
       'the archive finds no locked dependency of the checkout';
     is $steps[-1][0]{TEST_MUTATION_DISTRIBUTION}, '<archive>', 'the last command installs the received archive';
+};
+
+subtest 'every native test belongs to the Windows check' => sub {
+    my @tests = Library::tests('t')->@*;
+    my @native =
+      grep { Test::Mutation::Source::read_bytes($_) =~ /Capability::(?:need|has)\(\s*'windows-native'/ } @tests;
+    my %listed;
+    for my $name ( WindowsCheck::tests() ) {
+        my $pattern = quotemeta($name) =~ s{\\[*]}{[^/]*}gr;
+        my @matched = grep { /\A$pattern\z/ } @tests;
+        ok scalar @matched, "$name names an existing test";
+        $listed{$_} = 1 for @matched;
+    }
+    is [ grep { !$listed{$_} } @native ], [], 'a test for Windows alone runs there';
+    Gate::checked( 'native Windows tests',       scalar @native,      at_least => 6 );
+    Gate::checked( 'tests of the Windows check', scalar keys %listed, at_least => 60 );
 };
 
 done_testing;
