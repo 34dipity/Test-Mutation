@@ -244,7 +244,7 @@ subtest 'carrying out a plan resolves its paths and prints to the streams of the
       'list prints to the output of the world';
     my ($id) = $listed->{stdout} =~ /\A([0-9a-f]{12})/;
     like World::observe( [ 'show', $id ], cwd => $root )->{stdout},
-      qr/\A$id  [^\n]+\nLast result: unmeasured\n--- lib\/Calc[.]pm\n/, 'show';
+      qr/\A$id  [^\n]+\nLast result: unmeasured\nMeasure: mutation run --mutant $id\n--- lib\/Calc[.]pm\n/, 'show';
     is [ World::observe( [ 'show', 'zzzz' ], cwd => $root )->@{qw(exit stdout stderr)} ],
       [ 2, q{}, "mutation: no mutant has the identifier zzzz\n" ], 'an identifier without a mutant';
     is [ World::observe( [ 'exec', 'zzzz', '--', 'true' ], cwd => $root )->@{qw(exit stdout stderr)} ],
