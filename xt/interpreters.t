@@ -135,7 +135,7 @@ subtest 'one interpreter can run alone' => sub {
     is $unknown->{build},    [], 'an unknown series builds nothing';
 };
 
-subtest 'a failed interpreter stops the matrix' => sub {
+subtest 'the matrix rejects a failed interpreter and starts no other one' => sub {
     local $ENV{CHECK_EXIT} = 9;
     my $failed = checked();
     isnt $failed->{status},       0, 'one failing interpreter fails the local gate';
