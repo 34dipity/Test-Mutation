@@ -38,7 +38,7 @@ run = "prove -l xt/perl-files.t"
 
 [tasks.test]
 description = "Run the unit, assumption, and contract tests, and the fast subset of the mutant quality harness"
-run = "sh xt/bin/run-in-private-container sh xt/bin/run-in-quoted-temporary-directory prove -lr t/unit t/assumptions t/contract t/discovery"
+run = "sh xt/bin/run-in-private-container sh xt/bin/run-in-quoted-temporary-directory prove -lr -j3 t/unit t/assumptions t/contract t/discovery"
 
 [tasks.test-shim]
 description = "Run the shim tests"
@@ -46,7 +46,6 @@ run = "sh xt/bin/run-in-private-container sh xt/bin/run-in-quoted-temporary-dire
 
 [tasks.e2e]
 description = "Run the end-to-end tests"
-# Each end-to-end test runs its own campaign workers, so two files fill the three processors of the container, as in the driver jobs.
 run = "sh xt/bin/run-in-private-container sh xt/bin/run-in-quoted-temporary-directory prove -l -j2 t/e2e"
 
 [tasks.gate]
@@ -100,10 +99,10 @@ description = "Measure the installed shim with Perl 5.10, 5.14, and 5.18 at once
 run = "sh xt/bin/measure-shim-interpreters"
 
 [tasks.release-gate]
-description = "Verify the complete self measurement, coverage, discovery, and pinned distributions"
+description = "Verify every platform and interpreter, the proofs, coverage, pinned distributions, and the complete self measurement"
 run = [
+  "mise run check-on-windows ::: check ::: check-interpreters",
   "mise run proofs",
-  "mise run check",
   "mise run release-compatibility",
   "mise run dist",
   "make disttest",
