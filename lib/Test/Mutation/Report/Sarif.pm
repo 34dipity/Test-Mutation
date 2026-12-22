@@ -120,9 +120,18 @@ sub _result ( $row, $index, $locate ) {
 }
 
 sub _reference ($path) {
-    my $bytes = $path;
-    utf8::encode($bytes) if !utf8::downgrade( $bytes, 1 );
-    return $bytes =~ s{([^A-Za-z0-9._~/-])}{sprintf '%%%02X', ord $1}ger;
+    return _utf8_name($path) =~ s{([^A-Za-z0-9._~/-])}{sprintf '%%%02X', ord $1}ger;
+}
+
+sub _utf8_name ($path) {
+    my $name = $path;
+    if ( utf8::downgrade( $name, 1 ) ) {
+        return $name if $^O ne 'MSWin32';
+        require Test::Mutation::Windows::Path;
+        $name = Test::Mutation::Windows::Path::characters($name);
+    }
+    utf8::encode($name);
+    return $name;
 }
 
 sub _message ($text) {
