@@ -86,6 +86,14 @@ sub decision ( $result, $floor ) {
     return \@lines;
 }
 
+signature_for notes => ( positional => [$RESULT], returns => ArrayRef [Str] );
+
+sub notes ($result) {
+    my @warnings = map { "warning: $_" } $result->warnings->@*;
+    my @skipped  = map { "skipped $_->{path}: $_->{problem}" } $result->problems->@*;
+    return [ @warnings, @skipped ];
+}
+
 signature_for next_step => ( positional => [ $RESULT, Maybe [Num], { default => undef } ], returns => Str );
 
 sub next_step ( $result, $floor ) {
@@ -131,6 +139,10 @@ Returns the selected sources, lines, or identifiers and the number of observed g
 =head2 decision
 
 Returns the measured outcome and the requested threshold decision.
+
+=head2 notes
+
+Returns the warnings of the run and the source files that it skipped, each with its reason.
 
 =head2 next_step
 

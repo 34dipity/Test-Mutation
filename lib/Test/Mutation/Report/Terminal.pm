@@ -33,10 +33,7 @@ sub render ( $result, $arg ) {
               map { $_->{cells} } @$files;
         }
     }
-    my @notes = (
-        ( map { "warning: $_" } $result->warnings->@* ),
-        ( map { "skipped $_->{path}: $_->{problem}" } $result->problems->@* ),
-    );
+    my @notes = Test::Mutation::Report::Results::notes($result)->@*;
     push @blocks, join "\n", @notes if @notes;
     push @blocks, Test::Mutation::Report::Results::next_step( $result, $arg->floor );
     return join( "\n\n", @blocks ) . "\n";

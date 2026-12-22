@@ -75,4 +75,24 @@ Next: mutation show 000000000001
 MARKDOWN
 };
 
+subtest 'the report names what weakens the measurement' => sub {
+    my $result = Samples::result(
+        sources           => {},
+        baseline_failures => [ map { { test => "t/a_$_.t", output => "not ok 1\n", errors => q{} } } 1, 2 ],
+        warnings          => ['the tests share <files>'],
+        problems          => [ { path => 'lib/B.pm', problem => 'no *.pm file' } ],
+    );
+    like Test::Mutation::Report::Markdown::render($result), qr/\n\n\Q$_\E\z/, 'the notes stand before the next step'
+      for <<'MARKDOWN';
+### Notes
+
+- original test failed: t/a&#95;1.t
+- original test failed: t/a&#95;2.t
+- warning: the tests share &#60;files&#62;
+- skipped lib/B.pm: no &#42;.pm file
+
+Next: mutation baseline
+MARKDOWN
+};
+
 done_testing;

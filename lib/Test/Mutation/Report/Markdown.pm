@@ -56,7 +56,13 @@ sub render ($result) {
     }
     my @files = map { $_->{cells} } Test::Mutation::Report::Results::files($result)->@*;
     push @blocks, _section( 'Files', Test::Mutation::Report::Results::columns(), @files );
-    return join "\n", @blocks, Test::Mutation::Report::Results::next_step( $result, $floor ) . "\n";
+    return join "\n", @blocks, _notes($result), Test::Mutation::Report::Results::next_step( $result, $floor ) . "\n";
+}
+
+sub _notes ($result) {
+    my @failed = map { "original test failed: $_->{test}" } $result->baseline_failures->@*;
+    my @notes  = map { '- ' . escaped($_) } @failed, Test::Mutation::Report::Results::notes($result)->@*;
+    return @notes ? join( "\n", '### Notes', q{}, @notes, q{} ) : ();
 }
 
 sub _section ( $heading, $columns, @rows ) {
@@ -97,6 +103,7 @@ Returns the scope, the decision about the minimum score, the score, and the coun
 =head2 render
 
 Returns the overview, a table for each status whose changes need attention, the table of the files, and the next step.
+The notes before the next step name the original tests that failed, the warnings, and the files that the run skipped.
 Unlike the summary of L<Test::Mutation::Report::GitHub>, the report lists every such change.
 
 =cut
