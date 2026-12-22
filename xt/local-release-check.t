@@ -213,7 +213,7 @@ subtest 'the local release tasks run a cold measurement in a bounded container' 
     my $tasks  = $config->{tasks};
     my $inside = 'sh xt/bin/run-in-private-container ';
     my $quoted = $inside . 'sh xt/bin/run-in-quoted-temporary-directory ';
-    is $tasks->{test}{run}, $quoted . 'prove -lr t/unit t/assumptions t/contract t/discovery',
+    is $tasks->{test}{run}, $quoted . 'prove -lr -j3 t/unit t/assumptions t/contract t/discovery',
       'component tests use the private campaign launcher and a quoted temporary directory';
     is $tasks->{'test-shim'}{run}, $quoted . 'prove -l t/shim',
       'shim tests use the private campaign launcher and a quoted temporary directory';
@@ -238,16 +238,12 @@ subtest 'the local release tasks run a cold measurement in a bounded container' 
       'one maintained task builds every campaign package architecture';
     ok scalar grep( { $_ eq 'campaign-architectures' } $tasks->{'check-components'}{depends}->@* ),
       'the local pull-request gate checks both campaign architectures';
-    is $tasks->{'check-hosted-policy'}{run}, $inside . 'prove -l -j3 xt',
-      'the hosted fast gate runs the author policy in isolation';
-    is $tasks->{'check-discovery-oracles'}{run}, $tasks->{'discover-fast'}{run},
-      'the hosted gate uses the same discovery oracle command without the local component dependency';
-    is [ sort( $tasks->{'check-hosted-policy'}{depends}->@* ) ],
-      [qw(audit capture-isolation secrets test-release-tools test-viewer)],
-      'the hosted policy gate omits matrices and discovery covered by dedicated checks';
     is $tasks->{check}{run}, [ 'mise run check-components', 'mise run e2e' ],
-      'one local machine runs the separately hosted CI jobs without resource contention';
+      'the end-to-end tests wait for the component checks that compete with them';
     my @release = $tasks->{'release-gate'}{run}->@*;
+    is [ @release[ 0, 1 ] ],
+      [ 'mise run check-on-windows ::: check ::: check-interpreters', 'mise run proofs' ],
+      'a missing Windows machine stops the release before the long checks';
     is $release[-1], 'mise run mutation-gate', 'the full inventory runs after compatibility and installation checks';
     my @steps = $tasks->{'mutation-gate'}{run}->@*;
     is [ @steps[ 0, 2 ] ], [ 'mise run discover-mutants', 'prove -l xt/release' ],
