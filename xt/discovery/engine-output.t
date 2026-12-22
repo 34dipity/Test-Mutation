@@ -140,5 +140,24 @@ subtest 'an unexpected status keeps the bounded line of the tool' => sub {
     like $long, qr/[.][.][.]\z/, 'a shortened line of the tool says so';
 };
 
+subtest 'the check of the walks refuses its saboteur however many tests the run repeats' => sub {
+    require Discovery::Saboteur;
+    my $kinds = Discovery::Saboteur::of('I1');
+    my ($walker) = map { $kinds->{$_}->( Discovery::Engine->new ) } grep { /\Aa walk/ } keys $kinds->%*;
+    for my $walks ( 8, 14, 20 ) {
+        my %run = (
+            reported => 1,
+            reused   => 1,
+            status   => { map { $_ => 'Killed' } 1 .. 9 },
+            tests    => {},
+            stats    => { baselineTests => 0, copies => 1, walks => $walks },
+        );
+        is [ Discovery::Check::findings( ['I1'], run => \%run ) ], [], "nine mutants explain $walks walks";
+        $walker->{distort}->( \%run, {} );
+        is [ Discovery::Check::findings( ['I1'], run => \%run ) ],
+          ['I1 the run walks a tree more often than its mutants explain'], 'and no walk of the saboteur';
+    }
+};
+
 Gate::checked( 'discovery output capture cases', 11, at_least => 11 );
 done_testing;
