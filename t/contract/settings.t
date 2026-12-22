@@ -62,7 +62,7 @@ subtest 'each sample of each setting on each surface' => sub {
     is [ sort keys $seen{surface}->%* ], [ sort @surfaces ],                  'every surface';
     is [ sort keys $seen{setting}->%* ], [ sort map { $_->name } @settings ], 'every setting';
     is [ sort keys $seen{type}->%* ],    Samples::types(),                    'every type that has samples';
-    Gate::checked( 'samples on a surface', scalar $cases->@*, at_least => 400 );
+    Gate::checked( 'samples on a surface', scalar $cases->@*, at_least => 450 );
 };
 
 subtest 'the default of each setting on each surface' => sub {
@@ -170,6 +170,7 @@ my %CONTRACT = (
     link                      => 'local',
     'cache-dir'               => '.mutation',
     'report-dir'              => 'mutation-report',
+    events                    => 'off',
     format                    => 'terminal json html',
     'min-score'               => 'none',
     'threshold-high'          => '80',
