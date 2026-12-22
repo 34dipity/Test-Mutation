@@ -70,7 +70,7 @@ sub configured ( $file, %given ) {
 
 subtest 'one row for each setting, with one name on every surface' => sub {
     my @names = map { $_->name } Test::Mutation::Settings::rows()->@*;
-    is scalar(@names),                                           40, 'the settings';
+    is scalar(@names),                                           41, 'the settings';
     is [ grep { $names[$_] eq $names[ $_ - 1 ] } 1 .. $#names ], [], 'no name twice in a row';
     my $score = $row{'min-score'};
     is [ $score->flag, $score->key, $score->attribute ], [ '--min-score', 'min-score', 'min_score' ], 'the three names';
@@ -94,7 +94,7 @@ subtest 'each default has the type of its setting' => sub {
         ok $setting->value_type->check( $setting->default->($facts) ), $setting->name;
     }
     is [ sort map { $_->name } grep { !defined $_->default } values %row ],
-      [qw(compare config min-score shard since)], 'the settings without a default';
+      [qw(compare config memory-limit min-score shard since)], 'the settings without a default';
     ok $row{'min-score'}->value_type->check(undef), 'which may stay unset';
     ok !$row{jobs}->value_type->check(undef),       'and a setting with a default may not';
     ok $row{source}->value_type->check( [] ),       'a list may be empty';
@@ -143,6 +143,7 @@ subtest 'the default of every setting and its text' => sub {
         'timeout-factor'   => 4,
         'timeout-floor'    => 10,
         'baseline-timeout' => 600,
+        'memory-limit'     => undef,
         'in-place'         => 0,
         link               => ['local'],
         'keep-work'        => 0,
