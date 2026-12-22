@@ -251,9 +251,10 @@ subtest 'an entry of the configuration names its files, its mutators, and its re
         pattern   => 'lib/Old/*.pm',
         directive => {
             %line,
-            text   => $text,
-            names  => [ 'arithmetic', 'comparison-boundary' ],
-            reason => 'the old code is frozen'
+            configured => 1,
+            text       => $text,
+            names      => [ 'arithmetic', 'comparison-boundary' ],
+            reason     => 'the old code is frozen'
         }
       },
       'the parts of an entry, as a directive for every line of a file';

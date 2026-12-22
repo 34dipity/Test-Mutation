@@ -122,12 +122,13 @@ declare Dropped, as Dict [ line => Int, kind => Enum [qw(span regex conditional)
 
 declare Directive,
   as Dict [
-    line   => Int,
-    text   => Str,
-    first  => Int,
-    last   => Maybe [Int],
-    names  => Maybe [ ArrayRef [Str] ],
-    reason => Maybe [Str],
+    line       => Int,
+    text       => Str,
+    first      => Int,
+    last       => Maybe [Int],
+    names      => Maybe [ ArrayRef [Str] ],
+    reason     => Maybe [Str],
+    configured => Optional [Bool],
   ];
 
 declare Refusal, as Dict [ line => Int, id => StrMatch [qr/\Asuppression-[a-z-]+\z/], text => Str ];
@@ -207,6 +208,7 @@ A conditional operator without its colon or its second branch is such a place.
 
 C<Directive> is a C<## no mutate> comment that the grammar accepts: its line and its text, the range of lines that it covers, the mutators it names, and its reason.
 A block that the file leaves open has no last line.
+An entry of the setting C<suppress> is such a directive too, for every line of a file, and C<configured> marks it.
 C<Refusal> is a comment that the run refuses, with its line, the identifier of its message, and the text.
 C<Suppression> holds what L<Test::Mutation::Suppression> reads from the comments of a file: the directives and the refusals of the grammar.
 

@@ -103,7 +103,7 @@ signature_for entry => ( positional => [Str], returns => Maybe [$ENTRY] );
 sub entry ($text) {
     my ( $pattern, $list, $reason ) = $text =~ $CONFIGURED;
     return if !defined $pattern;
-    my %every = ( line => 1, first => 1, last => undef );
+    my %every = ( line => 1, first => 1, last => undef, configured => 1 );
     return {
         pattern   => $pattern,
         directive => { %every, text => $text, names => [ split /,[ ]/, $list ], reason => $reason }
