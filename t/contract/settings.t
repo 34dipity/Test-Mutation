@@ -62,7 +62,7 @@ subtest 'each sample of each setting on each surface' => sub {
     is [ sort keys $seen{surface}->%* ], [ sort @surfaces ],                  'every surface';
     is [ sort keys $seen{setting}->%* ], [ sort map { $_->name } @settings ], 'every setting';
     is [ sort keys $seen{type}->%* ],    Samples::types(),                    'every type that has samples';
-    Gate::checked( 'samples on a surface', scalar $cases->@*, at_least => 200 );
+    Gate::checked( 'samples on a surface', scalar $cases->@*, at_least => 400 );
 };
 
 subtest 'the default of each setting on each surface' => sub {
@@ -161,6 +161,7 @@ my %CONTRACT = (
     'timeout-factor'          => '4',
     'timeout-floor'           => '10',
     'baseline-timeout'        => '600',
+    'memory-limit'            => 'none',
     equivalence               => 'on',
     'in-place'                => 'off',
     cache                     => 'on',

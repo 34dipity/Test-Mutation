@@ -13,6 +13,7 @@ my %TYPE = (
         valid   => [ 2, 16 ],
         invalid => [ 0, -1, '1.5', 'x', '0x10', 'inf', '99999999999999999999' ]
     },
+    Memory     => { number => 1, valid => [ 256, 4096 ], invalid => [ 255, -1, '512.5', 'x', 'inf', 8_589_934_593 ] },
     Positive   => { number => 1, valid => [ 2, '0.5' ], invalid => [ 0, -1, 'x', 'inf', 'nan', '1e400' ] },
     Percent    => { number => 1, valid => [ 50, 0, 100, '99.5' ], invalid => [ -1, '100.5', 'x', 'inf' ] },
     Coverage   => { valid => [ 'file', 'line' ],             invalid => ['branch'] },
