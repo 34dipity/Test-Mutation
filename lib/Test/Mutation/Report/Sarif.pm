@@ -1,11 +1,14 @@
 package Test::Mutation::Report::Sarif;
 use v5.36;
 use Cpanel::JSON::XS ();
+use JSON::PP         ();
 use List::Util       qw(uniqstr);
 use Types::Standard  qw(ArrayRef InstanceOf Maybe Str);
 use Type::Params     qw(signature_for);
 use Test::Mutation::Mutant::Fingerprint;
 use Test::Mutation::Mutator::Catalog;
+use Test::Mutation::Outcome;
+use Test::Mutation::Report::Results;
 use Test::Mutation::Status;
 use Test::Mutation::Types qw(Change);
 
@@ -34,10 +37,24 @@ sub render ( $result, $changes ) {
         tool               => { driver => { name => 'Test::Mutation', version => $VERSION, rules => \@rules } },
         columnKind         => 'unicodeCodePoints',
         originalUriBaseIds => { $ROOT => { description => { text => 'The root directory of the project.' } } },
+        invocations        => [ _invocation( $result, $changes || [] ) ],
         results            => [ map { _result( $_, \%index ) } @rows ],
     };
     my $log = { '$schema' => $SCHEMA, version => '2.1.0', runs => [$run] };
     return Cpanel::JSON::XS->new->canonical->pretty->encode($log);
+}
+
+sub _invocation ( $result, $changes ) {
+    my $failure   = Test::Mutation::Outcome::of( $result, undef )->{diagnostic};
+    my @caveats   = Test::Mutation::Report::Results::caveats( $result, $changes )->@*;
+    my $undecided = grep { Test::Mutation::Status::of( $_->{status} )->incomplete } $result->entries->@*;
+    push @caveats, "changes without a verdict: $undecided" if $undecided;
+    my @told = map { { level => 'warning', message => _message($_) } } @caveats;
+    unshift @told, { level => 'error', message => _message($failure) } if defined $failure;
+    return {
+        executionSuccessful        => defined $failure ? JSON::PP::false : JSON::PP::true,
+        toolExecutionNotifications => \@told,
+    };
 }
 
 sub _reported ($result) {
@@ -123,5 +140,7 @@ Each path is relative to C<PROJECTROOT>, the root directory of the project, and 
 
 The changes of L<Test::Mutation::Report::Comparison> give each result its state against the earlier report.
 An absent result describes the earlier report, and a change that the later report leaves undecided has no result.
+
+The notifications of the invocation name the reason that a run states no score, what limits the conclusions from the result, and the number of undecided changes.
 
 =cut

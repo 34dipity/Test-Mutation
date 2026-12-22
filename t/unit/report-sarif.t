@@ -124,4 +124,35 @@ subtest 'a comparison gives each result its state against the earlier report' =>
     is \%told, \%state, 'an absent result describes the earlier report, and an undecided change has no result';
 };
 
+subtest 'the log tells whether the run finished and what limits its results' => sub {
+    my $invocations = sub ( $result, @changes ) {
+        my $text = Test::Mutation::Report::Sarif::render( $result, @changes );
+        return JSON::PP->new->decode($text)->{runs}[0]{invocations};
+    };
+    is $invocations->( Samples::result( statuses => ['Survived'] ) ),
+      [ { executionSuccessful => T(), toolExecutionNotifications => [] } ], 'a complete run needs no notification';
+    my $result = Samples::result(
+        statuses    => [qw(Survived NoVerdict Pending)],
+        warnings    => ['the tests write {} to one file'],
+        problems    => [ { path => 'lib/B.pm', problem => 'no *.pm file' } ],
+        interrupted => 'INT',
+    );
+    my ($entry) = $result->entries->@*;
+    my $told = sub ( $level, $text ) { return { level => $level, message => { text => $text } } };
+    is $invocations->( $result, [ { change => 'unmeasured', site => 'a site', before => $entry, after => undef } ] ),
+      [
+        {
+            executionSuccessful        => F(),
+            toolExecutionNotifications => [
+                $told->( 'error',   'interrupted by SIGINT' ),
+                $told->( 'warning', 'warning: the tests write {{}} to one file' ),
+                $told->( 'warning', 'skipped lib/B.pm: no *.pm file' ),
+                $told->( 'warning', 'earlier changes not measured now: 1' ),
+                $told->( 'warning', 'changes without a verdict: 2' ),
+            ],
+        }
+      ],
+      'an error tells why the run failed, and each warning names a limit';
+};
+
 done_testing;
