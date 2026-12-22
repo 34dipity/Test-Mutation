@@ -367,6 +367,13 @@ The configuration key is C<equivalence>.
 The Perl argument is C<equivalence>.
 The default is on.
 
+=item C<--suppress>
+
+Suppress the mutants of files, as GLOB (MUTATOR, ...): REASON; repeatable.
+The configuration key is C<suppress>.
+The Perl argument is C<suppress>.
+The default is none.
+
 =item C<--suppress-require-names, --no-suppress-require-names>
 
 Require each suppression comment to name its mutators.
