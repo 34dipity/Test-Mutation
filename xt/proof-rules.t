@@ -1980,7 +1980,7 @@ XS
         ],
         [
             InitExitBeforeLaunchDeferredRetry =>
-              '_launch(port, program, search, command, environment, cwd, witness, relay, input)',
+              '_launch(port, program, search, command, environment, cwd, witness, relay, input, memory = 0)',
             '    PPCODE:', "    INIT:\n        XSRETURN_EMPTY;\n    PPCODE:"
         ],
         [
@@ -2125,7 +2125,7 @@ XS
     for my $case (
         [ '_new_port()', 'newPortRetriesDeferredCleanup' ],
         [
-            '_launch(port, program, search, command, environment, cwd, witness, relay, input)',
+            '_launch(port, program, search, command, environment, cwd, witness, relay, input, memory = 0)',
             'launchRetriesDeferredCleanup'
         ],
         [
@@ -2147,7 +2147,7 @@ XS
     for my $case (
         [ '_new_port()', 'newPortRetriesDeferredCleanup' ],
         [
-            '_launch(port, program, search, command, environment, cwd, witness, relay, input)',
+            '_launch(port, program, search, command, environment, cwd, witness, relay, input, memory = 0)',
             'launchRetriesDeferredCleanup'
         ],
         [
