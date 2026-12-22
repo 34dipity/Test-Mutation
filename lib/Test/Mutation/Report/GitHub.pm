@@ -5,6 +5,7 @@ use Types::Common::Numeric qw(PositiveOrZeroInt);
 use Types::Standard        qw(ArrayRef InstanceOf Maybe Num Str);
 use Type::Params           qw(signature_for);
 use Test::Mutation::Status;
+use Test::Mutation::Report::Markdown;
 use Test::Mutation::Report::Results;
 
 our $VERSION = '0.001';
@@ -61,11 +62,11 @@ sub summary ( $result, $floor, $reports, $used ) {
     my ( $scope, $undetected ) = Test::Mutation::Report::Results::overview($result)->@*;
     my $details =
       @$reports
-      ? 'Detailed reports: ' . join( ', ', map { _cell($_) } @$reports )
+      ? 'Detailed reports: ' . join( ', ', map { Test::Mutation::Report::Markdown::escaped($_) } @$reports )
       : 'Detailed report: run mutation run --format json';
     my @decision = Test::Mutation::Report::Results::decision( $result, $floor )->@*;
-    my $head     = join "\n", '## Mutation testing', q{}, _cell($scope), $undetected,
-      @decision, q{}, $score, q{},
+    my $head     = join "\n", '## Mutation testing', q{}, Test::Mutation::Report::Markdown::escaped($scope),
+      $undetected, @decision, q{}, $score, q{},
       _row( map { ucfirst $_->word } @rows ), _row( ('---') x @rows ), _row( map { $counts->{ $_->name } } @rows ), q{};
     my $tail      = "\n$details\n\n" . Test::Mutation::Report::Results::next_step( $result, $floor ) . "\n";
     my $remaining = $budget - length Encode::encode( 'UTF-8', $head . $tail );
@@ -103,11 +104,7 @@ sub summary ( $result, $floor, $reports, $used ) {
 }
 
 sub _row (@cells) {
-    return '| ' . join( ' | ', map { _cell($_) } @cells ) . ' |';
-}
-
-sub _cell ($text) {
-    return $text =~ s/([&<>|\x60*_\[\]\\\r\n])/sprintf('&#%d;', ord $1)/ger;
+    return Test::Mutation::Report::Markdown::row( \@cells );
 }
 
 1;
