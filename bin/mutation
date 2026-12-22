@@ -416,6 +416,13 @@ The configuration key is C<baseline-timeout>.
 The Perl argument is C<baseline_timeout>.
 The default is 600.
 
+=item C<--memory-limit>
+
+Memory limit in MiB for each process of a test.
+The configuration key is C<memory-limit>.
+The Perl argument is C<memory_limit>.
+The default is none.
+
 =item C<--in-place, --no-in-place>
 
 Run the tests in the project itself, not in copies of it.
@@ -859,7 +866,7 @@ The project requests an external test executor in its prove configuration.
 =item C<glob-unmatched>
 
 C<{setting} pattern "{pattern}" matches no project file>
-An explicit include pattern must match a project file, and an explicit exclude pattern must remove a selected file unless it comes from the configuration file and the command line or the library call gives the include patterns.
+An explicit include pattern and the pattern of a suppress entry must match a project file, and an explicit exclude pattern must remove a selected file unless it comes from the configuration file and the command line or the library call gives the include patterns.
 
 =item C<interpreter-invalid>
 
@@ -1315,6 +1322,11 @@ The command of mutation exec exists, and the system refuses to run it.
 
 C<cannot find {command}: {reason}>
 No program of the name that mutation exec runs exists at its path or on the search path.
+
+=item C<address-space-unknown>
+
+C<memory-limit needs the address space of {program}, and ps reports none>
+On macOS a process starts with a large address space, and the limit counts from there.
 
 =item C<spec-unreadable>
 
