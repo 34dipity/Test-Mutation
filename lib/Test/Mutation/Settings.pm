@@ -25,6 +25,7 @@ sub _type ( $name, $parent, @constraint ) {
 }
 
 my $COUNT      = _type( 'Count',      Int,       sub { $_ >= 1                            && $_ <= $LARGEST } );
+my $MEMORY     = _type( 'Memory',     Int,       sub { $_ >= 256                          && $_ <= $LARGEST / 2**20 } );
 my $POSITIVE   = _type( 'Positive',   StrictNum, sub { $_ > 0                             && $_ < $INFINITY } );
 my $PERCENT    = _type( 'Percent',    StrictNum, sub { $_ >= 0                            && $_ <= 100 } );
 my $SHARD      = _type( 'Shard',      Str,       sub { m{\A([1-9][0-9]*)/([1-9][0-9]*)\z} && $1 <= $2 } );
@@ -45,9 +46,12 @@ my $MUTATOR    = _type( 'Mutator',    Str );
 my $SUPPRESSED = _type( 'Suppressed', Str, sub { defined Test::Mutation::Suppression::entry($_) } );
 
 # A type of numbers gives the number of the text, and the configuration file writes each type with the kinds of TOML here.
-my %NUMBER = map { $_ => 1 } qw(Count Positive Percent);
-my %TOML =
-  ( Count => ['integer'], Positive => [qw(integer float)], Percent => [qw(integer float)], Boolean => ['boolean'] );
+my %NUMBER = map { $_ => 1 } qw(Count Memory Positive Percent);
+my %TOML   = (
+    ( map { $_ => ['integer'] } qw(Count Memory) ),
+    ( map { $_ => [qw(integer float)] } qw(Positive Percent) ),
+    Boolean => ['boolean'],
+);
 
 # A variable that the environment leaves out reads as off, and the read adds no name to the environment.
 sub _inside_github_actions ($env) {
@@ -242,6 +246,10 @@ my @ROWS = (
         'a number above zero',
         sub { 600 },
         '600', 'tests', 'Time limit in seconds for a test of the unmodified run'
+    ],
+    [
+        'memory-limit', undef,  'value', $MEMORY, 'MIB', 'a whole number of at least 256',
+        undef,          'none', 'tests', 'Memory limit in MiB for each process of a test'
     ],
     [
         'in-place', undef, 'flag', $BOOLEAN, undef,

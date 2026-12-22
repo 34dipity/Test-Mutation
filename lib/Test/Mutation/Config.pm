@@ -42,6 +42,7 @@ has coverage         => ( is => 'ro', isa => $TYPE{coverage},         required =
 has timeout_factor   => ( is => 'ro', isa => $TYPE{timeout_factor},   required => 1 );
 has timeout_floor    => ( is => 'ro', isa => $TYPE{timeout_floor},    required => 1 );
 has baseline_timeout => ( is => 'ro', isa => $TYPE{baseline_timeout}, required => 1 );
+has memory_limit     => ( is => 'ro', isa => $TYPE{memory_limit},     required => 1 );
 has in_place         => ( is => 'ro', isa => $TYPE{in_place},         required => 1 );
 has link             => ( is => 'ro', isa => $TYPE{link},             required => 1 );
 has keep_work        => ( is => 'ro', isa => $TYPE{keep_work},        required => 1 );
@@ -174,6 +175,10 @@ A test may run for the larger of the floor in seconds and the factor times its u
 =head2 baseline_timeout
 
 The time limit in seconds for a test in the unmodified run.
+
+=head2 memory_limit
+
+The memory in MiB that each process of a test may take, or nothing without a limit.
 
 =head2 in_place, link
 
