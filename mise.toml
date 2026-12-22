@@ -136,6 +136,10 @@ run = [
 description = "Test the candidate commit on every other supported Perl series, two at a time"
 run = "perl xt/bin/check-interpreters"
 
+[tasks.check-on-windows]
+description = "Test the candidate commit and install its archive on the machine of TEST_MUTATION_WINDOWS_COMMAND"
+run = "perl xt/bin/check-on-windows"
+
 [tasks.check-ci]
 description = "Run the local pull request checks before pushing a commit"
 run = '''
