@@ -1,15 +1,16 @@
 use v5.36;
 use Test2::V0;
-use File::Glob       ();
-use CPAN::Meta::YAML ();
-use File::Temp       ();
-use YAML::PP         ();
+use File::Glob ();
+use File::Temp ();
+use YAML::PP   ();
 use lib 't/lib', 't/e2e/lib';
 use Fixture qw(write_file);
 use Gate;
 
-my $workflow = CPAN::Meta::YAML->read('.github/workflows/release-credentials.yml')->[0];
+my $yaml     = YAML::PP->new( schema => ['Failsafe'] );
+my $workflow = $yaml->load_file('.github/workflows/release-credentials.yml');
 my $jobs     = $workflow->{jobs};
+my $called   = $yaml->load_file('.github/workflows/check-cpan-credential.yml');
 
 subtest 'only a protected main dispatch can read the independent credentials' => sub {
     is $workflow->{concurrency}{group}, 'release-credentials',  'concurrent credential checks share a queue';
@@ -29,7 +30,7 @@ subtest 'only a protected main dispatch can read the independent credentials' =>
 };
 
 subtest 'the publishing credential is limited to the read-only adapter' => sub {
-    my @steps = $jobs->{cpan}{steps}->@*;
+    my @steps = $called->{jobs}{cpan}{steps}->@*;
     my ($compile) = grep { ( $_->{run} || q{} ) =~ /rustc/ } @steps;
     like $compile->{run}, qr{xt/release-publish/pause[.]rs}, 'compile the trusted adapter';
     ok !exists $compile->{env}, 'the compiler does not receive a publishing credential';
