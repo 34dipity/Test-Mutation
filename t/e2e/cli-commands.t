@@ -127,6 +127,8 @@ subtest 'list marks suppressed mutants and honors the mutator options' => sub {
       'and a comment that names a mutator that the run leaves out';
 };
 
+my $prefix = 'mutation: invalid suppressions: ';
+
 subtest 'list and run refuse every broken suppression comment of every file before a test starts' => sub {
     my $copy    = copy_of('calc');
     my $outside = PhysicalPath::temporary();
@@ -137,9 +139,12 @@ subtest 'list and run refuse every broken suppression comment of every file befo
     write_file( "$copy/t/marker.t",
         "open my \$out, '>', ${\ B::perlstring( $outside . '/ran' ) } or die;\nclose \$out;\nuse Test::More tests => 1;\nok 1;\n"
     );
+    write_file( "$copy/mutation.toml", qq{suppress = ["lib/Idle.pm (regex-flag): two"]\n} );
     my $refusal =
-        'mutation: invalid suppression comments: lib/Broken.pm:2: ## use mutate ends no open block; '
-      . 'lib/Broken.pm:3: unknown mutator nonesuch; lib/Idle.pm:2: "## no mutate (regex-anchor)" suppresses no mutant';
+        $prefix
+      . 'lib/Broken.pm:2: ## use mutate ends no open block; '
+      . 'lib/Broken.pm:3: unknown mutator nonesuch; lib/Idle.pm:2: "## no mutate (regex-anchor)" suppresses no mutant; '
+      . 'mutation.toml: suppress "lib/Idle.pm (regex-flag): two" suppresses no mutant';
     my $before = tree_digest($copy);
     my $listed = ran( 2, $copy, 'list' );
     is [ $listed->@{qw(stdout stderr)} ], [ q{}, "$refusal\n" ], 'list prints one line with every refusal';
@@ -162,7 +167,6 @@ MODULE
       'lib/Quiet.pm:2: "## no mutate: the value is fixed" names no mutator, and suppress-require-names asks for one';
     my $reason =
       'lib/Quiet.pm:3: "## no mutate (arithmetic)" gives no reason, and suppress-require-reason asks for one';
-    my $prefix = 'mutation: invalid suppression comments: ';
     like ran( 0, $copy, @list )->{stdout}, qr/suppressed: the value is fixed/, 'both requirements default to off';
     is ran( 2, $copy, @list, '--suppress-require-names' )->{stderr}, "$prefix$names\n", 'the flag requires names alone';
     write_file( "$copy/mutation.toml", "suppress-require-reason = true\n" );
