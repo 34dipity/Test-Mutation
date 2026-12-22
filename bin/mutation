@@ -266,6 +266,13 @@ The configuration key is C<report-dir>.
 The Perl argument is C<report_dir>.
 The default is mutation-report.
 
+=item C<--events, --no-events>
+
+Write the events of the run to events.jsonl in the report directory.
+The configuration key is C<events>.
+The Perl argument is C<events>.
+The default is off.
+
 =item C<--threshold-high>
 
 Score from which a report marks the result as good.
