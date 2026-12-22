@@ -65,6 +65,59 @@ subtest 'the candidate rejects stale or unauthorized release statuses' => sub {
       'an API failure invalidates even a partial success response';
 };
 
+sub pulls ($sha) { return "repos/$repo/commits/$sha/pulls?per_page=100" }
+
+sub merged_proposal () {
+    return {
+        number           => 66,
+        state            => 'closed',
+        merged_at        => '2026-12-23T01:02:03Z',
+        merge_commit_sha => $source,
+        user             => { type => 'Bot', id => 297731343 },
+        head             => { repo => { full_name => $repo }, ref => 'release-please--branches--main', sha => $head },
+        base             => { repo => { full_name => $repo }, ref => 'main' },
+    };
+}
+
+sub proposal_among ( $pulls, %env ) {
+    local %ENV = (
+        %ENV,
+        PATH              => "$dir:$ENV{PATH}",
+        SOURCE_SHA        => $source,
+        GITHUB_REPOSITORY => $repo,
+        CHECK_RESPONSES   => $json->encode( { pulls($source) => $pulls } ),
+        %env
+    );
+    my $found = qx{bash xt/bin/find-release-proposal};
+    return $? ? 'failed' : $found;
+}
+
+subtest 'the lookup of a commit rejects every pull request except its merged release proposal' => sub {
+    my $proposal = merged_proposal();
+    my @changes  = (
+        [ 'merge time'  => { merged_at        => undef } ],
+        [ state         => { state            => 'open' } ],
+        [ commit        => { merge_commit_sha => $head } ],
+        [ 'bot type'    => { user             => { type => 'User', id => 297731343 } } ],
+        [ bot           => { user             => { type => 'Bot',  id => 1 } } ],
+        [ destination   => { base => { $proposal->{base}->%*, repo => { full_name => 'fork/Test-Mutation' } } } ],
+        [ base          => { base => { $proposal->{base}->%*, ref  => 'other' } } ],
+        [ fork          => { head => { $proposal->{head}->%*, repo => { full_name => 'fork/Test-Mutation' } } } ],
+        [ 'lost fork'   => { head => { $proposal->{head}->%*, repo => undef } } ],
+        [ branch        => { head => { $proposal->{head}->%*, ref  => 'ordinary' } } ],
+        [ 'head commit' => { head => { $proposal->{head}->%*, sha  => 'main' } } ],
+    );
+    my @others = map { +{ %$proposal, $_->[1]->%* } } @changes;
+    is proposal_among( [ @others, $proposal ] ), "66 $head\n", 'the lookup prints the number and the head commit';
+    is proposal_among( [ $others[$_] ] ), "none\n", "a different $changes[$_][0] identifies no proposal"
+      for keys @changes;
+    Gate::checked( 'altered proposals', scalar @others, at_least => 11 );
+    is proposal_among( [] ),                         "none\n", 'a commit can have no pull request';
+    is proposal_among( [ $proposal, $proposal ] ),   "none\n", 'two matches identify no proposal';
+    is proposal_among( { message => 'Not Found' } ), 'failed', 'an unexpected response fails the lookup';
+    is proposal_among( [$proposal], FAILED_REQUEST => pulls($source) ), 'failed', 'a failed request fails the lookup';
+};
+
 sub merged_event () {
     return {
         action       => 'closed',
