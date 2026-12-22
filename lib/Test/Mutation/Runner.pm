@@ -571,6 +571,7 @@ sub _measurement_digest ( $run, $selection ) {
         $config->baseline_timeout,
         $config->timeout_factor,
         $config->timeout_floor,
+        Test::Mutation::Store::Key::digest( grep { defined } $config->memory_limit ),
         Test::Mutation::Store::Key::digest( $config->suppress->@* ),
         ( map { Test::Mutation::Store::Key::digest(@$_) } $config->lib, $config->switch, $config->link ),
         map { ( $_, $tests{$_} ) } $selection->tests->@*
@@ -628,6 +629,7 @@ sub _measure_tests ( $run, $selection, $plan ) {
     _prepare_project( $run, $selection );
     _prepare_work($run);
     $run->{interpreter_configuration} = _interpreter_configuration( $run->{perl}, $run->{root} );
+    $run->{memory}                    = _memory_limit($run);
     _prepare_witnesses($run) if defined $run->{copies};
     Test::Mutation::Event::phase( $listener, 'baseline' );
     my $baseline = _complete_baseline( $run, $plan );
@@ -1136,6 +1138,7 @@ sub _launch ( $run, $root, $tmp, $source, %task ) {
         lib    => $run->{config}->lib,
         switch => $run->{config}->switch,
         first  => _first_line( $run, $source ),
+        memory => $run->{memory},
         %task,
     );
 }
@@ -2115,6 +2118,7 @@ sub _fingerprint ( $run, $baseline ) {
         $config->timeout_factor,
         $config->baseline_timeout,
         $config->jobs,
+        Test::Mutation::Store::Key::digest( grep { defined } $config->memory_limit ),
         (
             map { Test::Mutation::Store::Key::digest(@$_) } $config->lib,
             $config->switch, $config->link, $run->{build} || []
@@ -2724,8 +2728,8 @@ sub _compile_task ( $run, $job, $kind, $file, $switch ) {
         arguments => [ "-I$run->{work}/compiler", @switches ]
     );
     return {
-        command => $launch->{command},
-        env     => {
+        $launch->%*,
+        env => {
             $launch->{env}->%*,
             PERL_HASH_SEED                => '0',
             PERL_PERTURB_KEYS             => '0',
