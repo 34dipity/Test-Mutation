@@ -607,8 +607,15 @@ sub _report_to_github ( $result, $world, $config ) {
           or Test::Mutation::Error::raise( 'file-unwritable', path => $path, reason => "$!" );
         close $file or Test::Mutation::Error::raise( 'file-unclosable', path => $path, reason => "$!" );
     }
-    print { $world->{err} } Test::Mutation::Report::GitHub::annotations($result);
+    my $place = _directory_in_checkout( $config->root, $world->{env}{GITHUB_WORKSPACE} );
+    print { $world->{err} } Test::Mutation::Report::GitHub::annotations( $result, $place );
     return;
+}
+
+sub _directory_in_checkout ( $root, $workspace ) {
+    my $checkout = Test::Mutation::Tree::physical( Test::Mutation::Tree::absolute( $workspace // q{}, $root ) );
+    return q{} if !defined $checkout || !Test::Mutation::Tree::contains( $checkout, $root );
+    return ( Test::Mutation::Tree::relative( $checkout, $root ) . q{/} ) =~ s{\A[.]/}{}r;
 }
 
 sub _stage_report ( $path, $name ) {

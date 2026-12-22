@@ -15,6 +15,7 @@ use Test::Mutation::CLI;
 use Test::Mutation::Error;
 use Test::Mutation::Interrupted;
 use Test::Mutation::Runner;
+use Test::Mutation::Tree;
 
 # The command plans before it acts: the plan reads the arguments, the facts of its world, and the configuration file.
 # Carrying the plan out is the one step that changes the directory, starts a test, and prints.
@@ -376,6 +377,19 @@ subtest 'a run reports its progress to the errors of the world and its result to
     my $stopped = $run->( [ '--format', 'terminal' ] );
     is [ $stopped->{exit}, ( split /\n/, $stopped->{stderr} )[-1] ], [ 130, 'mutation: interrupted by SIGINT' ],
       'an interrupted run ends with the status and the line of its signal';
+};
+
+subtest 'the annotations of a run name each file from the root of the checkout' => sub {
+    my $named = sub ($checkout) {
+        no warnings 'redefine';
+        local *Test::Mutation::Runner::run = sub { return Samples::result( statuses => ['Survived'] ) };
+        my $env = { GITHUB_WORKSPACE => $checkout };
+        my $run = World::observe( [ '--format', 'terminal', '--github' ], cwd => $root, env => $env );
+        return $run->{stderr} =~ /^::warning file=([^,]+),/m ? $1 : $run;
+    };
+    my ( $name, $parent ) = ( Test::Mutation::Tree::name($root), Test::Mutation::Tree::parent($root) );
+    is [ map { $named->($_) } $parent, $root, undef, q{}, $elsewhere, "$elsewhere/absent/checkout" ],
+      [ "$name/lib/Sample.pm", ('lib/Sample.pm') x 5 ], 'only a project below that root adds its directory';
 };
 
 subtest 'main plans and acts in the world of the process' => sub {

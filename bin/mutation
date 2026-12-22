@@ -690,6 +690,10 @@ Enables GitHub annotations by default when its value is true.
 
 Receives the Markdown report for the current GitHub Actions step.
 
+=item C<GITHUB_WORKSPACE>
+
+Names the root of the checkout from which GitHub finds the file of an annotation.
+
 =item C<TEST_MUTATION_ROOT>
 
 Identifies the measured project inside a running test.
