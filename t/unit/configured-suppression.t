@@ -50,6 +50,18 @@ subtest 'an entry covers its mutators in the files that its glob names' => sub {
     is \@analyzed,           [],                              'and the first analysis is still stored';
 };
 
+subtest 'a mutant tells whether the settings or a comment suppressed it' => sub {
+    my $configured = Test::Mutation::Mutant->can('suppressed_by_setting');
+    ok $configured, 'the origin of a suppression' or return;
+    my $origins = sub ( $entries, %settings ) {
+        my @mutants = grep { $_->mutator eq 'arithmetic' } selected( $entries, settings => \%settings )->mutants->@*;
+        return { map { $_->path => [ $_->suppressed, $_->$configured ] } @mutants };
+    };
+    my %expected = ( 'lib/A.pm' => [ 0, 0 ], 'lib/Old/B.pm' => [ 1, 1 ], 'lib/Old/C.pm' => [ 1, 0 ] );
+    my $entry    = 'lib/Old/*.pm (arithmetic): the old code';
+    is $origins->( [$entry], cache => $_ ), \%expected, "with the cache $_" for 0, 1, 1;
+};
+
 subtest 'an entry with an unknown mutator or without a selected file ends the selection' => sub {
     my $refusal = sub ( $entries, %settings ) {
         return Raised::message( sub { selected( $entries, settings => \%settings ) } );

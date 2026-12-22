@@ -76,8 +76,9 @@ sub generate ($arg) {
                           && defined $site->facts->{call_offset}
                           && !Test::Mutation::Mutator::Providers::is_core($replacement)
                           && $replacement !~ /\ACORE::/ ? [ $replacement, $site->facts->{call_offset} ] : undef,
-                        suppressed         => $directive ? 1                    : 0,
-                        suppression_reason => $directive ? $directive->{reason} : undef,
+                        suppressed            => $directive                             ? 1                    : 0,
+                        suppressed_by_setting => $directive && $directive->{configured} ? 1                    : 0,
+                        suppression_reason    => $directive                             ? $directive->{reason} : undef,
                     )
                   };
             }
@@ -186,6 +187,7 @@ The generator then keeps the swap and refuses the negation as C<same-code>, unle
 Inside a C<use> statement or a C<BEGIN>, C<UNITCHECK>, or C<CHECK> block it keeps both, since a mutant there can end the compilation before any code exists to compare.
 A mutator that proposes a call of another function gets the name that the file resolves, with its package where the bare name may be out of reach.
 A mutant whose first line a C<## no mutate> comment covers is marked as suppressed, with the reason of the comment.
+An entry of the setting C<suppress> marks a mutant in the same way when no comment covers it.
 C<perl> is the version of the interpreter that runs the tests, as C<$]> gives it.
 Before Perl 5.26 the generator keeps the negation beside the swap, and without C<perl> it reads the version of the running interpreter for that rule.
 A comparison of C<$]> with another number has one result there, so the change of its boundary yields no mutant.
