@@ -158,7 +158,9 @@ subtest 'the verified output names one immutable artifact' => sub {
     my $recheck = $verified->{steps}[-1];
     is $recheck->{run}, 'bash controller/xt/bin/verify-local-release-check',
       'a status change during the build can still stop publication';
-    is $verified->{permissions}{statuses}, 'read', 'the artifact verifier reads commit statuses';
+    is $verified->{permissions},
+      { actions => 'read', contents => 'read', 'pull-requests' => 'read', statuses => 'read' },
+      'the artifact verifier only reads artifacts, commits, their statuses and their proposals';
     is $recheck->{env}{REPOSITORY_OWNER_ID}, q{${{ github.repository_owner_id }}},
       'the artifact verifier uses the same account identity';
     is $recheck->{env}{GH_TOKEN}, q{${{ github.token }}}, 'the final check receives a read token';
