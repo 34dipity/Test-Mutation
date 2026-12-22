@@ -69,16 +69,23 @@ subtest 'the log describes the rule of each result and the root of the paths' =>
 };
 
 subtest 'a path is a URI reference, and a brace in a message starts no placeholder' => sub {
-    my $path    = "lib/a b\x{e9}/%7E[1]:~-._.pm";
-    my $result  = Samples::result( statuses => ['Survived'] );
-    my ($entry) = $result->entries->@*;
-    $result->sources->{$path} = $result->sources->{'lib/Sample.pm'};
-    $entry->{mutant} = Test::Mutation::Mutant->new( $entry->{mutant}->%*, path => $path, description => 'x{1} to y{}' );
-    my $log = JSON::PP->new->decode( Test::Mutation::Report::Sarif::render($result) );
-    my ($reported) = $log->{runs}[0]{results}->@*;
-    is $reported->{locations}[0]{physicalLocation}{artifactLocation}{uri}, 'lib/a%20b%C3%A9/%257E%5B1%5D%3A~-._.pm',
-      'every byte outside the unreserved characters is escaped';
-    is $reported->{message}{text}, 'Survived: x{{1}} to y{{}} (000000000001).', 'each brace is doubled';
+    my %reference = (
+        'lib/a b/%7E[1]:~-._.pm' => 'lib/a%20b/%257E%5B1%5D%3A~-._.pm',
+        "lib/\xc3\xa9.pm"        => 'lib/%C3%A9.pm',
+        "lib/\x{65e5}.pm"        => 'lib/%E6%97%A5.pm',
+    );
+    for my $path ( sort keys %reference ) {
+        my $result = Samples::result( statuses => ['Survived'] );
+        my ($entry) = $result->entries->@*;
+        $result->sources->{$path} = $result->sources->{'lib/Sample.pm'};
+        my %fields = ( path => $path, description => 'x{1} to y{}' );
+        $entry->{mutant} = Test::Mutation::Mutant->new( $entry->{mutant}->%*, %fields );
+        my $log = JSON::PP->new->decode( Test::Mutation::Report::Sarif::render($result) );
+        my ($reported) = $log->{runs}[0]{results}->@*;
+        is $reported->{locations}[0]{physicalLocation}{artifactLocation}{uri}, $reference{$path},
+          "the reference $reference{$path} keeps the bytes of a native path";
+        is $reported->{message}{text}, 'Survived: x{{1}} to y{{}} (000000000001).', 'each brace is doubled';
+    }
 };
 
 done_testing;

@@ -1,7 +1,6 @@
 package Test::Mutation::Report::Sarif;
 use v5.36;
 use Cpanel::JSON::XS ();
-use Encode           ();
 use Types::Standard  qw(InstanceOf Str);
 use Type::Params     qw(signature_for);
 use Test::Mutation::Mutant::Fingerprint;
@@ -64,7 +63,9 @@ sub _result ( $entry, $index, $text ) {
 }
 
 sub _reference ($path) {
-    return Encode::encode( 'UTF-8', $path ) =~ s{([^A-Za-z0-9._~/-])}{sprintf '%%%02X', ord $1}ger;
+    my $bytes = $path;
+    utf8::encode($bytes) if !utf8::downgrade( $bytes, 1 );
+    return $bytes =~ s{([^A-Za-z0-9._~/-])}{sprintf '%%%02X', ord $1}ger;
 }
 
 sub _message ($text) {
