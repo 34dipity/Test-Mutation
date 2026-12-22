@@ -1,11 +1,13 @@
 use v5.36;
 use Test2::V0;
+use Encode     ();
 use File::Path ();
 use File::Spec ();
 use File::Temp ();
 use lib 't/lib';
 use Capability;
 use Test::Mutation::Project;
+use Test::Mutation::Windows::Path;
 
 sub matches ( $pattern, $path ) {
     return $path =~ Test::Mutation::Project::pattern_regex($pattern) ? 1 : 0;
@@ -32,6 +34,35 @@ subtest 'patterns' => sub {
         my ( $pattern, $path, $expected ) = $case->@*;
         is matches( $pattern, $path ), $expected, "$pattern against $path";
     }
+};
+
+subtest 'a pattern in characters selects the names that the platform writes in bytes' => sub {
+    my ( $letter, $yen ) = ( "lib/Caf\x{e9}/*.pm", "lib/\x{a5}.pm" );
+    utf8::upgrade($_) for $letter, $yen;
+    {
+        local $^O = 'linux';
+        is matches( $letter, "lib/Caf\xc3\xa9/Menu.pm" ), 1, 'POSIX writes a letter in UTF-8';
+    }
+    {
+        local $^O = 'MSWin32';
+        local $INC{'Win32.pm'} = __FILE__;
+        no warnings qw(once redefine);
+        local *Win32::GetACP = sub { return 1252 };
+        is matches( $letter, "lib/Caf\xe9/Menu.pm" ), 1, 'Windows writes a letter in its code page';
+        local *Win32::GetACP = sub { return 932 };
+        is matches( $yen, "lib/\xa5.pm" ), 0, 'a character that the code page writes as another one selects no name';
+    }
+    my $root      = File::Temp::tempdir( CLEANUP => 1 );
+    my $directory = "lib/Caf\xc3\xa9";
+    File::Path::make_path("$root/$directory");
+    open my $handle, '>', "$root/$directory/Menu.pm" or die "open Menu.pm: $!";
+    close $handle or die "close Menu.pm: $!";
+    my $characters =
+      $^O eq 'MSWin32'
+      ? Test::Mutation::Windows::Path::characters($directory)
+      : Encode::decode( 'UTF-8', $directory );
+    is Test::Mutation::Project::files( $root, ["$characters/*.pm"], [] ), ["$directory/Menu.pm"],
+      'the walk starts in the directory of the pattern';
 };
 
 subtest 'files' => sub {
