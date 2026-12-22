@@ -21,6 +21,7 @@ use Test::Mutation::Error;
 use Test::Mutation::Event;
 use Test::Mutation::Git;
 use Test::Mutation::Message;
+use Test::Mutation::Mutant::Fingerprint;
 use Test::Mutation::NativePath;
 use Test::Mutation::Launch;
 use Test::Mutation::Once;
@@ -1598,7 +1599,7 @@ sub _suggested_detector ( $run, $cache, $mutant, $tests, $sites ) {
     return $hint if defined $hint;
     return unless $cache && $run->{config}->detector_trials;
     my $own       = $cache->{records}{ $mutant->id };
-    my @records   = $own ? ($own) : ( $sites->{ _site_fingerprint( $run, $mutant ) } || [] )->@*;
+    my @records   = $own ? ($own) : ( $sites->{ _site( $run, $mutant ) } || [] )->@*;
     my @detectors = List::Util::uniq( map { $_->{by} } grep { $_->{status} eq 'Killed' } @records );
     return @detectors == 1 ? $detectors[0] : () if @detectors;
 
@@ -1618,20 +1619,8 @@ sub _changed_test ( $cache, $seen, $tests ) {
     return;
 }
 
-# A site keeps its fingerprint while the edits stay on other lines or only indent its lines.
-# A moved mutant therefore finds its earlier verdicts.
-sub _site_fingerprint ( $run, $mutant ) {
-    my ( $start, $end ) = ( $mutant->start, $mutant->end );
-    my $text  = $run->{sources}{ $mutant->path }->text . "\n";
-    my $first = rindex( $text, "\n", $start - 1 ) + 1;
-    my $last  = index( $text, "\n", $end );
-    my @lines = (
-        substr( $text, $first, $start - $first ),
-        substr( $text, $start, $end - $start ),
-        substr( $text, $end,   $last - $end )
-    );
-    return Test::Mutation::Store::Key::digest( $mutant->path, $mutant->mutator, $mutant->replacement,
-        map { s/^[ \t]+//mgr } @lines );
+sub _site ( $run, $mutant ) {
+    return Test::Mutation::Mutant::Fingerprint::of_site( $mutant, $run->{sources}{ $mutant->path }->text );
 }
 
 sub _site_records ( $cache, $paths ) {
@@ -2308,7 +2297,7 @@ sub _save_observation ( $run, $cache, $entry, $may_wait = 1 ) {
         $trial ? ( trial => 1 ) : (),
         path   => $mutant->path,
         source => $cache->{targets}{ $mutant->path },
-        site   => _site_fingerprint( $run, $mutant ),
+        site   => _site( $run, $mutant ),
         $entry->{status} eq 'Survived' ? ( test_facts => { $cache->{facts}->%{ $entry->{covered_by}->@* } } ) : (),
         $entry->%{qw(status reason detail by tests_run duration)},
         code => $run->{code_of_mutant}{ $mutant->id },
