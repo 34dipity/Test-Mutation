@@ -24,11 +24,11 @@ sub violation ( $gate, $what, $setting, $surface ) {
 }
 
 # The answer of a surface to what a case says there: the configuration, or the observation of a refusal.
-sub answer ( $surface, $said ) {
+sub answer ( $surface, $said, $command = 'run' ) {
     return Space::library( $project, $said->@* ) if $surface eq 'library';
     write_file( "$project/case.toml", $said )    if $surface eq 'file';
     my @line        = $surface eq 'file' ? ( '--config', 'case.toml' ) : $said->@*;
-    my $observation = World::observe( [ 'run', @line ], cwd => $project, run => 'cheap' );
+    my $observation = World::observe( [ $command, @line ], cwd => $project, run => 'cheap' );
     die "the plan died: $observation->{died}\n" if defined $observation->{died};
     return $observation->{plan}{refused} ? ( undef, $observation ) : $observation->{plan}{config};
 }
@@ -38,7 +38,8 @@ subtest 'each sample of each setting on each surface' => sub {
     my %seen;
     for my $case ( $cases->@* ) {
         my ( $setting, $surface ) = $case->@{qw(setting surface)};
-        my ( $config,  $refusal ) = answer( $surface, $case->{said} );
+        my $command = Space::accepts( $setting, 'run' ) ? 'run' : 'report';
+        my ( $config, $refusal ) = answer( $surface, $case->{said}, $command );
         my $name = $setting->name;
         $seen{surface}{$surface} = $seen{setting}{$name} = $seen{type}{ $setting->type->name } = 1;
 
@@ -172,6 +173,8 @@ my %CONTRACT = (
     'min-score'               => 'none',
     'threshold-high'          => '80',
     'threshold-low'           => '60',
+    as                        => 'markdown',
+    compare                   => 'none',
     github                    => 'on inside GitHub Actions',
     color                     => 'on for a terminal without NO_COLOR',
     'suppress-require-names'  => 'off',

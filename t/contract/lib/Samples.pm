@@ -15,11 +15,12 @@ my %TYPE = (
     },
     Positive   => { number => 1, valid => [ 2, '0.5' ], invalid => [ 0, -1, 'x', 'inf', 'nan', '1e400' ] },
     Percent    => { number => 1, valid => [ 50, 0, 100, '99.5' ], invalid => [ -1, '100.5', 'x', 'inf' ] },
-    Coverage   => { valid => [ 'file', 'line' ], invalid => ['branch'] },
-    Profile    => { valid => [ 'extended', 'default' ], invalid => ['nonesuch'] },
+    Coverage   => { valid => [ 'file', 'line' ],             invalid => ['branch'] },
+    Profile    => { valid => [ 'extended', 'default' ],      invalid => ['nonesuch'] },
     Format     => { valid => [ 'json', 'terminal', 'html' ], invalid => ['pdf'] },
-    Shard      => { valid => [ '2/3', '1/1' ], invalid => [ '0/3', '4/3', '2', 'a/b' ] },
-    Boolean    => { valid => [ 1, 0 ], invalid => ['yes'] },
+    Form       => { valid => [ 'sarif', 'markdown' ],        invalid => ['html'] },
+    Shard      => { valid => [ '2/3', '1/1' ],               invalid => [ '0/3', '4/3', '2', 'a/b' ] },
+    Boolean    => { valid => [ 1, 0 ],                       invalid => ['yes'] },
     Directory  => { valid => [ 'out', 'reports/here' ] },
     File       => { valid => ['ci.toml'] },
     Program    => { valid => ['/opt/perl/bin/perl'] },
@@ -96,12 +97,13 @@ sub words_without_command () {
 
 # One operand for each place of a command that takes operands.
 my %OPERANDS = (
-    run   => ['lib/Calc.pm'],
-    list  => ['lib/Calc.pm'],
-    help  => ['show'],
-    show  => ['0123456789ab'],
-    exec  => [ '0123456789ab', 'true' ],
-    merge => ['part.json']
+    run    => ['lib/Calc.pm'],
+    list   => ['lib/Calc.pm'],
+    help   => ['show'],
+    show   => ['0123456789ab'],
+    exec   => [ '0123456789ab', 'true' ],
+    merge  => ['part.json'],
+    report => ['whole.json']
 );
 
 sub operands ( $command, $count ) {

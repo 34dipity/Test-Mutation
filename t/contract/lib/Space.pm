@@ -274,9 +274,11 @@ sub _dashed_case ($written) {
     my ( $form, $command, $flag, $least ) = $written->@{qw(form command flag least)};
     my @behind = ( $flag, $written->{value}->@* );
     my $exec   = $command->name eq 'exec';
-    my $fits   = $exec || $command->operands eq 'reports';
+    my $files  = $command->operands =~ /\Areports?\z/;
+    my $spare  = !$files ? 0 : defined $command->most ? $command->most - $least : @behind;
+    my $fits   = $exec || @behind <= $spare;
     my @before = $exec ? ( $form->{word}, Samples::operands( 'exec', 1 )->@* ) : line( $form, [], $least )->@*;
-    return [ 'after-dashes', [ @before, q{--}, @behind ], $fits ? 'accept' : 'refuse', $flag ];
+    return [ 'after-dashes', [ @before, q{--}, @behind ], $fits ? 'accept' : 'refuse', $behind[$spare] ];
 }
 
 # The cases of one setting on one form of a command, each with what the tables call for.
