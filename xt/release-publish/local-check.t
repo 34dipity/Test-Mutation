@@ -8,6 +8,7 @@ use YAML::PP   ();
 use lib 't/lib', 't/e2e/lib';
 use Fixture qw(write_file);
 use Gate;
+use Test::Mutation::Source ();
 
 my $dir    = File::Temp::tempdir( CLEANUP => 1 );
 my $repo   = 'P4suta/Test-Mutation';
@@ -174,8 +175,7 @@ subtest 'a push changes the release version only by merging its proposal' => sub
             CHECK_RESPONSES   => $json->encode( { pulls($source) => $pulls } ),
         );
         return 'failed' if system 'bash', '-e', '-c', qq{cd "\$CHECKOUT"\n$find->{run}};
-        open my $lines, '<', $output or die "read $output: $!";
-        return join q{}, <$lines>;
+        return Test::Mutation::Source::read_bytes($output);
     };
     $change->( '.release-please-manifest.json', '{".":"0.0.0"}' );
     $change->( 'README.md',                     'ordinary' );
