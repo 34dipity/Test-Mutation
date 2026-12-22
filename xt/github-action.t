@@ -1,6 +1,7 @@
 use v5.36;
 use Test2::V0;
-use Cwd ();
+use Cwd      ();
+use YAML::PP ();
 use lib 't/e2e/lib', 't/lib';
 use Fixture qw(write_file);
 use Gate;
@@ -10,8 +11,28 @@ use Test::Mutation::Source;
 
 my $checkout = Cwd::getcwd();
 my $scratch  = PhysicalPath::temporary();
-my $program  = q{require "$ENV{GITHUB_ACTION_PATH}/xt/bin/install-and-measure";};
+my $action   = declared();
+my $program  = $action->{runs}{steps}[0]{run};
 my $runs     = 0;
+
+sub declared () {
+    return YAML::PP->new( schema => ['Failsafe'] )->load_file('action.yml');
+}
+
+sub violations ($action) {
+    my %unread = map { $_ => 1 } keys $action->{inputs}->%*;
+    my @found;
+    for my $step ( $action->{runs}{steps}->@* ) {
+        push @found, "runs in $step->{shell}"     if $step->{shell} ne 'perl {0}';
+        push @found, 'runs an expression as code' if index( $step->{run}, '${{' ) >= 0;
+        for my $name ( sort keys $step->{env}->%* ) {
+            my $input = lc( $name =~ s/\AINPUT_//r ) =~ tr/_/-/r;
+            push @found, "fills $name from $step->{env}{$name}" if $step->{env}{$name} ne "\${{ inputs.$input }}";
+            delete $unread{$input};
+        }
+    }
+    return [ @found, map { "leaves $_ unread" } sort keys %unread ];
+}
 
 chmod 0755, write_file( "$scratch/tools/cpanm", "#!$^X\n" . <<'PERL' ) or die "make the installer executable: $!";
 use v5.36;
@@ -46,6 +67,24 @@ sub performed (%env) {
     my $calls = Test::Mutation::Source::read_bytes("$temp/calls") =~ s/\Q$temp\E/TEMP/gr;
     return { %$ran, calls => $calls };
 }
+
+subtest 'the rules reject an action that runs the text of an input or drops it' => sub {
+    my $refused = sub ($change) {
+        my $changed = declared();
+        $change->( $changed, $changed->{runs}{steps}[0] );
+        return violations($changed);
+    };
+    is $refused->( sub ( $action, $step ) { $step->{shell} = 'bash' } ), ['runs in bash'],
+      'a shell that Windows takes from another Perl';
+    is $refused->( sub ( $action, $step ) { $step->{run} .= '${{ inputs.since }}' } ), ['runs an expression as code'],
+      'an input inside the program';
+    is $refused->( sub ( $action, $step ) { $step->{env}{INPUT_SINCE} = 'main' } ), ['fills INPUT_SINCE from main'],
+      'a variable without its input';
+    is $refused->( sub ( $action, $step ) { $action->{inputs}{jobs} = {} } ), ['leaves jobs unread'],
+      'an input without a variable';
+    Gate::findings( 'github-action', violations($action) );
+    Gate::checked( 'inputs of the action', scalar keys $action->{inputs}->%*, at_least => 3 );
+};
 
 subtest 'a job installs the command for itself and ends with the status of the measurement' => sub {
     my $ran     = performed();
