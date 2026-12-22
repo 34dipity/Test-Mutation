@@ -18,9 +18,12 @@ sub _property ($text) {
     return _message($text) =~ s/:/%3A/gr =~ s/,/%2C/gr;
 }
 
-signature_for annotations => ( positional => [ InstanceOf ['Test::Mutation::Result'] ], returns => Str );
+signature_for annotations => (
+    positional => [ InstanceOf ['Test::Mutation::Result'], Str, { default => q{} } ],
+    returns    => Str,
+);
 
-sub annotations ($result) {
+sub annotations ( $result, $directory ) {
     my @lines;
     my %emitted;
     for my $entry ( $result->entries->@* ) {
@@ -30,7 +33,7 @@ sub annotations ($result) {
         my $title  = $status->heading;
         my $mutant = $entry->{mutant};
         push @lines, sprintf '::%s file=%s,line=%d,col=%d,endLine=%d,endColumn=%d,title=%s::%s (%s)',
-          $level, _property( $mutant->path ), $mutant->from->@*, $mutant->to->@*, _property($title),
+          $level, _property( $directory . $mutant->path ), $mutant->from->@*, $mutant->to->@*, _property($title),
           _message( $mutant->description ), $mutant->id;
     }
     return join q{}, map { "$_\n" } @lines;
@@ -117,6 +120,8 @@ Test::Mutation::Report::GitHub - render a result for GitHub Actions
 
 Returns up to ten workflow commands per annotation level from L<Test::Mutation::Status>.
 GitHub shows each command as an annotation on the mutated lines, titled with the heading of the status.
+It looks for each file from the root of the checkout.
+The optional second argument is the directory of the project below that root, with a slash at its end.
 
 =head2 summary
 

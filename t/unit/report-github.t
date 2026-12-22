@@ -83,6 +83,11 @@ subtest 'annotation text is escaped' => sub {
       'commas and colons in a property, percent signs and line feeds in the message';
 };
 
+subtest 'an annotation names its file below the directory of the project' => sub {
+    my $text = eval { Test::Mutation::Report::GitHub::annotations( result( [ entry('Survived') ] ), 'apps/a,b/' ) };
+    like $text, qr{\A::warning file=apps/a%2Cb/lib/Calc[.]pm,line=3,}, 'the escaped directory precedes the path';
+};
+
 subtest 'the summary states the score and the count of every status' => sub {
     my $text = Test::Mutation::Report::GitHub::summary(
         result( [ entry('Killed'), entry('Killed'), entry('Survived'), entry('Timeout'), entry('NoVerdict') ] ) );
