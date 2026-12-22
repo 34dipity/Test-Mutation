@@ -74,6 +74,7 @@ subtest 'a path is a URI reference, and a brace in a message starts no placehold
         "lib/\xc3\xa9.pm"        => 'lib/%C3%A9.pm',
         "lib/\x{65e5}.pm"        => 'lib/%E6%97%A5.pm',
     );
+    local $^O = 'linux';
     for my $path ( sort keys %reference ) {
         my $result = Samples::result( statuses => ['Survived'] );
         my ($entry) = $result->entries->@*;
