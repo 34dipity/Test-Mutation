@@ -1,0 +1,99 @@
+#!perl
+use v5.36;
+use Cwd        ();
+use File::Spec ();
+use File::Temp ();
+use IPC::Open3 ();
+use TOML::Tiny ();
+use version    ();
+
+my $CASES   = 'xt/interpreters.toml';
+my $AT_ONCE = 2;
+
+die "usage: $0 [driver|shim PERL_SERIES]\n" unless @ARGV == 0 || @ARGV == 2;
+my $selected = @ARGV ? "@ARGV" : undef;
+
+sub read_text ($path) {
+    open my $handle, '<:raw', $path or die "read $path: $!\n";
+    my $text = do { local $/ = undef; readline $handle };
+    close $handle or die "close $path: $!\n";
+    return $text;
+}
+
+sub cases () {
+    my ( $kinds, $error ) = TOML::Tiny::from_toml( read_text($CASES) );
+    die "$CASES: $error\n" unless defined $kinds;
+    my @cases;
+    for my $kind ( sort keys %$kinds ) {
+        my ( $command, $require ) = $kinds->{$kind}->@{qw(command require)};
+        for my $perl ( sort { version->parse("v$a") <=> version->parse("v$b") } keys %$require ) {
+            my $name = "$kind $perl";
+            next if defined $selected && $name ne $selected;
+            push @cases,
+              { kind => $kind, perl => $perl, command => [ split q{ }, $command ], require => $require->{$perl} };
+        }
+    }
+    die "$CASES names no selected interpreter\n" unless @cases;
+    return @cases;
+}
+
+sub image ($case) {
+    my $base = 'perl' . ( $case->{perl} =~ s/[.]//gr );
+    open my $build, q{-|}, 'docker', 'build', '--quiet', '--target', "check-$case->{kind}",
+      '--build-arg', "CHECK_PERL=$base", '--file', 'xt/realworld/Dockerfile', q{.}
+      or die "start Docker: $!\n";
+    chomp( my $image = readline($build) // q{} );
+    close $build or die "build the $case->{kind} image for Perl $case->{perl}\n";
+    die "expected the built image ID for Perl $case->{perl}\n" unless $image =~ /\Asha256:[0-9a-f]{64}\z/;
+    return $image;
+}
+
+sub start ( $case, $bundle ) {
+    my $image = image($case);
+    $case->{log} = File::Temp->new;
+    my $output = '>&' . fileno $case->{log};
+    open my $null, '<', File::Spec->devnull or die "open the null input: $!\n";
+    say "Checking the $case->{kind} on Perl $case->{perl}";
+    return IPC::Open3::open3(
+        '<&' . fileno $null,
+        $output,
+        $output,
+        qw(docker run --init --rm --read-only --network none),
+        qw(--cap-drop ALL --security-opt no-new-privileges),
+        qw(--cpus 3 --memory 4g --memory-swap 4g --pids-limit 1024),
+        qw(--tmpfs /work:exec,size=3g,uid=1000,gid=1000,mode=0755),
+        qw(--tmpfs /tmp:exec,size=512m,mode=1777),
+        '--mount',
+        "type=bind,source=$bundle,target=/candidate.bundle,readonly",
+        qw(--env TEST_MUTATION_CAPTURE_ISOLATED=1),
+        '--env',
+        'HARNESS_PERL_SWITCHES=-Mlib=t/lib -MNoUncapturedWarnings -MNoVanishedSharedTemporaries -MNoLostWrappers',
+        '--env',
+        "TEST_MUTATION_REQUIRE=$case->{require}",
+        $image,
+        $case->{command}->@*,
+    );
+}
+
+local $| = 1;
+my @waiting = cases();
+my $scratch = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
+my $bundle  = "$scratch/candidate.bundle";
+system( 'git', 'bundle', 'create', '--quiet', $bundle, 'HEAD' ) == 0 or die "bundle the candidate commit\n";
+
+my ( %running, @failed );
+local @SIG{qw(HUP INT TERM)} = ( sub ( $signal, @ ) { kill TERM => keys %running; die "stopped by SIG$signal\n" } ) x 3;
+while ( %running || ( @waiting && !@failed ) ) {
+    if ( @waiting && !@failed && keys %running < $AT_ONCE ) {
+        my $case = shift @waiting;
+        $running{ start( $case, $bundle ) } = $case;
+        next;
+    }
+    my $pid    = waitpid -1, 0;
+    my $status = $?;
+    my $case   = delete $running{$pid} or next;
+    my $name   = "$case->{kind} tests on Perl $case->{perl}";
+    print "The $name ", ( $status ? 'failed' : 'passed' ), "\n", read_text( $case->{log}->filename );
+    push @failed, $name if $status;
+}
+die 'failed: ' . join( ', ', @failed ) . "\n" if @failed;
