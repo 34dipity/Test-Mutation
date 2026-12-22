@@ -147,6 +147,44 @@ subtest 'a merged release proposal can carry approval only across identical Git 
       for pulls($source), commit($head);
 };
 
+subtest 'a push changes the release version only by merging its proposal' => sub {
+    my $workflow = YAML::PP->new( schema => ['Failsafe'] )->load_file('.github/workflows/release-please.yml');
+    my ($find)   = grep { ( $_->{id} || q{} ) eq 'find' } $workflow->{jobs}{proposal}{steps}->@*;
+    my $checkout = File::Temp::tempdir( CLEANUP => 1 );
+    my @git      = ( 'git', '-C', $checkout, qw(-c core.hooksPath=/dev/null -c commit.gpgsign=false) );
+    push @git, qw(-c user.name=Fixture -c user.email=check@example.invalid);
+    make_path("$checkout/xt/bin");
+    copy( 'xt/bin/find-release-proposal', "$checkout/xt/bin" ) or die "copy the lookup: $!";
+    system( @git, 'init', '-q' ) == 0                          or die 'create the repository';
+    my $change = sub ( $file, $text ) {
+        write_file( "$checkout/$file", $text );
+        system( @git, 'add', q{.} ) == 0 or die "stage $file";
+        system( @git, 'commit', '-qm', "Change $file" ) == 0 or die "commit $file";
+    };
+    my $found = sub ($pulls) {
+        my $output = "$dir/output";
+        write_file( $output, q{} );
+        local %ENV = (
+            %ENV,
+            PATH              => "$dir:$ENV{PATH}",
+            CHECKOUT          => $checkout,
+            SOURCE_SHA        => $source,
+            GITHUB_REPOSITORY => $repo,
+            GITHUB_OUTPUT     => $output,
+            CHECK_RESPONSES   => $json->encode( { pulls($source) => $pulls } ),
+        );
+        return 'failed' if system 'bash', '-e', '-c', qq{cd "\$CHECKOUT"\n$find->{run}};
+        open my $lines, '<', $output or die "read $output: $!";
+        return join q{}, <$lines>;
+    };
+    $change->( '.release-please-manifest.json', '{".":"0.0.0"}' );
+    $change->( 'README.md',                     'ordinary' );
+    is $found->( [] ), q{}, 'an ordinary commit names no proposal';
+    $change->( '.release-please-manifest.json', '{".":"0.1.0"}' );
+    is $found->( [$proposal] ), "number=66\n", 'a merged proposal passes its number to the release jobs';
+    is $found->( [] ),          'failed',      'a changed version without its proposal stops the run';
+};
+
 subtest 'the identity job checks out every script that its verifier runs' => sub {
     my $gate       = YAML::PP->new( schema => ['Failsafe'] )->load_file('.github/workflows/release-gate.yml');
     my ($checkout) = grep { ( $_->{with}{path} || q{} ) eq 'controller' } $gate->{jobs}{candidate}{steps}->@*;
