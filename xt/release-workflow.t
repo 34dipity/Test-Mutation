@@ -80,8 +80,8 @@ subtest 'the release configuration measures guarded exits' => sub {
     ok scalar( grep { $_->name eq 'early-exit' } @$mutators ), 'the project enables guarded exit removal';
 };
 
-subtest 'each platform and the identity job check out the selected commit' => sub {
-    for my $job (qw(candidate release macos windows)) {
+subtest 'the build and the identity job check out the selected commit' => sub {
+    for my $job (qw(candidate release)) {
         my ($checkout) =
           grep { ( $_->{uses} || q{} ) =~ m{\Aactions/checkout@} && ( $_->{with}{path} || q{} ) ne 'controller' }
           ( $jobs->{$job}{steps} || [] )->@*;
@@ -95,7 +95,7 @@ subtest 'candidate tools stay out of the shared Actions cache' => sub {
         grep { ( $_->{uses} || q{} ) =~ m{\Ajdx/mise-action@} }
           ( $_->{steps} || [] )->@*
     } values %$jobs;
-    is scalar @tools,     2,       'the Linux build and macOS install use the pinned tools';
+    is scalar @tools,     1,       'the Linux build uses the pinned tools';
     is $_->{with}{cache}, 'false', 'the tool installation reads and writes no shared cache' for @tools;
 };
 
@@ -123,61 +123,21 @@ subtest 'the candidate rejects a different version or checkout' => sub {
 subtest 'the hosted gate builds and installs the selected distribution' => sub {
     is $jobs->{release}{needs}, 'candidate', 'the Linux build waits for the local checks';
     my @commands = map { $_->{run} } grep { ( $_->{run} || q{} ) =~ /\bmise\s/ } $jobs->{release}{steps}->@*;
-    is \@commands, [ 'mise run setup', 'mise run proofs', 'mise run dist', 'mise run verify-install-linux' ],
+    is \@commands, [ 'mise run setup', 'mise run dist', 'mise run verify-install-linux' ],
       'Linux builds and installs the archive';
     my ($install) = grep { ( $_->{run} || q{} ) eq 'mise run verify-install-linux' } $jobs->{release}{steps}->@*;
     is $install->{env}{TEST_MUTATION_DISTRIBUTION}, q{${{ steps.tested.outputs.archive }}},
       'Linux installs the named candidate archive';
 };
 
-subtest 'the hosted gate runs every pull request check on the selected commit' => sub {
-    is [ sort keys %$jobs ], [qw(candidate checks macos release verified windows)],
-      'the candidate is checked, and the archive is built, installed on three platforms and verified';
-    my $checks = $jobs->{checks} || {};
-    is $checks->{uses},      './.github/workflows/check.yml', 'the gate calls the pull request workflow';
-    is $checks->{needs},     'candidate',                     'the checks wait for the local release result';
-    is $checks->{with}{ref}, q{${{ needs.candidate.outputs.source_sha }}}, 'the checks read the verified candidate';
-    is $jobs->{verified}{needs}, '[candidate, release, macos, windows, checks]',
-      'all three platforms and the pull request checks gate the artifact';
+subtest 'the hosted gate leaves every other check to the local release gate' => sub {
+    is [ sort keys %$jobs ], [qw(candidate release verified)],
+      'three jobs read the local result, build the archive and verify it';
+    is $jobs->{verified}{needs}, '[candidate, release]', 'the local result and the installed archive gate the artifact';
+    cmp_ok $jobs->{release}{'timeout-minutes'}, '<=', 30, 'a stuck build ends within half an hour';
 };
 
-subtest 'macOS installs the Linux archive by artifact ID and digest' => sub {
-    my $macos = $jobs->{macos} || {};
-    is $macos->{needs}, '[candidate, release]', 'the install waits for the Linux build';
-    my @commands = map { $_->{run} } grep { ( $_->{run} || q{} ) =~ /\bmise\s/ } ( $macos->{steps} || [] )->@*;
-    is $commands[0],     'mise run setup', 'macOS installs the pinned dependencies';
-    is scalar @commands, 2,                'macOS runs one setup command and one installation command';
-    unlike join( q{\n}, @commands ), qr/\bmise run dist\b/, 'macOS does not rebuild the Linux archive';
-    my ($download) = grep { ( $_->{uses} || q{} ) =~ m{\Aactions/download-artifact@} } ( $macos->{steps} || [] )->@*;
-    is $download->{with}{'artifact-ids'}, q{${{ needs.release.outputs.artifact_id }}}, 'macOS reads the Linux artifact';
-    is $download->{with}{'digest-mismatch'}, 'error', 'a transport digest mismatch stops the install';
-    my ($verify) = grep { ( $_->{run} || q{} ) =~ /shasum/ } ( $macos->{steps} || [] )->@*;
-    is $verify->{env}{SHA256},  q{${{ needs.release.outputs.archive_sha256 }}}, 'the expected digest comes from Linux';
-    is $verify->{env}{VERSION}, q{${{ needs.candidate.outputs.version }}}, 'the version selects the candidate archive';
-    like $verify->{run}, qr{shasum.*?TEST_MUTATION_DISTRIBUTION.*?mise run verify-install}s,
-      'the verified Linux archive must pass the native installation check';
-};
-
-subtest 'Windows installs the Linux archive by artifact ID and digest' => sub {
-    my $windows = $jobs->{windows} || {};
-    is $windows->{'runs-on'}, 'windows-2025',         'native Windows installs the candidate';
-    is $windows->{needs},     '[candidate, release]', 'the install waits for the Linux build';
-    cmp_ok $windows->{'timeout-minutes'}, '>=', 45, 'the release allows time to build and test Windows dependencies';
-    my ($download) = grep { ( $_->{uses} || q{} ) =~ m{\Aactions/download-artifact@} } ( $windows->{steps} || [] )->@*;
-    is $download->{with}{'artifact-ids'}, q{${{ needs.release.outputs.artifact_id }}},
-      'Windows reads the Linux artifact';
-    is $download->{with}{'digest-mismatch'}, 'error', 'a transport digest mismatch stops the install';
-    my ($install) = grep { ( $_->{run} || q{} ) =~ /Get-FileHash/ } ( $windows->{steps} || [] )->@*;
-    is $install->{env}{SHA256},  q{${{ needs.release.outputs.archive_sha256 }}}, 'the expected digest comes from Linux';
-    is $install->{env}{VERSION}, q{${{ needs.candidate.outputs.version }}}, 'the version selects the candidate archive';
-    like $install->{run}, qr/^\h*\$env:TMPDIR = Join-Path \$env:LOCALAPPDATA 'Temp'$/m,
-      'Windows builds dependencies in the local profile temporary directory';
-    like $install->{run},
-      qr{Get-FileHash.*?throw.*?\$env:TEST_MUTATION_DISTRIBUTION\h*=\h*\$archive.*?perl -S prove -lv xt/install}s,
-      'the verified archive must pass the common check for installed modules and commands';
-};
-
-subtest 'the verified output waits for all platforms and names one immutable artifact' => sub {
+subtest 'the verified output names one immutable artifact' => sub {
     my $verified = $jobs->{verified} || {};
     for my $field (qw(source_sha version archive_name archive_sha256 artifact_id)) {
         is $workflow->{on}{workflow_call}{outputs}{$field}{value}, "\${{ jobs.verified.outputs.$field }}",
@@ -197,7 +157,7 @@ subtest 'the verified output waits for all platforms and names one immutable art
     is $controller->{with}{ref}, q{${{ github.workflow_sha }}}, 'archive verification runs the trusted controller';
     my $recheck = $verified->{steps}[-1];
     is $recheck->{run}, 'bash controller/xt/bin/verify-local-release-check',
-      'a status change during either build can still stop publication';
+      'a status change during the build can still stop publication';
     is $verified->{permissions}{statuses}, 'read', 'the artifact verifier reads commit statuses';
     is $recheck->{env}{REPOSITORY_OWNER_ID}, q{${{ github.repository_owner_id }}},
       'the artifact verifier uses the same account identity';
@@ -223,7 +183,7 @@ subtest 'a retried verification rejects artifacts from other builds' => sub {
     );
     local $ENV{RECEIPT} = JSON::PP->new->encode( \%receipt );
     is system( 'bash', '-euo', 'pipefail', '-c', $script ), 0,
-      'retrying macOS can reuse the exact successful Linux artifact';
+      'a retried verification can reuse the artifact of the successful build';
 
     for my $mismatch ( [ id => 56 ], [ workflow_run => { id => 12 } ], [ expired => JSON::PP::true ],
         [ name => 'other' ] )
@@ -233,5 +193,5 @@ subtest 'a retried verification rejects artifacts from other builds' => sub {
     }
 };
 
-Gate::checked( 'release jobs', scalar keys %$jobs, at_least => 4 );
+Gate::checked( 'release jobs', scalar keys %$jobs, at_least => 3 );
 done_testing;
