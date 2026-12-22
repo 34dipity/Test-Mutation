@@ -28,7 +28,7 @@ jobs:
 
 The action runs the first `perl` and `cpanm` of the `PATH`, so an earlier step selects the interpreter.
 It needs Perl 5.36 or later and the C compiler of a GitHub runner.
-The measured tests can't load the modules that it installs.
+The modules that it installs stay outside the search path of the measured tests.
 
 ## Inputs
 
