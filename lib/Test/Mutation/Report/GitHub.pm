@@ -51,23 +51,14 @@ signature_for summary => (
 sub summary ( $result, $floor, $reports, $used ) {
     my $budget = 1024 * 1024 - $used;
     return q{} if $budget <= 0;
-    my $tally  = $result->tally;
-    my $counts = $tally->{counts};
-    my $score  = 'Score: none';
-    if ( defined $tally->{score} ) {
-        my $noun = $tally->{valid} == 1 ? 'valid mutant' : 'valid mutants';
-        $score = sprintf 'Score: **%.1f%%** (%d of %d %s)', $tally->{score}, $counts->{Killed}, $tally->{valid}, $noun;
-    }
-    my @rows = Test::Mutation::Status::rows()->@*;
-    my ( $scope, $undetected ) = Test::Mutation::Report::Results::overview($result)->@*;
+    my $score = Test::Mutation::Report::Markdown::score($result);
+    my ( undef, $undetected ) = Test::Mutation::Report::Results::overview($result)->@*;
     my $details =
       @$reports
       ? 'Detailed reports: ' . join( ', ', map { Test::Mutation::Report::Markdown::escaped($_) } @$reports )
       : 'Detailed report: run mutation run --format json';
-    my @decision = Test::Mutation::Report::Results::decision( $result, $floor )->@*;
-    my $head     = join "\n", '## Mutation testing', q{}, Test::Mutation::Report::Markdown::escaped($scope),
-      $undetected, @decision, q{}, $score, q{},
-      _row( map { ucfirst $_->word } @rows ), _row( ('---') x @rows ), _row( map { $counts->{ $_->name } } @rows ), q{};
+    my @decision  = Test::Mutation::Report::Results::decision( $result, $floor )->@*;
+    my $head      = Test::Mutation::Report::Markdown::overview( $result, $floor );
     my $tail      = "\n$details\n\n" . Test::Mutation::Report::Results::next_step( $result, $floor ) . "\n";
     my $remaining = $budget - length Encode::encode( 'UTF-8', $head . $tail );
 

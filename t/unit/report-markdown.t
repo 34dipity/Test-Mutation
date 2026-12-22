@@ -1,5 +1,7 @@
 use v5.36;
 use Test2::V0;
+use lib 't/contract/lib';
+use Samples;
 use Test::Mutation::Report::GitHub;
 
 subtest 'a cell shows its text as written and stays one cell' => sub {
@@ -13,6 +15,32 @@ subtest 'a cell shows its text as written and stays one cell' => sub {
       'no character of the text starts markup';
     is Test::Mutation::Report::Markdown::row( [ 'lib/A.pm', 'replaced | with &', '1' ] ),
       '| lib/A.pm | replaced &#124; with &#38; | 1 |', 'a row holds one cell for each text';
+};
+
+subtest 'the overview states the scope, the decision, the score, and the count of every status' => sub {
+    my $overview = Test::Mutation::Report::Markdown->can('overview');
+    ok $overview, 'the module renders the overview of a result' or return;
+    my $result = Samples::result( statuses => [qw(Killed Survived Timeout)], selection => { since => 'a_b' } );
+    is $overview->( $result, 75 ), <<'MARKDOWN', 'the overview of a gated run';
+## Mutation testing
+
+Scope: changes since a&#95;b
+Undetected: 1
+Result: measured
+Gate: failed (minimum 75%)
+
+Score: **50.0%** (1 of 2 valid mutants)
+
+| Killed | Survived | No coverage | Timeout | Compile error | No verdict | Ignored | Pending |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 1 | 0 | 1 | 0 | 0 | 0 | 0 |
+MARKDOWN
+    is index( Test::Mutation::Report::GitHub::summary( $result, 75 ), $overview->( $result, 75 ) ), 0,
+      'the job summary opens with the same text';
+    is Test::Mutation::Report::Markdown::score( Samples::result( statuses => ['Killed'] ) ),
+      'Score: **100.0%** (1 of 1 valid mutant)', 'one valid mutant';
+    is Test::Mutation::Report::Markdown::score( Samples::result( statuses => ['Timeout'] ) ), 'Score: none',
+      'no score without a valid mutant';
 };
 
 done_testing;
