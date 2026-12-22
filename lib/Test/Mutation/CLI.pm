@@ -799,20 +799,31 @@ sub _merge ( $invocation, $world ) {
 }
 
 my %FORM = (
-    markdown => sub ($result) {
+    markdown => sub ( $result, $changes ) {
         require Test::Mutation::Report::Markdown;
-        return Test::Mutation::Report::Markdown::render($result);
+        return Test::Mutation::Report::Markdown::render( $result, $changes );
     },
-    sarif => sub ($result) {
+    sarif => sub ( $result, $changes ) {
         require Test::Mutation::Report::Sarif;
-        return Test::Mutation::Report::Sarif::render($result);
+        return Test::Mutation::Report::Sarif::render( $result, $changes );
     },
 );
 
+sub _changes_since ( $path, $root, $result ) {
+    require Test::Mutation::Report::Comparison;
+    my $earlier = _read_report( $path, $root );
+    Test::Mutation::Error::raise( 'comparison-partial', path => $path )
+      if !Test::Mutation::Report::Comparison::covers_project($earlier);
+    return Test::Mutation::Report::Comparison::changes( before => $earlier, after => $result );
+}
+
 sub _print_report ( $invocation, $world ) {
-    my $config = $invocation->{config};
-    my ($path) = ( $invocation->{operands}->@*, $config->report_dir . "/$FILE_REPORT{json}" );
-    print { $world->{out} } $FORM{ $config->as }->( _read_report( $path, $config->root ) );
+    my $config  = $invocation->{config};
+    my ($path)  = ( $invocation->{operands}->@*, $config->report_dir . "/$FILE_REPORT{json}" );
+    my $result  = _read_report( $path, $config->root );
+    my $earlier = $config->compare;
+    my $changes = defined $earlier ? _changes_since( $earlier, $config->root, $result ) : undef;
+    print { $world->{out} } $FORM{ $config->as }->( $result, $changes );
     return 0;
 }
 

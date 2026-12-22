@@ -240,6 +240,11 @@ my @ROWS = (
         'parts {list} of {parts} are missing', 'The reports of a merge lack several parts of the run.'
     ],
     [
+        'comparison-partial', 'usage',
+        'cannot compare with {path}, because its run did not cover the whole project',
+        'The earlier report comes from a narrowed, interrupted, or failed run, so it lacks most of the changes.'
+    ],
+    [
         'report-not-json',              'usage',
         'the text is no JSON document', 'A report file holds a text that is no JSON object.'
     ],

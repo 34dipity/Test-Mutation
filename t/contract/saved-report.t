@@ -5,6 +5,7 @@ use Fixture qw(write_file);
 use PhysicalPath;
 use Samples;
 use World;
+use Test::Mutation::Report::Comparison;
 use Test::Mutation::Report::Json;
 use Test::Mutation::Report::Markdown;
 use Test::Mutation::Report::Sarif;
@@ -47,6 +48,21 @@ subtest 'the command prints the report of the project or a named one in either f
       'the report of the configured directory is absent';
     is printed( '--config', 'form.toml', 'parts/named.json' ),
       [ 0, Test::Mutation::Report::Sarif::render($named), q{} ], 'the configured form of a named report';
+};
+
+subtest 'the command compares a saved report with an earlier one of the whole project' => sub {
+    my $before  = saved( 'parts/before.json', statuses => ['Killed'] );
+    my $after   = saved( 'parts/after.json',  statuses => ['Survived'] );
+    my $changes = Test::Mutation::Report::Comparison::changes( before => $before, after => $after );
+    is [ map { $_->{change} } $changes->@* ], ['new'], 'the later report has a new undetected change';
+    is printed( 'parts/after.json', '--compare', 'parts/before.json' ),
+      [ 0, Test::Mutation::Report::Markdown::render( $after, $changes ), q{} ], 'the comparison as Markdown';
+    is printed( 'parts/after.json', '--compare', 'parts/before.json', '--as', 'sarif' ),
+      [ 0, Test::Mutation::Report::Sarif::render( $after, $changes ), q{} ], 'and as SARIF';
+    saved( 'parts/part.json', statuses => ['Killed'], selection => { since => 'main' } );
+    is printed( 'parts/after.json', '--compare', 'parts/part.json' ),
+      [ 2, q{}, "mutation: cannot compare with parts/part.json, because its run did not cover the whole project\n" ],
+      'an earlier report of a part would turn every other change into a new one';
 };
 
 done_testing;
