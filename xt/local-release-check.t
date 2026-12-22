@@ -339,6 +339,8 @@ subtest 'a self-measurement can cover the changed lines or the named files alone
     is $forwarded->( '--since', 'base', 'source:1-3' ), [ 0, [ 'measure', '--since', $fork, 'source:1-3' ] ],
       'the container receives the commit where the branch left its base and the named lines';
     is $forwarded->('source'), [ 0, [ 'measure', 'source' ] ], 'a named file needs no revision';
+    is $forwarded->("$project/source:1-3"), [ 0, [ 'measure', 'source:1-3' ] ],
+      'the container receives the path below the checkout for a full path';
     {
         my $directory = "$scratch/earlier reports";
         write_file( "$directory/one.json", q{} );
@@ -350,6 +352,7 @@ subtest 'a self-measurement can cover the changed lines or the named files alone
     for my $refused ( [ '--since', 'missing' ], ['--since'], ['--no-cache'], ['missing.pm'], [ 'source', '--shard' ] ) {
         is $forwarded->(@$refused), [ 2, q{} ], "'@$refused' starts no container";
     }
+    is $forwarded->($runner), [ 2, q{} ], 'a file outside the checkout starts no container';
 };
 
 subtest 'the image gives the measurement its selection and every earlier report' => sub {
