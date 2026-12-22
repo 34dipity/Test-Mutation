@@ -78,8 +78,8 @@ Leave out C<--compare> for an upload to code scanning, whose documentation names
 =head1 PROGRESS
 
 The active phase and the elapsed time go to standard error.
-The first pass over the unmodified tests counts under C<Baseline>.
-A second pass counts under C<Line coverage>, and it repeats the tests whose child processes load a measured file.
+The first pass over the unmodified tests counts under "Baseline".
+A second pass counts under "Line coverage", and it repeats the tests whose child processes load a measured file.
 A terminal uses color by default.
 C<--color> enables color for redirected output, and a nonempty C<NO_COLOR> disables it.
 Use the following setting to keep progress and reports plain.

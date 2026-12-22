@@ -48,10 +48,11 @@ TEST
         sub { Test::Mutation::run( root => $root, cache => 0, jobs => 1, equivalence => 0, on_event => $listen ) } );
     is \@events,
       [
-        [ 'baseline_test',         { test  => 't/child.t',  passed => 1 } ],
-        [ 'baseline_test',         { test  => 't/direct.t', passed => 1 } ],
-        [ 'line_coverage_started', { tests => 1 } ],
-        [ 'line_coverage_test',    { test  => 't/child.t', passed => 1 } ],
+        [ 'baseline_test',          { test  => 't/child.t',  passed => 1 } ],
+        [ 'baseline_test',          { test  => 't/direct.t', passed => 1 } ],
+        [ 'line_coverage_started',  { tests => 1 } ],
+        [ 'line_coverage_test',     { test  => 't/child.t', passed => 1 } ],
+        [ 'line_coverage_finished', {} ],
       ],
       'only the test whose child compiles the module runs in the second pass';
 };

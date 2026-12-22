@@ -1476,6 +1476,7 @@ sub _trace_blind ( $run, $outcome ) {
     local $run->{trace_eval} = 1;
     $run->{listener}->( 'line_coverage_started', { tests => scalar keys %tests } );
     my $observed = _unmodified( $run, 'trace-lines', 1, $run->{jobs}, [ sort keys %tests ], 'verifications' );
+    $run->{listener}->( 'line_coverage_finished', {} );
     for my $test ( sort keys %tests ) {
         next unless $observed->{$test}{result}{passed};
         my $record = $observed->{$test}{record};
@@ -2838,8 +2839,8 @@ The optional C<detector_hints> argument maps mutant identifiers to project-relat
 Without the cache and without named mutants, the runner can try a suggested covering test first if the harness rules allow it.
 The suggested test must establish C<Killed> against the current mutant.
 An inconclusive trial starts the ordinary test order from a clean workspace with the full timeout budget.
-The listener receives C<phase> with its name and time, C<resolved>, C<copy_started>, C<copy_finished>, C<baseline_started>, C<baseline_test>, C<line_coverage_started>, C<line_coverage_test>, C<baseline_finished>, C<cache_verification_started>, C<mutants_started>, C<mutant_finished>, C<mutants_finished>, C<tick>, and C<finished>.
-The two events of the line coverage appear when a second pass over some tests finds the lines that their child processes reach.
+The listener receives C<phase> with its name and time, C<resolved>, C<copy_started>, C<copy_finished>, C<baseline_started>, C<baseline_test>, C<line_coverage_started>, C<line_coverage_test>, C<line_coverage_finished>, C<baseline_finished>, C<cache_verification_started>, C<mutants_started>, C<mutant_finished>, C<mutants_finished>, C<tick>, and C<finished>.
+The events of the line coverage appear when a second pass over some tests finds the lines that their child processes reach.
 The original C<analyzed>, C<baseline>, and C<mutant> notifications remain available.
 With C<report_mutant_starts>, the listener receives C<mutant_started> with the mutant when it enters the active schedule.
 The cache verification event gives its sample token and ordered mutant identifiers before measurement starts.
