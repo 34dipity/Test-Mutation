@@ -16,7 +16,7 @@ has summary => ( is => 'ro', isa => Str,  required => 1 );
 has least   => ( is => 'ro', isa => Int,  required => 1 );
 has most    => ( is => 'ro', isa => Maybe [Int], required => 1 );
 
-has operands => ( is => 'ro', isa => Enum [qw(paths none identifier execute reports command)], required => 1 );
+has operands => ( is => 'ro', isa => Enum [qw(paths none identifier execute reports report command)], required => 1 );
 has settings => ( is => 'ro', isa => ArrayRef [Str], required => 1 );
 
 signature_for accepts => ( method => 1, positional => [Str], returns => Bool );

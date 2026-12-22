@@ -58,6 +58,7 @@ my %COMMAND = (
     show     => \&_show,
     exec     => \&_exec,
     merge    => \&_merge,
+    report   => \&_print_report,
     mutators => \&_mutators
 );
 
@@ -795,6 +796,24 @@ sub _merge ( $invocation, $world ) {
             { completed => Time::HiRes::time(), measured => \%measured } );
     }
     return _concluded( $result, $result->min_score, $world );
+}
+
+my %FORM = (
+    markdown => sub ($result) {
+        require Test::Mutation::Report::Markdown;
+        return Test::Mutation::Report::Markdown::render($result);
+    },
+    sarif => sub ($result) {
+        require Test::Mutation::Report::Sarif;
+        return Test::Mutation::Report::Sarif::render($result);
+    },
+);
+
+sub _print_report ( $invocation, $world ) {
+    my $config = $invocation->{config};
+    my ($path) = ( $invocation->{operands}->@*, $config->report_dir . "/$FILE_REPORT{json}" );
+    print { $world->{out} } $FORM{ $config->as }->( _read_report( $path, $config->root ) );
+    return 0;
 }
 
 sub _mutators ( $invocation, $world ) {

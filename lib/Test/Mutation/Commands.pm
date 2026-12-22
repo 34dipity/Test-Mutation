@@ -8,15 +8,18 @@ use Test::Mutation::Settings;
 our $VERSION = '0.001';
 
 my @settings = grep { $_->offers('line') } Test::Mutation::Settings::rows()->@*;
-my @run      = map  { $_->name } @settings;
+my %saved    = map  { $_ => 1 } qw(as compare);
+my @run      = grep { !$saved{$_} } map { $_->name } @settings;
 my @all      = grep { $_ ne 'undetected' } @run;
 my @baseline = map  { $_->name } grep { $_->name eq 'color' || $_->group =~ /\A(?:project|tests|cache)\z/ } @settings;
+my @report   = ( qw(root config report-dir), sort keys %saved );
 my %grammar  = (
     paths      => [ '[PATH[:LINES]...]',           0, undef ],
     none       => [ q{},                           0, 0 ],
     identifier => [ 'ID',                          1, 1 ],
     execute    => [ 'ID -- COMMAND [ARGUMENT...]', 2, undef ],
     reports    => [ 'FILE...',                     1, undef ],
+    report     => [ '[FILE]',                      0, 1 ],
     command    => [ '[COMMAND]',                   0, 1 ],
 );
 my @rows = (
@@ -26,6 +29,7 @@ my @rows = (
     [ show     => 'identifier', \@all,      'Print one mutant as a unified diff' ],
     [ exec     => 'execute',    \@all,      'Run a command with one mutant active' ],
     [ merge    => 'reports',    \@all,      'Report one run from the mutation.json of every part of --shard' ],
+    [ report   => 'report',     \@report,   'Print the mutation.json of a run as Markdown or SARIF' ],
     [ mutators => 'none',       ['root'],   'Print the name, the profile, and the description of every mutator' ],
     [ settings => 'none',       [],         'Print the available settings and their defaults' ],
     [ help     => 'command',    [],         'Show the usage and options of a command' ],
