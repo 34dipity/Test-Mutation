@@ -1,0 +1,68 @@
+package Test::Mutation::Report::Events;
+use v5.36;
+use Cpanel::JSON::XS ();
+use IO::Handle       ();
+use Time::HiRes      ();
+use Types::Standard  qw(CodeRef Str);
+use Type::Params     qw(signature_for);
+use Test::Mutation::Error;
+use Test::Mutation::Tree;
+
+our $VERSION = '0.001';
+
+my $JSON  = Cpanel::JSON::XS->new->canonical;
+my %FACTS = (
+    phase          => _given('name'),
+    resolved       => _given(qw(files mutants tests)),
+    copy_started   => _given(),
+    copy_finished  => _given(),
+    finished       => _given(qw(total valid score counts)),
+    report_written => _given('path'),
+);
+
+sub _given (@names) {
+    return sub ($data) { return $data->%{@names} };
+}
+
+signature_for listener => ( positional => [ Str, Str ], returns => CodeRef );
+
+sub listener ( $path, $name ) {
+    my ( $file, @lines );
+    return sub ( $event, $data ) {
+        my $facts = $FACTS{$event} or return;
+        my %line  = ( $facts->($data), event => $event, time => 0 + sprintf '%.3f', Time::HiRes::time() );
+        push @lines, $JSON->encode( { map { ( $_ => $line{$_} ) } grep { defined $line{$_} } keys %line } ) . "\n";
+        my $begins = $event eq 'phase' && $data->{name} =~ /\A(?:baseline|conclude)\z/;
+        $file = _opened( $path, $name ) if $begins && !$file;
+        return if !$file;
+        print {$file} splice @lines
+          or Test::Mutation::Error::raise( 'file-unwritable', path => $name, reason => "$!" );
+        return;
+    };
+}
+
+sub _opened ( $path, $name ) {
+    Test::Mutation::Tree::make( Test::Mutation::Tree::parent($path) );
+    open my $file, '>:raw:encoding(UTF-8)', $path
+      or Test::Mutation::Error::raise( 'file-unwritable', path => $name, reason => "$!" );
+    $file->autoflush(1);
+    return $file;
+}
+
+1;
+
+__END__
+
+=head1 NAME
+
+Test::Mutation::Report::Events - write the events of a run as JSON Lines
+
+=head1 FUNCTIONS
+
+=head2 listener
+
+Takes the path of the file and the name that a message gives it, and returns a listener for the events of L<Test::Mutation::Runner>.
+The listener opens the file when the unmodified tests start, so a refused run leaves the file of the run before it.
+It holds the earlier events until then and writes each later event at once.
+
+=cut
