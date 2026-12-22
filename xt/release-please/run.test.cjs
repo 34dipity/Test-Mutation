@@ -92,6 +92,29 @@ test("the number of a merged proposal selects the pull request whose release the
 	const open = { ...service, pull: async () => ({ ...pull, merged: false }) };
 	await assert.rejects(prepare(event, manifest, open), /merged release/);
 });
+test("the GitHub adapter loads the pull request with the number of the proposal", async () => {
+	const octokit = {
+		pulls: {
+			get: async (request) => {
+				assert.deepEqual(request, {
+					owner: "home",
+					repo: "distribution",
+					pull_number: "66",
+				});
+				return { data: pull };
+			},
+		},
+	};
+	const service = githubService(
+		{
+			repository: { owner: "home", repo: "distribution" },
+			getGitHubApi: () => ({ octokit }),
+		},
+		{},
+	);
+	assert.equal(typeof service.pull, "function");
+	assert.equal(await service.pull("66"), pull);
+});
 test("the GitHub adapter reads exact parent and candidate manifests, release pages, and lightweight tags", async () => {
 	const old = "b".repeat(40);
 	const files = [];

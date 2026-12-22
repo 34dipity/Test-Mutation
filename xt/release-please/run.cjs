@@ -20,6 +20,10 @@ function githubService(github, manifest) {
 				throw new Error("Cannot identify the release preparation App bot");
 			return data.id;
 		},
+		async pull(number) {
+			return (await octokit.pulls.get({ owner, repo, pull_number: number }))
+				.data;
+		},
 		async versions(source) {
 			const { data } = await octokit.repos.getCommit({
 				owner,
