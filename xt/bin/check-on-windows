@@ -8,8 +8,8 @@ use File::Glob     qw(bsd_glob);
 use File::Temp     ();
 
 my $remote = $ENV{TEST_MUTATION_WINDOWS_COMMAND} // q{};
-die 'TEST_MUTATION_WINDOWS_COMMAND must name a command that copies the current Git checkout to a Windows machine'
-  . " and runs its arguments there.\n"
+die 'TEST_MUTATION_WINDOWS_COMMAND must name a command that copies the current Git checkout'
+  . " to a new directory on a Windows machine and runs its arguments there.\n"
   if $remote !~ /\S/;
 
 my $child;

@@ -1,6 +1,8 @@
 package WindowsCheck;
 use v5.36;
-use Digest::SHA ();
+use Digest::SHA    ();
+use File::Basename qw(basename);
+use File::Copy     qw(copy);
 
 my $SWITCHES     = '-Mlib=t/lib -MNoUncapturedWarnings -MNoVanishedSharedTemporaries -MNoLostWrappers';
 my $CAPABILITIES = 'windows-native,perl-threads,git,class,toolchain';
@@ -42,6 +44,14 @@ my @TESTS        = qw(
 );
 
 sub tests () { return @TESTS }
+
+sub received ( $archive, $expected, $directory ) {
+    my $kept = "$directory/" . basename($archive);
+    copy( $archive, $kept ) or die "keep $archive: $!\n";
+    my $digest = Digest::SHA->new(256)->addfile( $kept, 'b' )->hexdigest;
+    die "the received archive has the SHA-256 $digest\n" if $digest ne $expected;
+    return $kept;
+}
 
 sub modules ( $data, $snapshot ) {
     my $digest = Digest::SHA->new(256)->addfile( $snapshot, 'b' )->hexdigest;
