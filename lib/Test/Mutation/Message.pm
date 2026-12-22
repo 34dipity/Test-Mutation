@@ -99,7 +99,7 @@ my @ROWS = (
         'glob-unmatched',
         'usage',
         '{setting} pattern "{pattern}" matches no project file',
-        'An explicit include pattern must match a project file, and an explicit exclude pattern must remove a selected file unless it comes from the configuration file and the command line or the library call gives the include patterns.'
+        'An explicit include pattern and the pattern of a suppress entry must match a project file, and an explicit exclude pattern must remove a selected file unless it comes from the configuration file and the command line or the library call gives the include patterns.'
     ],
     [
         'interpreter-invalid', 'usage',

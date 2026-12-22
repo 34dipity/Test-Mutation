@@ -70,6 +70,10 @@ subtest 'a row answers for its identifier' => sub {
       'a name outside the catalog';
 };
 
+subtest 'the description of an unmatched pattern covers the patterns of suppress' => sub {
+    like Test::Mutation::Message::row('glob-unmatched')->description, qr/\bsuppress\b/, 'the name of the setting';
+};
+
 subtest 'a warning takes the words of a warning alone' => sub {
     is Test::Mutation::Message::warning( 'loaded-around-hook', test => 't/a.t', path => 'lib/A.pm' ),
       't/a.t loads lib/A.pm around the hook and cannot detect its mutants', 'the text with its values';
