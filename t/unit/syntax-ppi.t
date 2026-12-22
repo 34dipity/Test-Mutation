@@ -198,6 +198,45 @@ subtest 'words carry a role and data words are left out' => sub {
       'declarators, hash keys, subscripts, method names, class names, and sub names produce no site';
 };
 
+subtest 'a local is a site of its word, or of the whole statement when nothing is assigned' => sub {
+    my $texts = sub ($code) {
+        return [ map { $_->text } sites_of( $code, 'local' )->@* ];
+    };
+    for my $code (
+        'local $_ = shift;',
+        'local ( $x, $y ) = @_;',
+        'local our $level;',
+        'local $h->{a} .= 1;',
+        'my $old = delete local $h{a};',
+        'for ( local $i; $i < 3; $i++ ) { f() }',
+      )
+    {
+        is $texts->($code), ['local'], "the word alone in $code";
+    }
+    for my $code ( 'local $/;', 'local *STDOUT;', 'local ( $\, $, );', 'local $h->{a}{b};', 'local @h{qw(a b)};' ) {
+        is $texts->("sub f { $code g() }"), [$code], "all of $code";
+    }
+    is $texts->('my %h = ( local => 1, a => $self->local, b => $h{local} );'), [], 'a name is no local';
+
+    my ($site) = sites_of( "\n{\n    local \$/;\n    g();\n}\n", 'local' )->@*;
+    ok $site, 'a local in a block is a site' or return;
+    is $site->scope,            [ 3, 3 ],      'the line of the statement runs the site';
+    is $site->facts->{anchors}, [ [ 7, 12 ] ], 'and the site names its word';
+
+    my %reported = map { $_ => PPI::Element->can($_) } qw(location statement);
+    no warnings 'redefine';
+    {
+        local *PPI::Element::location = sub ($token) {
+            return $token->content eq 'local' ? [ 1, 1, 1, 1, undef ] : $reported{location}->($token);
+        };
+        is $texts->('f(); local $x = 1;'), [], 'a word whose reported place holds other text yields no site';
+    }
+    local *PPI::Element::statement = sub ($element) {
+        return $element->isa('PPI::Token::Word') ? undef : $reported{statement}->($element);
+    };
+    is $texts->('local $x = 1;'), [], 'and neither does a word without a running statement';
+};
+
 subtest 'single-component v-strings are quoted in literal hash keys' => sub {
     my $code = <<'CODE';
 my %tags = (v1 => 'bare', v2_5 => 'underscored', v2.3 => 'dotted', (v4) => 'value', .1.2 => 'leading dot');
