@@ -112,7 +112,7 @@ subtest 'the launcher sends the candidate commit and its archive' => sub {
     ok !-e $directory, 'the copy is removed after the check';
 };
 
-subtest 'the launcher fails with the remote check' => sub {
+subtest 'the launcher rejects a failed remote check' => sub {
     local $ENV{TEST_MUTATION_WINDOWS_COMMAND} = "'$remote' machine --";
     local $ENV{CHECK_EXIT}                    = 7;
     my ( $status, $output, $directory ) = launched();
