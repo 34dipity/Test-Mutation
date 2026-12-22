@@ -1,6 +1,6 @@
 package Test::Mutation::Report::Comparison;
 use v5.36;
-use Types::Standard qw(ArrayRef Dict Enum InstanceOf Maybe);
+use Types::Standard qw(ArrayRef Bool Dict Enum InstanceOf Maybe);
 use Type::Params    qw(signature_for);
 use Test::Mutation::Mutant::Fingerprint;
 use Test::Mutation::Status;
@@ -18,12 +18,26 @@ my $CHANGE = Dict [
 signature_for changes => ( named => [ before => $RESULT, after => $RESULT ], returns => ArrayRef [$CHANGE] );
 
 sub changes ($arg) {
+    my $after    = $arg->after;
+    my $complete = covers_project($after);
+    my %unread   = map { $_->{path} => 1 } $after->problems->@*;
     my @changes;
-    for my $pair ( _pairs( _sites( $arg->before ), _sites( $arg->after ) ) ) {
-        my $change = _change( map { $_ && Test::Mutation::Status::of( $_->{status} ) } $pair->@{qw(before after)} );
-        push @changes, { change => $change, $pair->%* } if defined $change;
+    for my $pair ( _pairs( _sites( $arg->before ), _sites($after) ) ) {
+        my ( $was, $is ) = map { $_ && Test::Mutation::Status::of( $_->{status} ) } $pair->@{qw(before after)};
+        my $change = _change( $was, $is ) or next;
+        $change = 'unmeasured' if !$is && ( !$complete || $unread{ $pair->{before}{mutant}->path } );
+        push @changes, { change => $change, $pair->%* };
     }
     return \@changes;
+}
+
+signature_for covers_project => ( positional => [$RESULT], returns => Bool );
+
+sub covers_project ($result) {
+    return !( keys $result->selection->%*
+        || defined $result->shard
+        || defined $result->interrupted
+        || $result->baseline_failures->@* );
 }
 
 sub _sites ($result) {
@@ -93,5 +107,11 @@ The change is C<new> or C<remaining> for a mutant that the later report leaves u
 It is C<undecided> for a mutant without a verdict in the later report.
 The other words name what became of a mutant that the earlier report left undetected or stopped at a limit.
 They are C<detected>, C<suppressed>, C<removed>, and C<unmeasured>.
+A mutant without a partner counts as C<removed> only when the later report covers its file completely.
+
+=head2 covers_project
+
+True when the report of a run covers the whole project.
+The run then selected no part of the mutants, ended on its own, and passed its original tests.
 
 =cut

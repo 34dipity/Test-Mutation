@@ -67,4 +67,20 @@ subtest 'each pair of statuses names one change' => sub {
     }
 };
 
+subtest 'a report of a part leaves the changes outside it unmeasured' => sub {
+    my $before = report( [ [ 'sub one { $_[0] + 1 }', 'Survived' ] ] );
+    my $become = sub (%facts) { told( $before, report( [ ['1;'] ], %facts ) )->[0][0] };
+    is $become->(), 'removed', 'a report of the whole project shows that the change is gone';
+    is $become->( sources => {} ), 'removed', 'so it does without the file of the change';
+    is $become->( problems => [ { path => 'lib/Other.pm', problem => 'unreadable' } ] ), 'removed',
+      'a problem of another file leaves the change gone';
+    is $become->( problems => [ { path => 'lib/Sample.pm', problem => 'unreadable' } ] ), 'unmeasured',
+      'the report lacks the mutants of a file with a problem';
+    is $become->( selection   => { since => 'main' } ), 'unmeasured', 'it lacks the changes outside the selection';
+    is $become->( shard       => '1/2' ),               'unmeasured', 'it lacks the changes of the other parts';
+    is $become->( interrupted => 'INT' ), 'unmeasured', 'an interrupted run ends before some of its mutants';
+    is $become->( baseline_failures => [ { test => 't/sample.t', output => q{}, errors => q{} } ] ), 'unmeasured',
+      'a run with failing original tests measures no mutant';
+};
+
 done_testing;
