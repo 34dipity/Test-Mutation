@@ -25,11 +25,11 @@ sub addition ($measurement) {
     return $change;
 }
 
-sub confirm (@hints) {
+sub confirm (@arguments) {
     my $result = with_driver_shims(
         sub (@switches) {
             return capture_command(
-                command      => [ $^X, @switches, $script, @hints ],
+                command      => [ $^X, @switches, $script, @arguments ],
                 cwd          => $project,
                 environment  => {%ENV},
                 output_limit => $OUTPUT_LIMIT,
@@ -95,6 +95,17 @@ is addition( result() )->{status}, 'Survived', 'the new result records the misse
 write_file( "$project/t/z.t", $kill );
 is confirm(),                         0, 'the command also runs without a prior measurement';
 is addition( result() )->{tests_run}, 2, 'without a suggestion the normal order visits both tests';
+
+subtest 'the files before the separator narrow the measurement' => sub {
+    write_file( "$project/lib/Untested.pm", "package Untested;\nsub twice { return 2 * \$_[0] }\n1;\n" );
+    is confirm($hint),                           1, 'a whole measurement includes a file that no test covers';
+    is confirm( 'lib/Totals.pm', q{--}, $hint ), 0, 'a measurement of one named file leaves the other files out';
+    my $narrowed = result();
+    is [ addition($narrowed)->@{qw(status by tests_run)} ], [ 'Killed', 't/z.t', 1 ],
+      'the narrowed measurement tries the suggested detector first';
+    is $narrowed->selection, { paths => { 'lib/Totals.pm' => [] } }, 'the report names the files that it covers';
+    unlink "$project/lib/Untested.pm" or die "remove the untested file: $!";
+};
 
 write_file( "$project/t/a.t", qq{print "1..1\\nnot ok 1 - broken original\\n";\n} );
 is confirm($hint), 3, 'an original test failure blocks even a previously detected mutant';

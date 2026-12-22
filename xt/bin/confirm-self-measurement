@@ -7,6 +7,12 @@ use Test::Mutation::CLI      ();
 use Test::Mutation::Select   ();
 use Test::Mutation::Settings ();
 
+my @selected;
+if ( grep { $_ eq q{--} } @ARGV ) {
+    push @selected, shift @ARGV while $ARGV[0] ne q{--};
+    shift @ARGV;
+}
+
 my $detectors = {};
 if (@ARGV) {
     my $config    = Test::Mutation::Settings::of_call( { root => q{.}, cache => 0 } );
@@ -25,5 +31,5 @@ my $observe = sub ( $event, $data ) {
     return;
 };
 
-exit Test::Mutation::CLI::main_with_measurement_observer( $detectors, $observe,
-    '--no-cache', '--format', 'terminal', '--format', 'json', '--min-score', '100' );
+exit Test::Mutation::CLI::main_with_measurement_observer( $detectors, $observe, @selected, '--no-cache', '--format',
+    'terminal', '--format', 'json', '--min-score', '100' );

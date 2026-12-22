@@ -44,7 +44,8 @@ ENTRYPOINT ["sh", "-ec", "\
     git clone --quiet /candidate.bundle /work/project; \
     cd /work/project; \
     if [ \"$1\" != measure ]; then ln -s /opt/mutation local; exec \"$@\"; fi; \
-    set --; \
+    shift; \
+    set -- \"$@\" --; \
     for hint in /hints/*.json; do if [ -f \"$hint\" ]; then set -- \"$@\" \"$hint\"; fi; done; \
     status=0; \
     events=/sys/fs/cgroup/memory.events; \
