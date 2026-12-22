@@ -1,8 +1,13 @@
 use v5.36;
+use Config;
+use Errno ();
+use POSIX ();
 use Test2::V0;
 use Time::HiRes ();
 use lib 't/contract/lib', 't/lib';
+use Capability;
 use PhysicalPath;
+use Raised;
 use Samples;
 
 my $directory = PhysicalPath::temporary();
@@ -22,7 +27,7 @@ subtest 'the file holds one line of JSON for each event of the run' => sub {
     my $listen = Test::Mutation::Report::Events::listener( $path, 'reports/events.jsonl' );
     my %found  = ( mutants => 2, files => 1, tests => 3 );
     is "$found{mutants}, $found{files}, $found{tests}", '2, 1, 3', 'the display prints the counts first';
-    my $began = Time::HiRes::time();
+    local *Time::HiRes::time = sub { return 1_234.567_89 };
     $listen->( 'phase',        { name => 'build', time => 1 } );
     $listen->( 'resolved',     \%found );
     $listen->( 'copy_started', { project => '/project' } );
@@ -31,20 +36,22 @@ subtest 'the file holds one line of JSON for each event of the run' => sub {
     my ($first) = lines_and_times($path);
     is scalar @$first, 4, 'the earlier events come first';
     $listen->( 'tick',           { time => 1 } );
+    $listen->( 'phase',          { name => 'conclude', time => 1 } );
     $listen->( 'finished',       { total => 1, valid => 0, score => undef, counts => { Timeout => 1 } } );
     $listen->( 'finished',       { total => 2, valid => 1, score => 100,   counts => { Killed  => 1 } } );
-    $listen->( 'report_written', { path => 'reports/mutation.json' } );
+    $listen->( 'report_written', { path => "caf\x{e9}/mutation.json" } );
     my ( $lines, $times ) = lines_and_times($path);
-    is scalar( grep { $_ < $began - 1 || $_ > Time::HiRes::time() + 1 } @$times ), 0, 'each line tells its time';
+    is $times, [ (1_234.568) x 8 ], 'each line tells its time in seconds with three decimals';
     is $lines,
       [
         map { "$_\n" } '{"event":"phase","name":"build","time":T}',
         '{"event":"resolved","files":1,"mutants":2,"tests":3,"time":T}',
         '{"event":"copy_started","time":T}',
         '{"event":"phase","name":"baseline","time":T}',
+        '{"event":"phase","name":"conclude","time":T}',
         '{"counts":{"Timeout":1},"event":"finished","time":T,"total":1,"valid":0}',
         '{"counts":{"Killed":1},"event":"finished","score":100,"time":T,"total":2,"valid":1}',
-        '{"event":"report_written","path":"reports/mutation.json","time":T}',
+        qq({"event":"report_written","path":"caf\xc3\xa9/mutation.json","time":T}),
       ],
       'the lines hold the plain facts that have a value';
 };
@@ -78,6 +85,23 @@ subtest 'a line for a test or a mutant holds its verdict without its output or i
           . '"path":"lib/Sample.pm","reason":"time-limit","status":"Timeout","time":T}',
       ],
       'each event has its own facts';
+};
+
+subtest 'a file that takes no line ends the run' => sub {
+    my $path = "$directory/taken";
+    mkdir $path or die "create $path: $!";
+    my $begin   = [ phase => { name => 'baseline' } ];
+    my $refused = Test::Mutation::Report::Events::listener( $path, 'reports/taken' );
+    like Raised::message( sub { $refused->(@$begin) } ), qr{\Acannot write reports/taken: .}, 'no file opens';
+    Capability::has( 'posix-processes', $Config{d_mkfifo}, 'the platform offers no named pipe' ) or return;
+    my $made   = POSIX::mkfifo( "$directory/pipe", oct '600' ) or die "mkfifo: $!";
+    my $opened = sysopen my $reader, "$directory/pipe", POSIX::O_RDONLY | POSIX::O_NONBLOCK or die "open the pipe: $!";
+    my $listen = Test::Mutation::Report::Events::listener( "$directory/pipe", 'reports/pipe' );
+    $listen->(@$begin);
+    close $reader or die "close the pipe: $!";
+    local $SIG{PIPE} = 'IGNORE';
+    my $broken = do { local $! = Errno::EPIPE; "$!" };
+    is Raised::message( sub { $listen->( finished => {} ) } ), "cannot write reports/pipe: $broken", 'a line is lost';
 };
 
 done_testing;
