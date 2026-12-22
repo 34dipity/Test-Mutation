@@ -99,6 +99,26 @@ subtest 'a merge keeps the finish time of each part for inspection' => sub {
       'the result finish fills a missing timestamp and preserves an observation at the epoch';
 };
 
+subtest 'a saved result keeps each fact of its entry' => sub {
+    my $other  = Test::Mutation::Settings::of_call( { root => File::Temp::tempdir( CLEANUP => 1 ) } );
+    my $sample = Samples::result( statuses => [qw(Timeout NoCoverage Killed)] );
+    my ( $ended, $unreached ) = $sample->entries->@*;
+    my $facts    = { test => 't/a.t', served => 1, load_failed => 0, bypassed => 0, syntax => undef };
+    my @attempts = ( [ { result => 'timeout', $facts->%* } ], [ { result => 'pass', $facts->%* } ] );
+    $ended = { $ended->%*, observations => \@attempts };
+    my $result  = Test::Mutation::Result->new( $sample->%*, entries => [ $ended, $unreached ], finished => 8 );
+    my @mutants = map { $_->{mutant} } $ended, $unreached;
+    my $dates   = { $mutants[0]->id => 7 };
+    Test::Mutation::Store::History::record( $other, $result, 1, { completed => 9, measured => $dates } );
+    my $saved = Test::Mutation::Store::History::entries( $other, { $file => $source }, \@mutants );
+    is $saved,
+      {
+        $mutants[0]->id => { $ended->%*,     finished => 7 },
+        $mutants[1]->id => { $unreached->%*, finished => 8 }
+      },
+      'the reason, the detail and both attempts are there beside the finish time';
+};
+
 subtest 'each merged mutant uses the latest eligible observation of its own source' => sub {
     my $other   = Test::Mutation::Settings::of_call( { root => File::Temp::tempdir( CLEANUP => 1 ) } );
     my $checked = Samples::result( statuses => [qw(Killed Survived Killed)], finished => 120 );
