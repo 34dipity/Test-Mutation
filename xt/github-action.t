@@ -120,8 +120,10 @@ subtest 'GitHub tries the action only after a change of its files' => sub {
     is $workflow->{on}, { pull_request => { paths => [ 'action.yml', 'xt/bin/install-and-measure', $path ] } },
       'another change starts no job';
     my ( $job, @others ) = values $workflow->{jobs}->%*;
-    is [ $job->@{qw(runs-on timeout-minutes)}, $job->{steps}[-1]{uses}, @others ], [ 'ubuntu-24.04', 10, './' ],
-      'one short job runs the action of its commit';
+    is $job->{strategy}, { 'fail-fast' => 'false', matrix => { runner => [qw(ubuntu-24.04 macos-15 windows-2025)] } },
+      'each system that the guide names has its own job';
+    is [ $job->@{qw(runs-on timeout-minutes)}, $job->{steps}[-1]{uses}, @others ],
+      [ '${{ matrix.runner }}', 15, './' ], 'and a short job runs the action of its commit';
 };
 
 subtest 'the guide shows a workflow with the action and explains each input' => sub {
