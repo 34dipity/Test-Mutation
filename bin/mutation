@@ -528,7 +528,7 @@ The report schema uses C<RuntimeError>.
 
 =item C<Ignored>
 
-A comment suppressed the mutant, or it compiles to code that the run measured already.
+A comment or the setting suppress covers the mutant, or it compiles to code that the run measured already.
 The report schema uses C<Ignored>.
 
 =item C<Pending>
@@ -1048,8 +1048,8 @@ A mutant of a report file ends before it starts.
 
 =item C<suppressions-invalid>
 
-C<invalid suppression comments: {list}>
-Comments of the analyzed files break the grammar of the suppression comments or suppress no mutant.
+C<invalid suppressions: {list}>
+Comments of the analyzed files break the grammar of the suppression comments, or a comment or an entry of the setting suppress covers no mutant.
 
 =item C<suppression-malformed>
 
@@ -1085,6 +1085,11 @@ The statement after a comment that suppresses a subroutine is no named subroutin
 
 C<{path}:{line}: "{comment}" suppresses no mutant>
 A suppression comment covers no mutant that a mutator of the tool makes.
+
+=item C<suppression-entry-unused>
+
+C<{setting} "{entry}" suppresses no mutant>
+An entry of the setting suppress covers no mutant that a mutator of the tool makes in the files of its glob.
 
 =item C<suppression-names-missing>
 
