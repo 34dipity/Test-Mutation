@@ -12,6 +12,7 @@ use Test::Mutation::Tree;
 use Test::Mutation::Launch;
 use Test::Mutation::Project;
 use Test::Mutation::Setting;
+use Test::Mutation::Suppression;
 
 our $VERSION = '0.001';
 
@@ -41,6 +42,7 @@ my $SWITCH     = _type( 'Switch',     Str );
 my $REVISION   = _type( 'Revision',   Str );
 my $IDENTIFIER = _type( 'Identifier', Str );
 my $MUTATOR    = _type( 'Mutator',    Str );
+my $SUPPRESSED = _type( 'Suppressed', Str, sub { defined Test::Mutation::Suppression::entry($_) } );
 
 # A type of numbers gives the number of the text, and the configuration file writes each type with the kinds of TOML here.
 my %NUMBER = map { $_ => 1 } qw(Count Positive Percent);
@@ -200,6 +202,12 @@ my @ROWS = (
         'true or false',
         sub { 1 },
         'on', 'mutators', 'Leave out the mutants that compile to the code of the original'
+    ],
+    [
+        'suppress', undef, 'list', $SUPPRESSED, 'ENTRY',
+        'a list of entries GLOB (MUTATOR, ...): REASON',
+        sub { [] },
+        'none', 'mutators', 'Suppress the mutants of files, as GLOB (MUTATOR, ...): REASON; repeatable'
     ],
     [
         'suppress-require-names', undef, 'flag', $BOOLEAN, undef,

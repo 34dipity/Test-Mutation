@@ -2,8 +2,10 @@ use v5.36;
 use Test2::V0;
 use File::Temp ();
 use lib 't/lib', 't/e2e/lib';
+use PhysicalPath;
 use Fixture ();
 use Gate;
+use Raised;
 use Test::Mutation;
 use Test::Mutation::Mutant;
 use Test::Mutation::Settings;
@@ -284,6 +286,26 @@ subtest 'a directive counts as used when it covers one of the mutants' => sub {
     my @others    = ( mutant( 2, 'arithmetic' ), mutant( 7, 'comparison-boundary' ) );
     is [ map { $used->( $directive, $_ ) } [], \@others, [ @others, mutant( 9, 'logical' ) ] ], [ 0, 0, 1 ],
       'no mutant, the mutants of other mutators, and one that it covers';
+};
+
+subtest 'the setting suppress takes entries of this form alone' => sub {
+    my ($setting) = grep { $_->name eq 'suppress' } Test::Mutation::Settings::rows()->@*;
+    ok $setting, 'the row of the setting' or return;
+    my $directory = PhysicalPath::temporary();
+    my $entries   = sub (%given) {
+        return Test::Mutation::Settings::of_call( { root => $directory, %given } )->suppress;
+    };
+    is $entries->(), [], 'no entry by default';
+    my @given = ( 'lib/A.pm (logical): the first', 'lib/**/*.pm (arithmetic, logical): the second' );
+    is $entries->( suppress => \@given ), \@given, 'the entries of a call';
+    is Raised::error( sub { $entries->( suppress => [ @given, 'lib/B.pm' ] ) } ),
+      [
+        'usage', 'setting-invalid',
+        "suppress takes a list of entries GLOB (MUTATOR, ...): REASON, not [$given[0], $given[1], lib/B.pm]"
+      ],
+      'an entry without its mutators and its reason';
+    Fixture::write_file( "$directory/mutation.toml", qq{suppress = ["$given[1]"]\n} );
+    is $entries->(), [ $given[1] ], 'the entry of the configuration file';
 };
 
 sub unwired ( $attributes, $analyze ) {

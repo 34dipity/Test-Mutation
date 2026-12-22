@@ -37,6 +37,7 @@ has profile          => ( is => 'ro', isa => $TYPE{profile},          required =
 has enable           => ( is => 'ro', isa => $TYPE{enable},           required => 1 );
 has disable          => ( is => 'ro', isa => $TYPE{disable},          required => 1 );
 has equivalence      => ( is => 'ro', isa => $TYPE{equivalence},      required => 1 );
+has suppress         => ( is => 'ro', isa => $TYPE{suppress},         required => 1 );
 has coverage         => ( is => 'ro', isa => $TYPE{coverage},         required => 1 );
 has timeout_factor   => ( is => 'ro', isa => $TYPE{timeout_factor},   required => 1 );
 has timeout_floor    => ( is => 'ro', isa => $TYPE{timeout_floor},    required => 1 );
@@ -150,6 +151,11 @@ The mutator profile and the names added to or removed from it.
 
 Whether the run compares the compiled code of an undetected mutant with the original.
 A mutant that compiles to the same code is ignored, and so is a mutant with the code of an earlier undetected mutant.
+
+=head2 suppress
+
+The entries that suppress mutants without a comment in the source.
+Each one names files by a glob, mutators, and a reason, in the form that L<Test::Mutation::Suppression/entry> reads.
 
 =head2 suppress_require_names, suppress_require_reason
 
