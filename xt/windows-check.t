@@ -78,16 +78,14 @@ write_file( "$project/draft",  "untracked\n" );
 my $remote = write_file( "$scratch/remote command", <<'SH' );
 #!/bin/sh
 set -eu
+trap 'echo stopped >> "$CHECK_LOG"; exit 143' TERM
 {
     pwd
     printf '%s\n' "$@"
     git ls-files --cached --others --exclude-standard | LC_ALL=C sort
     cat source
 } > "$CHECK_LOG"
-if [ -n "${CHECK_WAIT:-}" ]; then
-    trap 'echo stopped >> "$CHECK_LOG"; exit 143' TERM
-    while :; do sleep 0.1; done
-fi
+while [ -n "${CHECK_WAIT:-}" ]; do sleep 0.1; done
 exit "${CHECK_EXIT:-0}"
 SH
 chmod oct '755', $remote or die "make the remote command executable: $!";
@@ -152,12 +150,12 @@ subtest 'a stopped launcher stops the remote command' => sub {
         exec $^X, $check or die "start the launcher: $!";
     }
     ok $logged->('committed'), 'the remote command runs';
-    my ($directory) = split /\n/, Test::Mutation::Source::read_bytes( $ENV{CHECK_LOG} );
     kill TERM => $pid;
     waitpid $pid, 0;
     isnt $?, 0, 'the stopped launcher fails';
     ok $logged->('stopped'), 'the remote command receives the signal';
-    ok !-e $directory,       'the copy is removed after the signal';
+    my ($directory) = split /\n/, Test::Mutation::Source::read_bytes( $ENV{CHECK_LOG} );
+    ok !-e $directory, 'the copy is removed after the signal';
 };
 
 done_testing;
