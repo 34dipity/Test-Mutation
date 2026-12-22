@@ -213,43 +213,54 @@ PERL
     is [ $found->@{qw(status by tests_run)} ], [ 'Killed', 't/a.t', 1 ], 'the test that received the change decides';
 };
 
-subtest 'cache use, shards, and named reruns keep ordinary detector order' => sub {
+subtest 'cache use and a named rerun keep ordinary detector order' => sub {
     my $root = project( 't/a.t' => $strong, 't/z.t' => $strong );
     my $id   = arithmetic_id( config($root) );
-    for my $settings ( { cache => 1 }, { shard => '1/1' }, { mutant => [$id] } ) {
+    for my $settings ( { cache => 1 }, { mutant => [$id] } ) {
         my $result =
           measure( config( $root, %$settings ), { detector_hints => { $id => 't/z.t' } } );
         is entry( $result, $id )->{by}, 't/a.t', 'the first covering test decides with ' . ( keys %$settings )[0];
-    }
-    my $scope    = config($root);
-    my $selected = Test::Mutation::Select::resolve( config => $scope, identifiers => [$id] );
-    for my $filter ( { paths => { 'lib/Number.pm' => [] } }, { selection => $selected } ) {
-        my $result = measure( $scope, { %$filter, detector_hints => { $id => 't/z.t' } } );
-        is entry( $result, $id )->{by}, 't/a.t', 'an explicit source or preselected inventory keeps the ordinary order';
     }
     my $empty =
       measure( config( $root, cache => 1, undetected => 1 ), { detector_hints => { $id => 't/z.t' } } );
     is $empty->entries, [], 'an empty historical selection stays empty';
 };
 
-subtest 'a revision filter keeps ordinary covering test order' => sub {
-    my $null = File::Spec->devnull;
-    Capability::need( 'git', length qx{git --version 2>"$null"}, 'the selection needs Git' );
-    my $root = project( 't/a.t' => $strong, 't/z.t' => $strong );
-    my @git  = (
-        'git',                             '-C', $root,            '-c',
-        'core.hooksPath=/dev/null',        '-c', 'user.name=Test', '-c',
-        'user.email=test@example.invalid', '-c', 'commit.gpgsign=false'
-    );
-    system( @git, 'init', '-q' ) == 0  or die 'git init failed';
-    system( @git, 'add',  'lib' ) == 0 or die 'git add failed';
-    system( @git, 'commit', '-qm', 'fixture' ) == 0 or die 'git commit failed';
-    my $file = "$root/lib/Number.pm";
-    write_file( $file, Test::Mutation::Source::read_bytes($file) =~ s/return /return  /r );
-    my $config = config( $root, since => 'HEAD' );
-    my $id     = arithmetic_id($config);
-    my $result = measure( $config, { detector_hints => { $id => 't/z.t' } } );
-    is entry( $result, $id )->{by}, 't/a.t', 'the ordinary test detected the change on the selected line';
+subtest 'a narrowed run tries the suggested detector first' => sub {
+    my $root     = project( 't/a.t' => $strong, 't/z.t' => $strong );
+    my $scope    = config($root);
+    my $id       = arithmetic_id($scope);
+    my $selected = Test::Mutation::Select::resolve( config => $scope, identifiers => [$id] );
+    for my $case (
+        [ 'a shard',                 config( $root, shard => '1/1' ), {} ],
+        [ 'an explicit source',      $scope, { paths     => { 'lib/Number.pm' => [] } } ],
+        [ 'a preselected inventory', $scope, { selection => $selected } ],
+      )
+    {
+        my ( $filter, $config, $options ) = @$case;
+        my $result = measure( $config, { %$options, detector_hints => { $id => 't/z.t' } } );
+        is [ entry( $result, $id )->@{qw(status by tests_run)} ], [ 'Killed', 't/z.t', 1 ],
+          "$filter keeps the suggestion";
+    }
+
+    subtest 'the lines changed since a revision' => sub {
+        my $null = File::Spec->devnull;
+        Capability::need( 'git', length qx{git --version 2>"$null"}, 'the selection needs Git' );
+        my @git = (
+            'git',                             '-C', $root,            '-c',
+            'core.hooksPath=/dev/null',        '-c', 'user.name=Test', '-c',
+            'user.email=test@example.invalid', '-c', 'commit.gpgsign=false'
+        );
+        system( @git, 'init', '-q' ) == 0  or die 'git init failed';
+        system( @git, 'add',  'lib' ) == 0 or die 'git add failed';
+        system( @git, 'commit', '-qm', 'fixture' ) == 0 or die 'git commit failed';
+        my $file = "$root/lib/Number.pm";
+        write_file( $file, Test::Mutation::Source::read_bytes($file) =~ s/return /return  /r );
+        my $config  = config( $root, since => 'HEAD' );
+        my $changed = arithmetic_id($config);
+        my $result  = measure( $config, { detector_hints => { $changed => 't/z.t' } } );
+        is entry( $result, $changed )->{by}, 't/z.t', 'the suggested test detected the change on the selected line';
+    };
 };
 
 subtest 'the restored original must pass before an in-place detector decides' => sub {
