@@ -27,10 +27,8 @@ else
 	for path in "$@"; do
 		shift
 		path=${path#"${root}/"}
-		case ${path} in
-		-* | /*) usage ;;
-		*) test -f "${path%%:*}" || usage ;;
-		esac
+		kind=$(git cat-file -t "HEAD:${path%%:*}" 2>/dev/null) || usage
+		test "${kind}" = blob || usage
 		set -- "$@" "${path}"
 	done
 	if [ -n "${base}" ]; then

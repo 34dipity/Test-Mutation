@@ -38,6 +38,17 @@ subtest 'the native check tests the installed driver and installs the archive' =
     isnt $changed,                                             $locked, 'another snapshot gets its own modules';
 };
 
+subtest 'the native check rejects other bytes and installs the ones that it verified' => sub {
+    my $directory = PhysicalPath::temporary();
+    my $archive   = write_file( "$directory/sent/Test-Mutation-0.001.tar.gz", 'candidate' );
+    my $digest    = Digest::SHA::sha256_hex('candidate');
+    my $refused   = dies { WindowsCheck::received( $archive, Digest::SHA::sha256_hex('another'), $directory ) };
+    is $refused, "the received archive has the SHA-256 $digest\n", 'an archive with another digest stops the check';
+    my $kept = WindowsCheck::received( $archive, $digest, $directory );
+    write_file( $archive, 'another' );
+    is Test::Mutation::Source::read_bytes($kept), 'candidate', 'a later transfer leaves the kept archive alone';
+};
+
 subtest 'every native test belongs to the Windows check' => sub {
     my @tests = Library::tests('t')->@*;
     my @native =
@@ -128,7 +139,9 @@ subtest 'the launcher needs a command' => sub {
         delete local $ENV{TEST_MUTATION_WINDOWS_COMMAND} if !defined $unset;
         my ( $status, $output, @log ) = launched();
         isnt $status, 0, 'a check without a machine fails';
-        like $output, qr/\ATEST_MUTATION_WINDOWS_COMMAND must name a command/, 'the message names the variable';
+        like $output,
+          qr/\ATEST_MUTATION_WINDOWS_COMMAND must name a command that .* to a new directory on a Windows machine/,
+          'the message names the variable and the task of the command';
         is \@log, [], 'nothing ran';
     }
 };
