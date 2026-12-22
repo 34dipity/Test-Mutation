@@ -39,4 +39,33 @@ subtest 'the log holds one result for each undetected change and each timeout' =
     is $run->{columnKind}, 'unicodeCodePoints', 'a column counts characters';
 };
 
+subtest 'the log describes the rule of each result and the root of the paths' => sub {
+    my $result = Samples::result( statuses => [qw(Survived Survived Survived)] );
+    for my $entry ( $result->entries->@[ 0, 2 ] ) {
+        $entry->{mutant} = Test::Mutation::Mutant->new( $entry->{mutant}->%*, mutator => 'later-mutator' );
+    }
+    my $log = JSON::PP->new->decode( Test::Mutation::Report::Sarif::render($result) );
+    is $log->{'$schema'}, 'https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json',
+      'the log names its schema';
+    my ($run) = $log->{runs}->@*;
+    is $run->{originalUriBaseIds},
+      { PROJECTROOT => { description => { text => 'The root directory of the project.' } } },
+      'the base of the paths has a description and no place on the disk';
+    my $help = join q{ }, 'Run mutation show with the identifier in the message to see the change.',
+      'Add a test that fails with the change.',
+      'If the change keeps the behavior, suppress it with a ## no mutate comment and its reason.';
+    my $rule = sub ( $id, $text ) {
+        my $full = "$text A result is a change that no test detected.";
+        my %text = ( shortDescription => $text, fullDescription => $full, help => $help );
+        return { id => $id, map { $_ => { text => $text{$_} } } keys %text };
+    };
+    is $run->{tool}{driver}{rules},
+      [
+        $rule->( 'arithmetic',    'Replaces an arithmetic operator with its counterpart.' ),
+        $rule->( 'later-mutator', 'Applies a mutator that this version does not describe.' ),
+      ],
+      'the rules have the names and the descriptions of the mutators in the results';
+    is [ map { $_->{ruleIndex} } $run->{results}->@* ], [ 1, 0, 1 ], 'each result points at its rule';
+};
+
 done_testing;
