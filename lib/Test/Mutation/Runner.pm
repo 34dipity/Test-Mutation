@@ -1575,18 +1575,18 @@ sub _measurement_jobs ( $run, $mutants, $baseline, $cache, $entries ) {
       ? grep { !$entries->{ $_->id } && !$cache->{records}{ $_->id } } @$mutants
       : ();
     my $sites = @moved ? _site_records( $cache, [ List::Util::uniq( map { $_->path } @moved ) ] ) : {};
-    return sub {
-        while ( $position < @$mutants ) {
-            my $mutant = $mutants->[ $position++ ];
-            next if $entries->{ $mutant->id };
-            my $tests = $tests_for->($mutant);
-            my $hint  = _eligible_detector( $run->{rules}, $tests,
-                scalar _suggested_detector( $run, $cache, $mutant, $tests, $sites ) );
-            my $job = _fresh_job( $mutant, $tests );
-            $job->{detector} = $hint if defined $hint;
-            return $job;
+    return sub ( $mutant = undef ) {
+        while ( !defined $mutant && $position < @$mutants ) {
+            my $next = $mutants->[ $position++ ];
+            $mutant = $next unless $entries->{ $next->id };
         }
-        return;
+        return unless defined $mutant;
+        my $tests = $tests_for->($mutant);
+        my $hint  = _eligible_detector( $run->{rules}, $tests,
+            scalar _suggested_detector( $run, $cache, $mutant, $tests, $sites ) );
+        my $job = _fresh_job( $mutant, $tests );
+        $job->{detector} = $hint if defined $hint;
+        return $job;
     };
 }
 
@@ -1787,15 +1787,14 @@ sub _spread_jobs ( $schedule, $rules, $inventory ) {
         my @idle = grep { $idle->($_) } keys %waiting;
         while ( !@idle && ( my $job = $inventory->() ) ) {
             my $test = $job->{detector} // $job->{tests}[0];
-            return $job unless defined $test;
-            push $waiting{$test}->@*, { place => ++$drawn, job => $job };
-            push @idle, $test if $idle->($test);
+            return $job if !defined $test || $idle->($test);
+            push $waiting{$test}->@*, { place => ++$drawn, mutant => $job->{mutant} };
         }
         my ($test) = sort { $waiting{$a}[0]{place} <=> $waiting{$b}[0]{place} } @idle ? @idle : keys %waiting;
         return unless defined $test;
         my $next = shift $waiting{$test}->@*;
         delete $waiting{$test} unless $waiting{$test}->@*;
-        return $next->{job};
+        return $inventory->( $next->{mutant} );
     };
 }
 

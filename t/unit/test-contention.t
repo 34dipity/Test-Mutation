@@ -1,5 +1,7 @@
 use v5.36;
 use Test2::V0;
+use List::Util   qw(max);
+use Scalar::Util qw(weaken);
 use Test::Mutation::Interrupted;
 use Test::Mutation::Message;
 use Test::Mutation::Runner;
@@ -147,9 +149,17 @@ subtest 'the scheduler remembers both allowed and blocked pairs of test paths' =
 sub scheduled ( $workers, $rules, $first_tests, $interrupted_after = @$first_tests + 1 ) {
     my $config  = Test::Mutation::Settings::of_call( { root => copy_of('calc') } );
     my $mutants = Test::Mutation::Select::resolve( config => $config )->mutants;
-    my %place = map { $mutants->[$_]->id => $_ } keys @$mutants;
-    my @jobs  = map { Test::Mutation::Runner::_fresh_job( $mutants->[$_], [ $first_tests->[$_] ] ) } keys @$first_tests;
-    my @started;
+    my %place   = map { $mutants->[$_]->id => $_ } keys @$mutants;
+    my ( $drawn, $prepared, @started, @jobs ) = ( 0, 0 );
+    my $inventory = sub ( $waited = undef ) {
+        my $at = defined $waited ? $place{ $waited->id } : $drawn++;
+        return if $at >= @$first_tests;
+        my $job = Test::Mutation::Runner::_fresh_job( $mutants->[$at], [ $first_tests->[$at] ] );
+        push @jobs, $job;
+        weaken $jobs[-1];
+        $prepared = max( $prepared, scalar grep { defined } @jobs );
+        return $job;
+    };
     no warnings 'redefine';
     local *Test::Mutation::Runner::_start_job =
       sub ( $run, $job, $baseline ) { return test_task( $job->{tests}[0], job => $job ) };
@@ -173,8 +183,9 @@ sub scheduled ( $workers, $rules, $first_tests, $interrupted_after = @$first_tes
     };
     my $run     = { jobs => $workers, rules => $rules, stats => {}, listener => sub { return } };
     my $entries = {};
-    Test::Mutation::Runner::_execute_jobs( $run, {}, sub { return shift @jobs }, $entries, undef );
+    Test::Mutation::Runner::_execute_jobs( $run, {}, $inventory, $entries, undef );
     return {
+        prepared => $prepared,
         started  => \@started,
         statuses => [ map { $entries->{ $mutants->[$_]->id }{status} } keys @$first_tests ]
     };
@@ -193,6 +204,12 @@ subtest 'a mutant whose first test already runs lets a later mutant start before
     is start_order( 1, undef, qw(a.t a.t b.t a.t) ), [ 0 .. 3 ], 'one worker keeps the order of the inventory';
     is start_order( 2, { par => [ { seq => [qw(a.t b.t)] }, 'c.t' ] }, qw(a.t b.t c.t) ), [ 0, 2, 1 ],
       'a mutant whose test may not run beside the active test waits as well';
+};
+
+subtest 'a mutant that waits for its first test keeps no prepared job' => sub {
+    my $run = scheduled( 2, undef, [ ('a.t') x 9, 'b.t' ] );
+    is $run->{started},  [ 0, 9, 1 .. 8 ], 'the last mutant starts while eight others wait';
+    is $run->{prepared}, 2,                'two workers have at most two prepared jobs';
 };
 
 subtest 'an interrupted run reports each mutant that waits for its first test as pending' => sub {
