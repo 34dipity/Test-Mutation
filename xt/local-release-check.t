@@ -47,6 +47,7 @@ case "$*" in
     *) exit 2 ;;
 esac
 SH
+tool( 'uname', "echo \"\${CHECK_HOST:-Darwin}\"\n" );
 
 write_file( "$project/source", "tracked\n" );
 my @git = (
@@ -130,6 +131,12 @@ subtest 'the recording command rejects a failed release gate' => sub {
     isnt $failed->[0], 0, 'a failed gate fails the command';
     like $failed->[1],   qr/state=failure\b/, 'a failure supersedes any earlier success';
     unlike $failed->[1], qr/state=success\b/, 'a failed gate cannot record success';
+};
+subtest 'the recording command rejects a host that cannot install the archive on macOS' => sub {
+    local $ENV{CHECK_HOST} = 'Linux';
+    my $refused = record();
+    isnt $refused->[0], 0,   'another host cannot record a release check';
+    is $refused->[1],   q{}, 'and it starts no gate and changes no status';
 };
 subtest 'the pre-push gate checks the same clean commit on every interpreter' => sub {
     my $task = TOML::Tiny::from_toml( Test::Mutation::Source::read_bytes('mise.toml') )->{tasks}{'check-ci'}{run};
