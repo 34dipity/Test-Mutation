@@ -71,4 +71,32 @@ subtest 'an entry with an unknown mutator or without a selected file ends the se
     }
 };
 
+subtest 'an entry that covers no mutant ends the selection together with the broken comments' => sub {
+    my $told = sub ( $entries, %choice ) {
+        return Raised::message( sub { selected( $entries, %choice ) } );
+    };
+    my @used = ( 'lib/A.pm (arithmetic)', 'lib/A.pm (number-literal)', 'lib/Old/C.pm (arithmetic)' );
+    is $told->( [ map { "$_: used" } @used, 'lib/**/*.pm (arithmetic, regex-anchor)' ] ), undef,
+      "each entry covers a mutant, in $_"
+      for 'a new analysis', 'the stored analysis';
+    my $idle   = 'lib/Old/*.pm (regex-anchor): idle';
+    my $unused = qq{suppress "$idle" suppresses no mutant};
+    is $told->( [$idle], operands => ['lib/Old/B.pm'] ),                   undef, 'a run without one file of the entry';
+    is $told->( [$idle], changed  => { 'lib/Old/C.pm' => [ [ 2, 2 ] ] } ), undef, 'a run of the changed lines';
+    is $told->( [$idle], baseline_only => 1 ),                             undef, 'a run of the unmodified tests';
+    is $told->( [$idle], operands => ['lib/Old'] ), "invalid suppressions: $unused", 'a run of all files of the entry';
+    write_file( "$project/other.toml", qq{suppress = ["$idle"]\n} );
+    my %other = ( config => 'other.toml' );
+    is $told->( undef, settings => \%other ), "invalid suppressions: other.toml: $unused", 'the configuration file';
+    is $told->( undef, settings => { %other, source => ['lib/Old/B.pm'] } ), undef, 'files that a later layer chooses';
+    write_file( "$project/lib/Old/D.pm", "package Old::D;\r1;\n" );
+    is $told->( [$idle] ), undef, 'a file without an analysis';
+    write_file( "$project/lib/Old/D.pm", "package Old::D;\n## use mutate\n1;\n" );
+    is $told->( [ 'lib/A.pm (logical): two', $idle ] ),
+      join( '; ',
+        'invalid suppressions: lib/Old/D.pm:2: ## use mutate ends no open block',
+        'suppress "lib/A.pm (logical): two" suppresses no mutant', $unused ),
+      'every broken comment and every unused entry';
+};
+
 done_testing;

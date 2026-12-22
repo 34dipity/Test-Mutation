@@ -1,7 +1,7 @@
 package Test::Mutation::Store::Analysis;
 use v5.36;
 use Cpanel::JSON::XS ();
-use Types::Standard  qw(ArrayRef Dict HashRef InstanceOf Int Maybe Str Tuple Undef);
+use Types::Standard  qw(ArrayRef Dict HashRef InstanceOf Int Maybe Optional Str Tuple Undef);
 use Type::Params     qw(signature_for);
 use Test::Mutation::Mutant;
 use Test::Mutation::Store;
@@ -15,6 +15,7 @@ my $FILE = Dict [
     left_out => Int,
     rejected => ArrayRef [Rejected],
     refusals => ArrayRef [Refusal],
+    used     => Optional [ ArrayRef [Str] ],
     mutants  => ArrayRef [ InstanceOf ['Test::Mutation::Mutant'] ]
 ];
 

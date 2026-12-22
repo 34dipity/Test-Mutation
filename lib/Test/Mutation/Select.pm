@@ -443,6 +443,18 @@ sub _files_chosen_after_entries ($config) {
     return ( grep { _chosen_later( $config->layer_of, $_, 'suppress' ) } qw(source source-exclude) ) ? 1 : 0;
 }
 
+sub _unused_entries ( $config, $entries, $used ) {
+    my @unused;
+    for my $entry (@$entries) {
+        my $text = $entry->{directive}{text};
+        push @unused, $text if !grep { !$used->{$_} || $used->{$_}{$text} } keys $entry->{files}->%*;
+    }
+    return if !@unused || _files_chosen_after_entries($config);
+    my $setting = $config->specified->{suppress};
+    return
+      map { Test::Mutation::Message::text_of( 'suppression-entry-unused', setting => $setting, entry => $_ ) } @unused;
+}
+
 sub _directives_for ( $entries, $path ) {
     return [ map { $_->{directive} } grep { $_->{files}{$path} } @$entries ];
 }
@@ -479,13 +491,14 @@ sub _analysis ( $config, $files, $mutators, $options ) {
     my ( $paths, $changed ) = $options->@{qw(paths changed)};
     my %wanted  = map { $_         => 1 } $options->{prefixes}->@*;
     my %lengths = map { length($_) => 1 } keys %wanted;
-    my ( %sources, %left_out, @mutants, @problems, @rejected, @refusals );
+    my ( %sources, %left_out, %used, @mutants, @problems, @rejected, @refusals );
     my $visit = sub ( $path, $source, $file ) {
         push @refusals, $file->{refusals}->@*;
         if ( defined $file->{problem} ) {
             push @problems, { path => $path, problem => $file->{problem} };
             return;
         }
+        $used{$path} = { map { $_ => 1 } ( $file->{used} || [] )->@* };
         my ( $candidates, $refused ) = $file->@{qw(mutants rejected)};
         if (%wanted) {
             $refused    = [];
@@ -509,8 +522,8 @@ sub _analysis ( $config, $files, $mutators, $options ) {
     my $digests = _read_sources( $config, $files, $mutators, $options, \%sources, $visit );
 
     # A run with a broken comment would measure other mutants than the comments ask for, so it measures none.
-    Test::Mutation::Error::raise( 'suppressions-invalid', list => join q{; }, map { $_->{text} } @refusals )
-      if @refusals;
+    my @invalid = ( ( map { $_->{text} } @refusals ), _unused_entries( $config, $options->{entries}, \%used ) );
+    Test::Mutation::Error::raise( 'suppressions-invalid', list => join q{; }, @invalid ) if @invalid;
     return {
         sources    => \%sources,
         mutants    => \@mutants,
@@ -572,12 +585,14 @@ sub _analyze_file ( $config, $source, $directives, $rules ) {
             perl     => $rules->{perl}
         );
     } $rules->{mutators}->@*;
+    my $mutants = [ map { $_->{mutants}->@* } $generated, $judged ];
     $file->{mutants}  = $generated->{mutants};
     $file->{rejected} = $generated->{rejected};
+    $file->{used}     = [ map { $_->{text} } grep { Test::Mutation::Suppression::used( $_, $mutants ) } @$directives ];
     $file->{refusals} = Test::Mutation::Suppression::refusals(
         path           => $source->path,
         suppression    => $comments,
-        mutants        => [ map { $_->{mutants}->@* } $generated, $judged ],
+        mutants        => $mutants,
         require_names  => $config->suppress_require_names,
         require_reason => $config->suppress_require_reason,
     );

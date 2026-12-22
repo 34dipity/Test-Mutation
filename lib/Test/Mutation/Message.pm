@@ -273,9 +273,10 @@ my @ROWS = (
         'A mutant of a report file ends before it starts.'
     ],
     [
-        'suppressions-invalid', 'usage',
-        'invalid suppression comments: {list}',
-        'Comments of the analyzed files break the grammar of the suppression comments or suppress no mutant.'
+        'suppressions-invalid',
+        'usage',
+        'invalid suppressions: {list}',
+        'Comments of the analyzed files break the grammar of the suppression comments, or a comment or an entry of the setting suppress covers no mutant.'
     ],
     [
         'suppression-malformed', 'usage',
@@ -311,6 +312,12 @@ my @ROWS = (
         'suppression-unused', 'usage',
         '{path}:{line}: "{comment}" suppresses no mutant',
         'A suppression comment covers no mutant that a mutator of the tool makes.'
+    ],
+    [
+        'suppression-entry-unused',
+        'usage',
+        '{setting} "{entry}" suppresses no mutant',
+        'An entry of the setting suppress covers no mutant that a mutator of the tool makes in the files of its glob.'
     ],
     [
         'suppression-names-missing',
