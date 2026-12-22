@@ -9,14 +9,17 @@ use Test::Mutation::Types qw(Directive Refusal Suppression);
 our $VERSION = '0.001';
 
 # A comment that resembles a directive must have the canonical form, so a misspelt directive never suppresses in silence.
-my $CANDIDATE = qr/\A\s*[#]+\s*(?:no|use)\s*mutat/i;
-my $VERB      = qr/[#][#][ ](no|use)[ ]mutate([ ]sub)?/;
-my $NAMES     = qr/(?:[ ][(]([a-z-]+(?:,[ ][a-z-]+)*)[)])?/;
-my $REASON    = qr/(?:[:][ ](.+))?/;
-my $CANONICAL = qr/\A$VERB$NAMES$REASON\z/;
-my %KNOWN     = map { $_->name => 1 } Test::Mutation::Mutator::Catalog::mutators()->@*;
+my $CANDIDATE  = qr/\A\s*[#]+\s*(?:no|use)\s*mutat/i;
+my $VERB       = qr/[#][#][ ](no|use)[ ]mutate([ ]sub)?/;
+my $LIST       = qr/[a-z-]+(?:,[ ][a-z-]+)*/;
+my $NAMES      = qr/(?:[ ][(]($LIST)[)])?/;
+my $REASON     = qr/(?:[:][ ](.+))?/;
+my $CANONICAL  = qr/\A$VERB$NAMES$REASON\z/;
+my $CONFIGURED = qr/\A(.+?)[ ][(]($LIST)[)][:][ ](\S.*)\z/;
+my %KNOWN      = map { $_->name => 1 } Test::Mutation::Mutator::Catalog::mutators()->@*;
 
-my $COMMENT = Dict [ line => Int, own => Bool, text => Str, routine => Maybe [ Tuple [ Int, Int ] ] ];
+my $COMMENT = Dict [ line    => Int, own => Bool, text => Str, routine => Maybe [ Tuple [ Int, Int ] ] ];
+my $ENTRY   = Dict [ pattern => Str, directive => Directive ];
 
 signature_for parse => ( named => [ path => Str, comments => ArrayRef [$COMMENT] ], returns => Suppression );
 
@@ -92,6 +95,18 @@ sub _placed ( $verb, $sub, $list, $reason, $own ) {
 
 sub _refusal ( $line, $id, $text ) {
     return { line => $line, id => $id, text => $text };
+}
+
+signature_for entry => ( positional => [Str], returns => Maybe [$ENTRY] );
+
+sub entry ($text) {
+    my ( $pattern, $list, $reason ) = $text =~ $CONFIGURED;
+    return if !defined $pattern;
+    my %every = ( line => 1, first => 1, last => undef );
+    return {
+        pattern   => $pattern,
+        directive => { %every, text => $text, names => [ split /,[ ]/, $list ], reason => $reason }
+    };
 }
 
 sub _covers ( $directive, $line, $mutator ) {
@@ -189,6 +204,14 @@ Returns the L<Test::Mutation::Types/Suppression> of a file from the facts of eac
 C<line> is the line of the comment, and C<own> is true for a comment on a line of its own.
 C<text> starts at the first hash sign and ends before the trailing blanks.
 C<routine> holds the first and the last line of the named subroutine or method that starts at the next token, or nothing.
+
+=head2 entry
+
+    my $entry = Test::Mutation::Suppression::entry('lib/Old/*.pm (arithmetic): the old code is frozen');
+
+Returns the parts of an entry of the setting C<suppress>, or nothing for a text in another form.
+An entry consists of a glob, the names of its mutators in parentheses, and a colon with the reason, and it needs all three.
+C<pattern> is the glob, and C<directive> covers every line of each file that the glob names.
 
 =head2 covering
 

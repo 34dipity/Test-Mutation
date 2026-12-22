@@ -239,6 +239,44 @@ subtest 'the run refuses a comment that suppresses no mutant, and asks for names
       'the text of each refusal names the given file, in the order of the lines and of the checks';
 };
 
+subtest 'an entry of the configuration names its files, its mutators, and its reason' => sub {
+    my $entry = Test::Mutation::Suppression->can('entry');
+    ok $entry, 'the reader of an entry' or return;
+    my $text = 'lib/Old/*.pm (arithmetic, comparison-boundary): the old code is frozen';
+    my %line = ( line => 1, first => 1, last => undef );
+    is $entry->($text),
+      {
+        pattern   => 'lib/Old/*.pm',
+        directive => {
+            %line,
+            text   => $text,
+            names  => [ 'arithmetic', 'comparison-boundary' ],
+            reason => 'the old code is frozen'
+        }
+      },
+      'the parts of an entry, as a directive for every line of a file';
+    my $nested = $entry->('lib/A (old).pm (logical): see (below): a (short) note');
+    is [ $nested->{pattern}, $nested->{directive}->@{qw(names reason)} ],
+      [ 'lib/A (old).pm', ['logical'], 'see (below): a (short) note' ], 'a glob and a reason with parentheses';
+    my @broken = (
+        'lib/A.pm',
+        'lib/A.pm: a reason',
+        'lib/A.pm (logical)',
+        'lib/A.pm (logical): ',
+        'lib/A.pm (logical):  a reason',
+        'lib/A.pm (logical):a reason',
+        'lib/A.pm (logical) a reason',
+        'lib/A.pm(logical): a reason',
+        'lib/A.pm (): a reason',
+        'lib/A.pm (logical,arithmetic): a reason',
+        'lib/A.pm (Logical): a reason',
+        ' (logical): a reason',
+        "a line\nlib/A.pm (logical): a reason",
+        "lib/A.pm (logical): a reason\n",
+    );
+    is [ grep { defined $entry->($_) } @broken ], [], 'an entry in another form';
+};
+
 sub unwired ( $attributes, $analyze ) {
     my @unwired;
     for my $setting (qw(suppress-require-names suppress-require-reason)) {
