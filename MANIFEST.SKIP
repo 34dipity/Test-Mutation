@@ -12,6 +12,9 @@
 ^MANIFEST\.bak$
 ^Test-Mutation-
 ^release-please-config\.json$
+^action\.yml$
+^xt/github-action\.t$
+^xt/bin/install-and-measure$
 ^xt/(?:release-please|release-publish)/
 ^xt/(?:interpreters|local-release-check|publication-workflow|pull-request-check|release-archive|release-workflow|warning-check|windows-check)\.t$
 ^xt/bin/(?:check-interpreters|check-native-windows|check-on-windows|measure-self-in-container|measure-shim-interpreters|record-release-check|verify-local-release-check|verify-release-archive)$
