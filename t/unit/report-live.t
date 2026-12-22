@@ -117,6 +117,32 @@ subtest 'a log reports each validated phase, elapsed interval and final count' =
       'quiet periods update at the deadline and equal final counts appear once';
 };
 
+subtest 'the pass that finds the lines of each test counts from zero under its own name' => sub {
+    my $now    = 20;
+    my $output = q{};
+    open my $stream, '>', \$output or die $!;
+    my $view = Test::Mutation::Report::Live::listener( $stream, 0, 0, sub { $now }, 'one processor' );
+    $view->( 'analyzed',              { mutants => 1, files => 1, tests => 3 } );
+    $view->( 'phase',                 { name    => 'baseline' } );
+    $view->( 'baseline_test',         { test    => $_ } ) for qw(t/a.t t/b.t t/c.t);
+    $view->( 'line_coverage_started', { tests   => 2 } );
+    $now += 5;
+    $view->( 'line_coverage_test', { test => 't/a.t' } );
+    $view->( 'tick',               {} );
+    $view->( 'baseline',           { tests => 3, jobs => 1 } );
+    close $stream or die $!;
+    is [ split /\n/, $output ],
+      [
+        'one processor',
+        '1 mutant in 1 file, 3 tests',
+        'Baseline (0/3 tests) | 0s elapsed',
+        'Line coverage (0/2 tests) | 0s elapsed',
+        'Line coverage (1/2 tests) | 5s elapsed',
+        'The unmodified run passed: 3 tests, 1 job',
+      ],
+      'the display states the pass, its finished tests, and all of its tests';
+};
+
 subtest 'a terminal overwrites a position and ends it before a message or the final count' => sub {
     my $now    = 50.5;
     my $output = q{};

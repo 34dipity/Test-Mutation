@@ -10,12 +10,21 @@ our $VERSION = '0.001';
 my $INTERVAL           = 5;
 my $SAMPLE_IDENTIFIERS = 8;
 
+my $LINES         = 'line coverage';
+my %COUNTS_TESTS  = map { $_ => 1 } 'baseline', $LINES;
+my $test_finished = sub ( $view, $data, $now ) { $view->{tested}++; return };
+
 my %HANDLER = (
     phase                      => \&_enter,
     analyzed                   => \&_analyzed,
     cache_verification_started => \&_cache_verification,
-    baseline_test              => sub ( $view, $data, $now ) { $view->{tested}++; return },
-    baseline                   => sub ( $view, $data, $now ) {
+    baseline_test              => $test_finished,
+    line_coverage_test         => $test_finished,
+    line_coverage_started      => sub ( $view, $data, $now ) {
+        $view->@{qw(phase tested tests)} = ( $LINES, 0, $data->{tests} );
+        return _phase( $view, $now );
+    },
+    baseline => sub ( $view, $data, $now ) {
         return _message( $view,
                 'The unmodified run passed: '
               . _plural( $data->{tests}, 'test' ) . ', '
@@ -141,7 +150,7 @@ sub _phase ( $view, $now ) {
     return unless length $name;
     return if $view->{validating};
     $name = "\e[1m$name\e[0m" if $view->{color};
-    my $tests = $view->{phase} eq 'baseline' && $view->{tests} ? " ($view->{tested}/$view->{tests} tests)" : q{};
+    my $tests = $COUNTS_TESTS{ $view->{phase} } && $view->{tests} ? " ($view->{tested}/$view->{tests} tests)" : q{};
     _message( $view, "$name$tests | " . int( max( 0, $now - $view->{started} ) ) . 's elapsed' );
     $view->{last} = $now;
     return;
@@ -184,6 +193,7 @@ Test::Mutation::Report::Live - show the current measurement phase and work remai
 Takes the output handle, terminal and color flags, a clock in seconds, and the processor description.
 An optional flag delays the initial log lines until the input copy has been checked or the measurement ends.
 Returns a listener for the measurement events.
+The pass that finds the lines of each test has a name and a count of its own.
 The estimate uses the elapsed time per completed mutant in the current phase.
 The final position uses the counts from the finished measurement.
 A cache verification line records its opaque sample token and at most eight selected mutant identifiers.
