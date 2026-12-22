@@ -91,13 +91,11 @@ subtest 'a merged release proposal passes the pull request checks before its tag
     my $checks = $jobs->{checks} || {};
     is $checks->{uses},      './.github/workflows/check.yml', 'the proposal workflow calls the pull request checks';
     is $checks->{with}{ref}, '${{ github.sha }}',             'the checks read the merged release commit';
-    like $checks->{if}, qr{github[.]event[.]pull_request[.]merged}, 'only a merged proposal runs the checks';
+    is $checks->{if},        q{needs.proposal.outputs.number != ''}, 'only a merged proposal runs the checks';
     my $prepare = $jobs->{prepare};
-    is $prepare->{needs}, 'checks', 'the tag and draft wait for the checks';
-    like $prepare->{if}, qr{!cancelled[(][)]}, 'a skipped check leaves the proposal update to its condition';
-    like $prepare->{if}, qr{needs[.]checks[.]result == 'success' &&}, 'a merged proposal needs passing checks';
-    like $prepare->{if}, qr{github[.]event_name != 'pull_request' && needs[.]checks[.]result == 'skipped'},
-      'a push to main updates the proposal without the checks';
+    is $prepare->{needs}, [qw(proposal checks)], 'the tag and draft wait for the checks';
+    like $prepare->{if}, qr{needs[.]proposal[.]outputs[.]number == '' [|][|] needs[.]checks[.]result == 'success'},
+      'a merged proposal needs passing checks, and any other push only updates the proposal';
 };
 
 subtest 'publication rejects a mismatched source or distribution artifact' => sub {
