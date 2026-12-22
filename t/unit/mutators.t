@@ -49,6 +49,18 @@ subtest 'a removed local lets a change outlive its scope' => sub {
     is [ map { $_->description } @described ], [ ('removed local') x 3 ], 'the description names the word';
 };
 
+subtest 'an empty array reference gets an element' => sub {
+    my $code   = "sub f {\n    my \$list = shift || [];\n    return [\$list] if \@\$list;\n    return [\n    ];\n}\n";
+    my $filled = [ [ '[]', q{['mutant']} ], [ "[\n    ]", "['mutant'\n]" ] ];
+    is changes( $code, 'empty-collection', profile => 'extended' ),  $filled, 'the element keeps the line breaks';
+    is changes( $code, 'empty-collection', enable => ['@literal'] ), $filled, 'the group of literals holds the mutator';
+    is changes( $code, 'empty-collection' ), [], 'the default profile has no such mutator';
+    is changes( $code, 'literal-collection', profile => 'extended' ), [ [ '[$list]', '[]' ] ],
+      'and an empty literal has nothing to lose';
+    my ($first) = grep { $_->mutator eq 'empty-collection' } mutants( $code, profile => 'extended' )->@*;
+    is $first && $first->description, 'put an element into the empty array', 'the description names the change';
+};
+
 subtest 'the generator refuses a change that breaks the file' => sub {
     is refused("sub f {\n    return 1 + 2;\n}\n"), [], 'a file whose changes all stand';
 

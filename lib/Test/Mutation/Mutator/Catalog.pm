@@ -494,12 +494,19 @@ sub _literal_collection ($site) {
     return { replacement => $open . _blank($inside) . $close, description => 'emptied the collection literal' };
 }
 
+sub _empty_collection ($site) {
+    return if $site->kind ne 'collection' || $site->role ne 'empty';
+    my $replacement = q{['mutant'} . _blank( $site->text ) . ']';
+    return { replacement => $replacement, description => 'put an element into the empty array' };
+}
+
 my @CODED = (
     [ 'three-way',          'default',  'Swaps the operands of a three-way comparison',  \&_three_way ],
     [ 'early-exit',         'extended', 'Removes a guarded transfer of control',         \&_early_exit ],
     [ 'filter-negation',    'default',  'Negates the predicate of grep or first',        \&_filter_negation ],
     [ 'regex-class',        'extended', 'Complements a character class in a pattern',    \&_regex_class ],
     [ 'literal-collection', 'extended', 'Empties an array, hash, or word-list literal',  \&_literal_collection ],
+    [ 'empty-collection',   'extended', 'Puts an element into an empty array literal',   \&_empty_collection ],
     [ 'unary-minus',        'default',  'Removes a unary minus or the sign of a number', \&_unary_minus ],
     [
         'condition-negation',                                         'default',
@@ -545,7 +552,7 @@ sub mutators () {
 
 my %GROUP = (
     '@regex'   => [ map { $_->name } grep { $_->name =~ /\Aregex-/ } @ALL ],
-    '@literal' => [ map { $_->name } grep { $_->name =~ /(?:-literal\z|\Aliteral-)/ } @ALL ],
+    '@literal' => [ map { $_->name } grep { $_->name =~ /-(?:literal|collection)\z/ } @ALL ],
     '@removal' => [qw(early-exit call-removal close-removal local-removal statement-removal sub-body return-value)],
 );
 
@@ -603,6 +610,7 @@ C<list-order> reverses a sort or removes C<reverse> from its argument.
 
 C<number-literal> increments the literal in its original base.
 C<literal-collection> empties an array reference, hash reference, or C<qw> list.
+C<empty-collection> puts one element into an empty array reference, such as the default in C<< @{ $list || [] } >>.
 C<regex-class> complements a character class and C<regex-flag> removes one matching flag or the C<g> of a substitution.
 
 The C<arithmetic> mutator leaves C<+ 0>, C<- 0>, C<* 1>, C</ 1>, and C<** 1> alone.

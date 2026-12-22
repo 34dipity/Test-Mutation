@@ -65,8 +65,9 @@ my @accepted = (
         { kind => 'branches', text => '$a = 1 : 2', facts => { branches => [ 6, 9 ], loose => 1 } },
         ['2 : ($a = 1)']
     ],
-    [ 'unary-minus', { kind => 'number', text => '-0x1f' }, ['0x1f'] ],
+    [ 'unary-minus', { kind => 'number', text => '-0x1f' },                                              ['0x1f'] ],
     [ 'match', { kind => 'operator', role => 'binary', text => q{=~}, facts => { operand => 'match' } }, [q{!~}] ],
+    [ 'empty-collection', { kind => 'collection', role => 'empty', text => "[\n]" }, ["['mutant'\n]"] ],
 );
 
 my %covered;
@@ -84,6 +85,12 @@ for my $case (@accepted) {
 }
 subtest 'every mutator of the catalog has a case' => sub {
     is [ sort keys %covered ], [ sort keys %mutator ], 'the cases name each mutator';
+};
+
+subtest 'a collection has one mutator with elements and another without' => sub {
+    is replacements( 'literal-collection', kind => 'collection', role => 'empty', text => '[ ]' ), [],
+      'an empty array has no element to lose';
+    is replacements( 'empty-collection', kind => 'collection', text => '[2]' ), [], 'and any other needs no element';
 };
 
 is replacements( 'match', kind => 'operator', role => 'binary', text => q{=~}, facts => { operand => 'substitute' } ),

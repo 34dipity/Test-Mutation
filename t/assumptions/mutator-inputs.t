@@ -61,14 +61,18 @@ my %active = map { $_->name => 1 } Test::Mutation::Mutator::Catalog::choose(
 is [ sort grep { !$active{$_} } keys %mutator ], [qw(regex-anchor regex-class regex-flag regex-quantifier)],
   'disabling the regex group removes exactly its four mutators';
 
-my %nonliteral = map { $_->name => 1 } Test::Mutation::Mutator::Catalog::choose(
-    profile => 'extended',
-    enable  => [],
-    disable => ['@literal']
-)->@*;
-is [ sort grep { !$nonliteral{$_} } keys %mutator ],
-  [qw(boolean-literal literal-collection number-literal string-literal)],
-  'the literal group includes collections, booleans, numbers, and strings';
+subtest 'the literal group holds the mutators of values that the source spells out' => sub {
+    my @others = Test::Mutation::Mutator::Catalog::choose(
+        profile => 'extended',
+        enable  => [],
+        disable => ['@literal']
+    )->@*;
+    my %literal = %mutator;
+    delete @literal{ map { $_->name } @others };
+    is [ sort keys %literal ],
+      [qw(boolean-literal empty-collection literal-collection number-literal string-literal)],
+      'collections, booleans, numbers, and strings';
+};
 
 is spans( 'm/>[a]$name.>[b][c]\h\d/gim;', 'regex' ),
   [ [ '[a]', 'class' ], [ '[b]', 'class' ], [ '[c]', 'class' ], [ '\d', 'class' ], [ 'i', 'flag' ], [ 'm', 'flag' ] ],
