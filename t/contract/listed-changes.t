@@ -24,4 +24,10 @@ subtest 'the list ends with its count and with what has no mutant' => sub {
       'the reason of the refused change and the file that has no analysis';
 };
 
+subtest 'the help announces what the list and one shown mutant print' => sub {
+    my $help = World::observe( ['--help'], cwd => copy_of('calc') )->{stdout};
+    like $help, qr/^  list +Print the mutants and the refused changes without running a test$/m, 'the list';
+    like $help, qr/^  show +Print one mutant, its last result, and its unified diff$/m,          'one shown mutant';
+};
+
 done_testing;

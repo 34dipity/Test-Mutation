@@ -44,6 +44,10 @@ When no gaps remain, the command reports zero mutants without starting tests.
 Use C<mutation show> or C<mutation list> to read a dated result from another measurement.
 Each new report scores its own selection.
 
+C<mutation show> also gives the reason for the result, the tests that reach the change, the outcome of each attempt, and the command that measures the mutant again.
+C<mutation list> ends with the number of mutants and with everything that has none: the refused changes under each reason, the files with places that the analysis left out, and the files that it skipped.
+The analysis refuses a change that no test could judge on its own, such as one that compiles to the same code as another change.
+
 Within the project, the report directory stores output digests in C<.test-mutation-outputs> so copied or edited reports count as test inputs.
 With C<--in-place>, write shard reports outside the project using C<--report-dir> so all shards measure the same inputs.
 C<mutation merge> reads each shard report under a shared lock of its directory, so the command needs permission to list and search that directory.
@@ -74,6 +78,8 @@ Leave out C<--compare> for an upload to code scanning, whose documentation names
 =head1 PROGRESS
 
 The active phase and the elapsed time go to standard error.
+The first pass over the unmodified tests counts under C<Baseline>.
+A second pass counts under C<Line coverage>, and it repeats the tests whose child processes load a measured file.
 A terminal uses color by default.
 C<--color> enables color for redirected output, and a nonempty C<NO_COLOR> disables it.
 Use the following setting to keep progress and reports plain.
@@ -154,11 +160,11 @@ Run the unmodified tests and report failures.
 
 =item C<mutation list [PATH[:LINES]...] [options]>
 
-Print the mutants without running a test.
+Print the mutants and the refused changes without running a test.
 
 =item C<mutation show ID [options]>
 
-Print one mutant as a unified diff.
+Print one mutant, its last result, and its unified diff.
 
 =item C<mutation exec ID [options] -- COMMAND [ARGUMENT...]>
 
