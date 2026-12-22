@@ -356,7 +356,8 @@ subtest 'a self-measurement can cover the changed lines or the named files alone
     for my $refused ( [ '--since', 'missing' ], ['--since'], ['--no-cache'], ['missing.pm'], [ 'source', '--shard' ] ) {
         is $forwarded->(@$refused), [ 2, q{} ], "'@$refused' starts no container";
     }
-    is $forwarded->($runner), [ 2, q{} ], 'a file outside the checkout starts no container';
+    is $forwarded->($_), [ 2, q{} ], "$_ is outside the candidate commit and starts no container"
+      for $runner, '../events', write_file( "$project/draft", q{} );
 };
 
 subtest 'the image gives the measurement its selection and every earlier report' => sub {
