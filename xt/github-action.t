@@ -40,16 +40,18 @@ sub violations ($action) {
 
 chmod 0755, write_file( "$scratch/tools/cpanm", "#!$^X\n" . <<'PERL' ) or die "make the installer executable: $!";
 use v5.36;
+use Cwd        ();
 use File::Path ();
 open my $calls, '>>', $ENV{CALLS} or die "calls: $!";
-say {$calls} join q{ }, @ARGV;
+say {$calls} Cwd::getcwd(), ": @ARGV";
 close $calls or die "calls: $!";
 exit   if $ARGV[0] eq '--version';
 exit 2 if $ENV{REFUSED};
 my $library = "$ARGV[4]/lib/perl5/Test/Mutation";
 File::Path::make_path($library);
 open my $module, '>', "$library/CLI.pm" or die "module: $!";
-say {$module} 'package Test::Mutation::CLI; sub main { print "@_\n", grep { /^INPUT_/ } keys %ENV; return 3 } 1;';
+say {$module} 'package Test::Mutation::CLI; use Cwd ();';
+say {$module} 'sub main { print "@_\n", Cwd::getcwd(), "\n", grep { /^INPUT_/ } keys %ENV; return 3 } 1;';
 close $module or die "module: $!";
 PERL
 
@@ -93,9 +95,10 @@ subtest 'the rules reject an action that runs the text of an input or drops it' 
 subtest 'a job installs the command for itself and ends with the status of the measurement' => sub {
     my $ran     = performed();
     my $install = '--notest --from https://cpan.metacpan.org --local-lib-contained TEMP/test-mutation';
-    is $ran->{calls}, "--version\n$install $checkout\n", 'the command goes to the temporary directory of the job';
-    is [ $ran->@{qw(exit output)} ], [ 3, "::group::Install Test::Mutation\n::endgroup::\nrun -C .\n" ],
-      'and it measures the project without the inputs in its environment'
+    is $ran->{calls}, "$scratch: --version\n$checkout: $install .\n",
+      'cpanm installs the directory of the action, whose absolute path it takes for a module name on Windows';
+    is [ $ran->@{qw(exit output)} ], [ 3, "::group::Install Test::Mutation\n::endgroup::\nrun -C .\n$scratch\n" ],
+      'and the command measures the project from the first directory without the inputs in its environment'
       or diag $ran->{errors};
 };
 

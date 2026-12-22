@@ -1,11 +1,13 @@
 #!perl
 use v5.36;
+use Cwd        ();
 use File::Spec ();
 use IO::Handle ();
 use lib        ();
 
-my %input  = map { ( $_ => delete $ENV{"INPUT_$_"} ) } qw(DIRECTORY SINCE MIN_SCORE);
-my $prefix = File::Spec->catdir( $ENV{RUNNER_TEMP}, 'test-mutation' );
+my %input     = map { ( $_ => delete $ENV{"INPUT_$_"} ) } qw(DIRECTORY SINCE MIN_SCORE);
+my $prefix    = File::Spec->catdir( $ENV{RUNNER_TEMP}, 'test-mutation' );
+my $workspace = Cwd::getcwd();
 
 sub refuse ($reason) {
     say "::error::$reason";
@@ -16,11 +18,12 @@ STDOUT->autoflush(1);
 say '::group::Install Test::Mutation';
 my @install   = ( '--notest', '--from', 'https://cpan.metacpan.org', '--local-lib-contained', $prefix );
 my $present   = system( 'cpanm', '--version' ) == 0;
-my $installed = $present && system( 'cpanm', @install, $ENV{GITHUB_ACTION_PATH} ) == 0;
+my $installed = $present && chdir( $ENV{GITHUB_ACTION_PATH} ) && system( 'cpanm', @install, q{.} ) == 0;
 say '::endgroup::';
 refuse('cpanm is missing. Install it in an earlier step, for example with shogo82148/actions-setup-perl.') if !$present;
 refuse('cpanm did not install Test::Mutation. The group above holds its output.') if !$installed;
 
+chdir $workspace or die "return to $workspace: $!\n";
 lib->import( File::Spec->catdir( $prefix, qw(lib perl5) ) );
 require Test::Mutation::CLI;
 my @options = ( '-C', $input{DIRECTORY} );
