@@ -173,6 +173,10 @@ subtest 'only published bytes at their recorded paths leave the project input' =
 };
 
 subtest 'a report in a Unicode directory has the same record for characters and path bytes' => sub {
+    if ( $^O eq 'MSWin32' ) {
+        require Win32;
+        return unless Capability::has( 'utf8-code-page', Win32::GetACP() == 65001, 'the fixture uses a UTF-8 name' );
+    }
     my $name      = "\x{5831}\x{544a}";
     my $bytes     = Encode::encode( 'UTF-8', $name );
     my $directory = "$root/$bytes";
@@ -180,6 +184,7 @@ subtest 'a report in a Unicode directory has the same record for characters and 
     write_file( "$directory/mutation.json", $json );
     my $digest = Digest::SHA::sha256_hex($json);
     Receipts::record( $root, $directory, { 'mutation.json' => $digest } );
+
     for my $relative ( $name, $bytes ) {
         is Test::Mutation::Report::Publication::outputs( $directory, $relative )->{'mutation.json'}, $digest,
           'the published report matches its relative name';
