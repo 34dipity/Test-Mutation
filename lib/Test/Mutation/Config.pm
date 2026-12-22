@@ -22,6 +22,7 @@ has color            => ( is => 'ro', isa => $TYPE{color},            required =
 has min_score        => ( is => 'ro', isa => $TYPE{min_score},        required => 1 );
 has format           => ( is => 'ro', isa => $TYPE{format},           required => 1 );
 has report_dir       => ( is => 'ro', isa => $TYPE{report_dir},       required => 1 );
+has events           => ( is => 'ro', isa => $TYPE{events},           required => 1 );
 has threshold_high   => ( is => 'ro', isa => $TYPE{threshold_high},   required => 1 );
 has threshold_low    => ( is => 'ro', isa => $TYPE{threshold_low},    required => 1 );
 has as               => ( is => 'ro', isa => $TYPE{as},               required => 1 );
@@ -117,6 +118,11 @@ The reports to write.
 =head2 report_dir
 
 The directory of the report files.
+
+=head2 events
+
+Write the events of the run to F<events.jsonl> in the report directory.
+Only the command reads this setting, and L<Test::Mutation::Runner/run> passes the same events to a listener.
 
 =head2 threshold_high, threshold_low
 

@@ -70,7 +70,7 @@ sub configured ( $file, %given ) {
 
 subtest 'one row for each setting, with one name on every surface' => sub {
     my @names = map { $_->name } Test::Mutation::Settings::rows()->@*;
-    is scalar(@names),                                           41, 'the settings';
+    is scalar(@names),                                           42, 'the settings';
     is [ grep { $names[$_] eq $names[ $_ - 1 ] } 1 .. $#names ], [], 'no name twice in a row';
     my $score = $row{'min-score'};
     is [ $score->flag, $score->key, $score->attribute ], [ '--min-score', 'min-score', 'min_score' ], 'the three names';
@@ -87,6 +87,7 @@ subtest 'one row for each setting, with one name on every surface' => sub {
       [qw(run baseline list show exec merge report mutators)], 'commands that accept a project directory';
     is [ map { $_->name } grep { $_->accepts('jobs') } @commands ], [qw(run baseline list show exec merge)],
       'commands that accept the job count';
+    is [ map { $_->name } grep { $_->accepts('events') } @commands ], ['run'], 'the command that writes its events';
 };
 
 subtest 'each default has the type of its setting' => sub {
@@ -123,6 +124,7 @@ subtest 'the default of every setting and its text' => sub {
         'min-score'        => undef,
         format             => [qw(terminal json html)],
         'report-dir'       => 'mutation-report',
+        events             => 0,
         'threshold-high'   => 80,
         'threshold-low'    => 60,
         as                 => 'markdown',
@@ -181,7 +183,7 @@ subtest 'the default of every setting and its text' => sub {
         is $setting->default_text, $text, 'the text of the default of ' . $setting->name;
         $count++;
     }
-    is $count, 31, 'the defaults that stay the same on the two projects';
+    is $count, 32, 'the defaults that stay the same on the two projects';
 };
 
 subtest 'the interactions that the table declares' => sub {

@@ -10,7 +10,7 @@ our $VERSION = '0.001';
 my @settings = grep { $_->offers('line') } Test::Mutation::Settings::rows()->@*;
 my %saved    = map  { $_ => 1 } qw(as compare);
 my @run      = grep { !$saved{$_} } map { $_->name } @settings;
-my @all      = grep { $_ ne 'undetected' } @run;
+my @all      = grep { $_ ne 'undetected' && $_ ne 'events' } @run;
 my @baseline = map  { $_->name } grep { $_->name eq 'color' || $_->group =~ /\A(?:project|tests|cache)\z/ } @settings;
 my @report   = ( qw(root config report-dir), sort keys %saved );
 my %grammar  = (

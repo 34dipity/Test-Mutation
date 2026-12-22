@@ -116,6 +116,12 @@ my @ROWS = (
         'mutation-report', 'report', 'Directory for the report files'
     ],
     [
+        'events', undef, 'flag', $BOOLEAN, undef,
+        'true or false',
+        sub { 0 },
+        'off', 'report', 'Write the events of the run to events.jsonl in the report directory'
+    ],
+    [
         'threshold-high', undef, 'value', $PERCENT, 'N',
         'a number from 0 to 100',
         sub { 80 },
