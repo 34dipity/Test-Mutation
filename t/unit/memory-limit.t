@@ -1,10 +1,12 @@
 use v5.36;
 use Test2::V0;
 use lib 't/e2e/lib', 't/lib';
+use Capability;
 use PhysicalPath;
 use Fixture qw(write_file);
 use Raised;
 use Test::Mutation::Launch;
+use Test::Mutation::Runner;
 use Test::Mutation::Settings;
 
 subtest 'the setting memory-limit takes whole MiB from 256 on' => sub {
@@ -54,6 +56,28 @@ subtest 'the command of a process with a limit in KiB' => sub {
     is $limited, { linux => $posix, darwin => $posix, MSWin32 => { $plain->%*, memory => 524_288 } },
       'a shell sets the limit before Perl starts, and the pool sets it on Windows';
     is [ map { $launch->( $_, memory => undef ) } @systems ], [ ($plain) x 3 ], 'no limit leaves the command alone';
+};
+
+subtest 'the limit of a run in KiB on each system' => sub {
+    my $limit = Test::Mutation::Runner->can('_memory_limit');
+    ok $limit, 'the limit of a run' or return;
+    my $root = PhysicalPath::temporary();
+    my $of   = sub ( $system, @given ) {
+        my $config = Test::Mutation::Settings::of_call( { root => $root, @given } );
+        local $^O = $system;
+        return $limit->( { config => $config, perl => $^X, root => $root } );
+    };
+    my @given = ( memory_limit => 300 );
+    is [ map { scalar $of->($_) } qw(linux darwin MSWin32) ], [ (undef) x 3 ],        'a run without the setting';
+    is [ map { $of->( $_, @given ) } qw(linux MSWin32) ],     [ ( 300 * 1024 ) x 2 ], 'the setting itself';
+    Capability::has( 'posix-processes', $^O ne 'MSWin32', 'a script replaces ps' ) or return;
+    write_file( "$root/ps", qq{#!/bin/sh\ntest "\$*" = "-o vsz= -p \$PPID" && echo " 4096"\n} );
+    chmod 0755, "$root/ps" or die "chmod: $!";
+    local $ENV{PATH} = $root;
+    is $of->( 'darwin', @given ), 4096 + 300 * 1024, 'macOS adds the address space that Perl starts with';
+    write_file( "$root/ps", "#!/bin/sh\necho 0\n" );
+    is Raised::message( sub { $of->( 'darwin', @given ) } ),
+      "memory-limit needs the address space of $^X, and ps reports none", 'an address space that ps leaves out';
 };
 
 done_testing;

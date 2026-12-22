@@ -2586,6 +2586,21 @@ sub _interpreter_configuration ( $perl, $cwd ) {
     return \%configuration;
 }
 
+sub _memory_limit ($run) {
+    my $limit = $run->{config}->memory_limit;
+    return if !defined $limit;
+    return 1024 * $limit + ( $^O eq 'darwin' ? _address_space( $run->{perl}, $run->{root} ) : 0 );
+}
+
+sub _address_space ( $perl, $cwd ) {
+    my $probe  = 'print readpipe "ps -o vsz= -p $$"';
+    my $result = Test::Mutation::Environment::scoped( { PERL5OPT => undef },
+        sub { return Test::Mutation::Pool::capture( [ $perl, '-e', $probe ], $cwd ) } );
+    my ($space) = $result->{output} =~ /([1-9][0-9]*)/;
+    Test::Mutation::Error::raise( 'address-space-unknown', program => $perl ) if !defined $space;
+    return $space;
+}
+
 sub _compiler_inputs ( $run, $tmp, $result ) {
     return unless -f "$tmp/inputs";
     my @lines = split /\n/, Test::Mutation::Source::read_bytes("$tmp/inputs");

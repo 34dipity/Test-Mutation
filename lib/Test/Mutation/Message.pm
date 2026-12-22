@@ -515,6 +515,11 @@ my @ROWS = (
         'cannot find {command}: {reason}',
         'No program of the name that mutation exec runs exists at its path or on the search path.'
     ],
+    [
+        'address-space-unknown', 'environment',
+        'memory-limit needs the address space of {program}, and ps reports none',
+        'On macOS a process starts with a large address space, and the limit counts from there.'
+    ],
 
     # The shim runs on Perl 5.10 without the catalog, so it holds a copy of the line of each of these two messages.
     [
