@@ -25,10 +25,13 @@ else
 		shift 2
 	fi
 	for path in "$@"; do
+		shift
+		path=${path#"${root}/"}
 		case ${path} in
-		-*) usage ;;
+		-* | /*) usage ;;
 		*) test -f "${path%%:*}" || usage ;;
 		esac
+		set -- "$@" "${path}"
 	done
 	if [ -n "${base}" ]; then
 		set -- --since "${base}" "$@"

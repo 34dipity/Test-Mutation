@@ -60,6 +60,7 @@ If an edit moves a mutant, the gate matches its span, mutator, and replacement w
 The matching text includes up to two lines on each side and must occur once in each version of the same file.
 
 The recording task sets the `release/local` commit status using your GitHub CLI account.
+It runs only on macOS, because the gate installs the archive on its own host.
 GitHub verifies that the repository account recorded the status.
 The hosted release gate requires the recorded status, builds the archive, compares every file in it with the candidate commit, and installs it on Linux.
 A merged release proposal passes the pull request check before release-please creates its tag.

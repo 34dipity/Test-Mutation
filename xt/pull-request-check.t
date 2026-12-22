@@ -1,19 +1,55 @@
 use v5.36;
 use Test2::V0;
 use YAML::PP ();
-use lib 'xt/lib';
+use lib 't/lib', 'xt/lib';
+use Gate;
 use TaskGraph ();
 
-my $workflow = YAML::PP->new( schema => ['Failsafe'] )->load_file('.github/workflows/check.yml');
+sub hosted () {
+    return YAML::PP->new( schema => ['Failsafe'] )->load_file('.github/workflows/check.yml');
+}
+
+my %starts = map { $_ => 1 } qw(merge_group pull_request workflow_call);
+
+sub violations ($hosted) {
+    my @names = sort keys $hosted->{jobs}->%*;
+    my @found = map { "starts on $_" } grep { !$starts{$_} } sort keys $hosted->{on}->%*;
+    push @found, 'holds the jobs ' . join q{, }, @names if @names != 1;
+    for my $name (@names) {
+        my ( $image, $limit, $matrix ) = $hosted->{jobs}{$name}->@{qw(runs-on timeout-minutes strategy)};
+        push @found, "runs $name on $image"              if $image ne 'ubuntu-24.04';
+        push @found, "runs $name longer than 10 minutes" if !defined $limit || $limit > 10;
+        push @found, "repeats $name in a matrix"         if defined $matrix;
+    }
+    return \@found;
+}
+
+subtest 'the rules reject a check that is no single short job' => sub {
+    my $refused = sub ($change) {
+        my $hosted = hosted();
+        $change->( $hosted, $hosted->{jobs}{check} );
+        return violations($hosted);
+    };
+    is $refused->( sub ( $hosted, $job ) { $hosted->{on}{schedule} = {} } ), ['starts on schedule'], 'another trigger';
+    is $refused->( sub ( $hosted, $job ) { $hosted->{jobs}{proofs} = $job } ), ['holds the jobs check, proofs'],
+      'a second job';
+    is $refused->( sub ( $hosted, $job ) { $job->{'runs-on'} = 'ubuntu-latest' } ), ['runs check on ubuntu-latest'],
+      'an image that moves';
+    is $refused->( sub ( $hosted, $job ) { $job->{'timeout-minutes'} = 11 } ), ['runs check longer than 10 minutes'],
+      'a longer limit';
+    is $refused->( sub ( $hosted, $job ) { delete $job->{'timeout-minutes'} } ), ['runs check longer than 10 minutes'],
+      'the limit of GitHub';
+    is $refused->( sub ( $hosted, $job ) { $job->{strategy} = {} } ), ['repeats check in a matrix'], 'a matrix';
+};
+
+my $workflow = hosted();
 my @jobs     = values $workflow->{jobs}->%*;
 
 subtest 'GitHub checks a pull request in one short job' => sub {
-    is [ sort keys $workflow->{on}->%* ], [qw(merge_group pull_request workflow_call)],
+    is [ sort keys $workflow->{on}->%* ], [ sort keys %starts ],
       'a pull request, the merge queue, and a release start the job';
-    is scalar @jobs,                1,              'one job holds every hosted check';
-    is $jobs[0]{strategy},          undef,          'no matrix multiplies the job';
-    is $jobs[0]{'runs-on'},         'ubuntu-24.04', 'the job runs on a pinned image';
-    is $jobs[0]{'timeout-minutes'}, 10,             'a stuck job ends soon';
+    Gate::findings( 'pull-request-check', violations($workflow) );
+    Gate::checked( 'steps of the hosted job', scalar $jobs[0]{steps}->@*, at_least => 6 );
 };
 
 my @steps = $jobs[0]{steps}->@*;

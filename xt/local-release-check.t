@@ -47,6 +47,7 @@ case "$*" in
     *) exit 2 ;;
 esac
 SH
+tool( 'uname', "echo \"\${CHECK_HOST:-Darwin}\"\n" );
 
 write_file( "$project/source", "tracked\n" );
 my @git = (
@@ -130,6 +131,12 @@ subtest 'the recording command rejects a failed release gate' => sub {
     isnt $failed->[0], 0, 'a failed gate fails the command';
     like $failed->[1],   qr/state=failure\b/, 'a failure supersedes any earlier success';
     unlike $failed->[1], qr/state=success\b/, 'a failed gate cannot record success';
+};
+subtest 'the recording command rejects a host that cannot install the archive on macOS' => sub {
+    local $ENV{CHECK_HOST} = 'Linux';
+    my $refused = record();
+    isnt $refused->[0], 0,   'another host cannot record a release check';
+    is $refused->[1],   q{}, 'and it starts no gate and changes no status';
 };
 subtest 'the pre-push gate checks the same clean commit on every interpreter' => sub {
     my $task = TOML::Tiny::from_toml( Test::Mutation::Source::read_bytes('mise.toml') )->{tasks}{'check-ci'}{run};
@@ -332,6 +339,8 @@ subtest 'a self-measurement can cover the changed lines or the named files alone
     is $forwarded->( '--since', 'base', 'source:1-3' ), [ 0, [ 'measure', '--since', $fork, 'source:1-3' ] ],
       'the container receives the commit where the branch left its base and the named lines';
     is $forwarded->('source'), [ 0, [ 'measure', 'source' ] ], 'a named file needs no revision';
+    is $forwarded->("$project/source:1-3"), [ 0, [ 'measure', 'source:1-3' ] ],
+      'the container receives the path below the checkout for a full path';
     {
         my $directory = "$scratch/earlier reports";
         write_file( "$directory/one.json", q{} );
@@ -343,6 +352,7 @@ subtest 'a self-measurement can cover the changed lines or the named files alone
     for my $refused ( [ '--since', 'missing' ], ['--since'], ['--no-cache'], ['missing.pm'], [ 'source', '--shard' ] ) {
         is $forwarded->(@$refused), [ 2, q{} ], "'@$refused' starts no container";
     }
+    is $forwarded->($runner), [ 2, q{} ], 'a file outside the checkout starts no container';
 };
 
 subtest 'the image gives the measurement its selection and every earlier report' => sub {
