@@ -90,7 +90,7 @@ YAML
       'GitHub would refuse the call or leave the secret empty';
 
     my $workflows = workflows('.github/workflows');
-    Gate::checked( 'calls of local workflows', scalar( () = calls($workflows) ), at_least => 3 );
+    Gate::checked( 'calls of local workflows', scalar( () = calls($workflows) ), at_least => 4 );
     is refusals($workflows), [], 'every call in this repository receives what it needs';
 };
 
