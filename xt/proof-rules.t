@@ -2434,7 +2434,8 @@ subtest 'cache verification supplies source-bound proof rules' => sub {
         [ killedKeyEndsAtDetector => 'Runner', 'splice @needed, $index + 1;', q{} ],
         [
             cacheDisablesDetectorHints => 'Runner',
-            '$config->cache || $filtered ? {} : $hints', '$filtered ? {} : $hints'
+            '$config->cache || _confirms_named_mutants($config) ? {} : $hints',
+            '_confirms_named_mutants($config) ? {} : $hints'
         ],
         [ digestFramesParts => 'Key', '$sha->add( length($bytes) . q{:} . $bytes );', '$sha->add($bytes);' ],
         [
@@ -2896,6 +2897,12 @@ subtest 'self-measurement memory boundaries are source-bound proof obligations' 
             my $unbound = ProofRules::replace_in_perl_subroutine( $tap, '_read', $before, $after );
             like $builder->( @inputs, $unbound, $pool ), qr/def tapBlockBounded : Bool := false/,
               "a YAML block that drops $size from its count breaks the block bound";
+        }
+        for my $limit ( 'cpus=8', 'memory=16g' ) {
+            my ( $docker, $launcher, $guard ) = @inputs;
+            $launcher =~ s/(?<=\ttask=measure\n)/\t$limit\n/ or die 'cannot find the measurement branch';
+            like $builder->( $docker, $launcher, $guard, $tap, $pool ),
+              qr/def aggregateMemoryBound : Bool := false/, "a second assignment $limit breaks the container bound";
         }
     }
 
@@ -3376,6 +3383,14 @@ subtest 'the tasks of every job are bounded as source-bound proof obligations' =
           [ everyTaskReachesThePool => runner => 'return $prepared if $prepared;', 'return if $prepared;' ],
         PublishedJobStaysUnfinished =>
           [ everyTaskReachesThePool => runner => "        delete \$unfinished->{\$id};\n", q{} ],
+        WaitingJobReplaced => [
+            spreadJobsKeepTheInventory => runner => 'push $waiting{$test}->@*, { place => ++$drawn, job => $job };',
+            '$waiting{$test} = [ { place => ++$drawn, job => $job } ];'
+        ],
+        InterruptionForgetsWaitingJobs => [
+            spreadJobsKeepTheInventory => runner => '_pending_jobs( $next_job, $entries, values %unfinished );',
+            '_pending_jobs( $inventory, $entries, values %unfinished );'
+        ],
         IndexAdvancesInDeadCode => [
             recordAdvancesTheIndex => runner =>
               "    push \$job->{observations}[\$attempt]->@*, \$job->{outcome};\n    \$job->{index}++;\n    return;\n}",
@@ -3486,6 +3501,7 @@ subtest 'the tasks of every job are bounded as source-bound proof obligations' =
     like $model, qr/theorem noJobIssuesTasksForever/,   'no endless sequence of edges is formally a run of a job';
     like $model, qr/theorem everyRuleIsNeeded/,         'each rule formally keeps its repeat from following itself';
     like $model, qr/theorem idleQueueStartsATask/,      'an idle ready queue formally starts a task';
+    like $model, qr/theorem everyJobIsTakenOnce/,       'the scheduler formally takes each job of the inventory once';
     like $model, qr/theorem poolStopsOnlyWhenIdle/,     'the pool formally stops only without work';
     like $model, qr/theorem idlePoolWaitsOnlyForATask/, 'the pool formally waits only while a task runs';
     like $model, qr/theorem decliningCheckpointStaysPending/, 'a checkpoint that declines formally stays pending';
