@@ -132,10 +132,11 @@ subtest 'the recording command rejects a failed release gate' => sub {
     unlike $failed->[1], qr/state=success\b/, 'a failed gate cannot record success';
 };
 subtest 'the pre-push gate checks the same clean commit on every interpreter' => sub {
-    my $task     = TOML::Tiny::from_toml( Test::Mutation::Source::read_bytes('mise.toml') )->{tasks}{'check-ci'}{run};
-    my $drivers  = TOML::Tiny::from_toml( Test::Mutation::Source::read_bytes('xt/interpreters.toml') )->{driver}{require};
+    my $task = TOML::Tiny::from_toml( Test::Mutation::Source::read_bytes('mise.toml') )->{tasks}{'check-ci'}{run};
+    my $drivers =
+      TOML::Tiny::from_toml( Test::Mutation::Source::read_bytes('xt/interpreters.toml') )->{driver}{require};
     my ($newest) = sort { version->parse("v$b") <=> version->parse("v$a") } keys %$drivers;
-    my $check    = sub { return run_in_project( 'sh', '-ec', $task ) };
+    my $check = sub { return run_in_project( 'sh', '-ec', $task ) };
     is $check->(), [ 0, "run check ::: check-interpreters\n" ], 'the clean commit receives both checks at once';
     is Test::Mutation::Source::read_bytes($require_log), "$drivers->{$newest}\n",
       'the pinned Perl needs every capability of the newest driver series';

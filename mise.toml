@@ -132,9 +132,9 @@ run = [
   "mise run realworld",
 ]
 
-[tasks.check-ci-interpreters]
-description = "Test the candidate commit on the driver and shim versions from the CI matrix"
-run = "perl xt/bin/check-ci-interpreters"
+[tasks.check-interpreters]
+description = "Test the candidate commit on every other supported Perl series, two at a time"
+run = "perl xt/bin/check-interpreters"
 
 [tasks.check-ci]
 description = "Run the local pull request checks before pushing a commit"
@@ -150,9 +150,8 @@ run = '''
     fi
   }
   check_checkout
-  TEST_MUTATION_REQUIRE=git,class,second-perl,processor-count,unprivileged,toolchain,linux-subreaper,private-pid-namespace mise run check
-  check_checkout
-  mise run check-ci-interpreters
+  TEST_MUTATION_REQUIRE=git,class,second-perl,processor-count,unprivileged,toolchain,linux-subreaper,private-pid-namespace \
+    mise run check ::: check-interpreters
   check_checkout
 '''
 
