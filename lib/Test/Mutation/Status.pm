@@ -67,7 +67,7 @@ my @ROWS = (
     [
         'Ignored', 'Ignored', 'ignored', undef, 'outside', 1, undef, 1,
         [qw(suppressed same-code-as-original same-code-as-mutant)],
-        'a comment suppressed the mutant, or it compiles to code that the run measured already'
+        'a comment or the setting suppress covers the mutant, or it compiles to code that the run measured already'
     ],
     [
         'Pending', 'Pending', 'pending', undef, 'outside', 1, undef, 0, ['interrupted'],

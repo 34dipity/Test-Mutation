@@ -223,7 +223,8 @@ C<pattern> is the glob, and C<directive> covers every line of each file that the
 =head2 covering
 
 Returns the directive that covers a mutant on the given line of the given mutator, or nothing.
-Among several, the one whose comment comes last wins, which is the most specific one.
+Among several, the last one of the list wins.
+The comments of a file stand in the order of their lines, so the last one is the most specific one, and the entries of the setting stand before them.
 
 =head2 used
 

@@ -52,6 +52,12 @@ subtest 'the catalog holds every status once, in the order of the reports' => su
     is scalar( keys %described ), scalar @rows, 'each description is its own';
 };
 
+subtest 'the description of the ignored mutants names each way to suppress one' => sub {
+    is Test::Mutation::Status::of('Ignored')->description,
+      'a comment or the setting suppress covers the mutant, or it compiles to code that the run measured already',
+      'a comment and the setting';
+};
+
 subtest 'the schema name of every status is a status of the report schema' => sub {
     my %schema = map { $_ => 1 } qw(Killed Survived NoCoverage CompileError RuntimeError Timeout Ignored Pending);
     is [ grep { !$schema{ $_->schema } } @rows ],       [],             'no other name';
