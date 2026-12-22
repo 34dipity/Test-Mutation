@@ -183,7 +183,7 @@ sub resolve ($arg) {
             read_only     => $arg->read_only,
             prefixes      => $prefixes,
             rules         => $rules,
-            entries       => _entries($config),
+            entries       => _entries( $config, $files ),
             version       => $version,
             paths         => $arg->identifiers && !@$prefixes ? {} : $paths,
             changed       => $changed,
@@ -422,14 +422,29 @@ sub _parser_versions () {
     return ( $PPI::VERSION, $PPIx::Regexp::VERSION );
 }
 
-sub _entries ($config) {
-    my @entries = map { Test::Mutation::Suppression::entry($_) } $config->suppress->@*;
-    $_->{paths} = Test::Mutation::Project::pattern_regex( $_->{pattern} ) for @entries;
+sub _entries ( $config, $files ) {
+    my @entries = map  { Test::Mutation::Suppression::entry($_) } $config->suppress->@*;
+    my %known   = map  { $_->name => 1 } Test::Mutation::Mutator::Catalog::mutators()->@*;
+    my @unknown = grep { !$known{$_} } map { $_->{directive}{names}->@* } @entries;
+    Test::Mutation::Error::raise( 'mutator-unknown', names => join q{, }, @unknown ) if @unknown;
+    for my $entry (@entries) {
+        my $regex = Test::Mutation::Project::pattern_regex( $entry->{pattern} );
+        $entry->{files} = { map { $_ => 1 } grep { /$regex/ } @$files };
+        Test::Mutation::Error::raise(
+            'glob-unmatched',
+            setting => $config->specified->{suppress},
+            pattern => $entry->{pattern}
+        ) if !$entry->{files}->%* && !_files_chosen_after_entries($config);
+    }
     return \@entries;
 }
 
+sub _files_chosen_after_entries ($config) {
+    return ( grep { _chosen_later( $config->layer_of, $_, 'suppress' ) } qw(source source-exclude) ) ? 1 : 0;
+}
+
 sub _directives_for ( $entries, $path ) {
-    return [ map { $_->{directive} } grep { $path =~ $_->{paths} } @$entries ];
+    return [ map { $_->{directive} } grep { $_->{files}{$path} } @$entries ];
 }
 
 sub _identity ( $rules, $file, $directives ) {

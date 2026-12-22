@@ -3,6 +3,7 @@ use Test2::V0;
 use lib 't/e2e/lib', 't/lib';
 use PhysicalPath;
 use Fixture qw(write_file);
+use Raised;
 use Test::Mutation::Select;
 use Test::Mutation::Settings;
 
@@ -14,7 +15,9 @@ write_file( "$project/lib/Old/C.pm", "package Old::C;\n$add    ## no mutate (ari
 
 sub selected ( $entries, %choice ) {
     my $settings = delete $choice{settings} || {};
-    my $config   = Test::Mutation::Settings::of_call( { root => $project, suppress => $entries, %$settings } );
+    my %given    = ( root => $project, %$settings );
+    $given{suppress} = $entries if $entries;
+    my $config = Test::Mutation::Settings::of_call( \%given );
     return Test::Mutation::Select::resolve( config => $config, %choice );
 }
 
@@ -45,6 +48,27 @@ subtest 'an entry covers its mutators in the files that its glob names' => sub {
     is [ splice @analyzed ], [qw(lib/Old/B.pm lib/Old/C.pm)], 'and leave the analysis of another file stored';
     is reasons( [] ),        [$comment],                      'a removed entry suppresses nothing';
     is \@analyzed,           [],                              'and the first analysis is still stored';
+};
+
+subtest 'an entry with an unknown mutator or without a selected file ends the selection' => sub {
+    my $refusal = sub ( $entries, %settings ) {
+        return Raised::message( sub { selected( $entries, settings => \%settings ) } );
+    };
+    is $refusal->( [ 'lib/A.pm (nope, arithmetic): one', 'lib/A.pm (none): two' ] ), 'unknown mutator: nope, none',
+      'the unknown names of all entries';
+    my $old = 'lib/Old/*.pm (arithmetic): old';
+    is $refusal->( [ $old, 'lib/Gone.pm (arithmetic): gone' ] ),
+      'suppress pattern "lib/Gone.pm" matches no project file', 'a file that is gone';
+    is $refusal->( [$old], source => ['lib/A.pm'] ), 'suppress pattern "lib/Old/*.pm" matches no project file',
+      'files outside the source files of the same place';
+    write_file( "$project/other.toml", qq{source = ["lib/A.pm"]\nsuppress = ["$old"]\n} );
+    is $refusal->( undef, config => 'other.toml' ),
+      'other.toml: suppress pattern "lib/Old/*.pm" matches no project file', 'an entry of the configuration file';
+    write_file( "$project/other.toml", qq{suppress = ["$old"]\n} );
+
+    for my $later ( [ source => ['lib/A.pm'] ], [ source_exclude => ['lib/Old/*'] ] ) {
+        is $refusal->( undef, config => 'other.toml', @$later ), undef, "a later layer with other files by $later->[0]";
+    }
 };
 
 done_testing;
