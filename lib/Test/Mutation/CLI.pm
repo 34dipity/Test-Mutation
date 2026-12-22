@@ -818,13 +818,13 @@ sub _merge ( $invocation, $world ) {
 }
 
 my %FORM = (
-    markdown => sub ( $result, $changes ) {
+    markdown => sub ( $result, $changes, $ ) {
         require Test::Mutation::Report::Markdown;
         return Test::Mutation::Report::Markdown::render( $result, $changes );
     },
-    sarif => sub ( $result, $changes ) {
+    sarif => sub ( $result, $changes, $place ) {
         require Test::Mutation::Report::Sarif;
-        return Test::Mutation::Report::Sarif::render( $result, $changes );
+        return Test::Mutation::Report::Sarif::render( $result, $changes, $place );
     },
 );
 
@@ -842,7 +842,8 @@ sub _print_report ( $invocation, $world ) {
     my $result  = _read_report( $path, $config->root );
     my $earlier = $config->compare;
     my $changes = defined $earlier ? _changes_since( $earlier, $config->root, $result ) : undef;
-    print { $world->{out} } $FORM{ $config->as }->( $result, $changes );
+    my $place   = _directory_in_checkout( $config->root, $world->{env}{GITHUB_WORKSPACE} );
+    print { $world->{out} } $FORM{ $config->as }->( $result, $changes, $place );
     return 0;
 }
 

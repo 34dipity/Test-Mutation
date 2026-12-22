@@ -10,6 +10,7 @@ use Test::Mutation::Report::Json;
 use Test::Mutation::Report::Markdown;
 use Test::Mutation::Report::Sarif;
 use Test::Mutation::Settings;
+use Test::Mutation::Tree;
 
 my $project = PhysicalPath::temporary();
 
@@ -48,6 +49,16 @@ subtest 'the command prints the report of the project or a named one in either f
       'the report of the configured directory is absent';
     is printed( '--config', 'form.toml', 'parts/named.json' ),
       [ 0, Test::Mutation::Report::Sarif::render($named), q{} ], 'the configured form of a named report';
+};
+
+subtest 'the paths of a SARIF log start from the checkout of GitHub Actions' => sub {
+    my $own   = saved( 'mutation-report/mutation.json', statuses => ['Survived'] );
+    my $place = Test::Mutation::Tree::name($project) . q{/};
+    my %fact  = ( cwd => $project, env => { GITHUB_WORKSPACE => Test::Mutation::Tree::parent($project) } );
+    is World::observe( [ 'report', '--as', 'sarif' ], %fact )->{stdout},
+      Test::Mutation::Report::Sarif::render( $own, undef, $place ), 'the directory of the project precedes them';
+    is World::observe( ['report'], %fact )->{stdout}, Test::Mutation::Report::Markdown::render($own),
+      'a path in Markdown starts from the project';
 };
 
 subtest 'the command compares a saved report with an earlier one of the whole project' => sub {
