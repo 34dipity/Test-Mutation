@@ -299,6 +299,25 @@ subtest 'an exclusion needs a match only among the files that its own layer or a
       'an exclusion of a later layer still has to remove a file of the earlier patterns';
 };
 
+subtest 'a narrowed selection names the refused changes of its own lines' => sub {
+    my $project = PhysicalPath::temporary();
+    my $twice   = "return 1 if !!\$_[0];\n";
+    write_file( "$project/lib/Twice.pm", "package Twice;\nsub one {\n$twice}\nsub two {\n$twice}\n1;\n" );
+    my $config   = Test::Mutation::Settings::of_call( { root => $project } );
+    my $selected = sub (%choice) { return Test::Mutation::Select::resolve( config => $config, %choice ) };
+    my $refused  = sub (%choice) {
+        return [ map { join q{ }, $_->@{qw(path line rule)} } $selected->(%choice)->rejected->@* ];
+    };
+    my ( $upper, $lower ) = map { "lib/Twice.pm $_ same-result" } 3, 6;
+    is $refused->(),                                                [ $upper, $lower ], 'the whole file';
+    is $refused->( operands => ['lib/Twice.pm'] ),                  [ $upper, $lower ], 'the file as an operand';
+    is $refused->( operands => ['lib/Twice.pm:6'] ),                [$lower],           'one line of the file';
+    is $refused->( changed => { 'lib/Twice.pm' => [ [ 3, 3 ] ] } ), [$upper],           'one changed line';
+    is $refused->( changed => { 'lib/Twice.pm' => [] } ),           [], 'a file that lost lines and gained none';
+    my $id = $selected->()->mutants->[0]->id;
+    is $refused->( identifiers => [$id] ), [], 'a mutant chosen by its identifier';
+};
+
 subtest 'an interruption after parsing stops the file before mutant generation' => sub {
     require Test::Mutation::Syntax::PPI;
     require Test::Mutation::Mutant::Generator;

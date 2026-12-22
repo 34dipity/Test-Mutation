@@ -455,8 +455,9 @@ sub _analysis ( $config, $files, $mutators, $options ) {
             push @problems, { path => $path, problem => $file->{problem} };
             return;
         }
-        my $candidates = $file->{mutants};
+        my ( $candidates, $refused ) = $file->@{qw(mutants rejected)};
         if (%wanted) {
+            $refused    = [];
             $candidates = [
                 grep {
                     my $id = $_->id;
@@ -466,9 +467,12 @@ sub _analysis ( $config, $files, $mutators, $options ) {
         }
         $sources{$path}  = $source->()       if !%wanted || @$candidates;
         $left_out{$path} = $file->{left_out} if $file->{left_out};
-        push @mutants, grep { !$paths || !$paths->{$path}->@* || _in_changed_lines( $paths->{$path}, $_ ) }
-          grep { !$changed || _in_changed_lines( $changed->{$path}, $_ ) } @$candidates;
-        push @rejected, map { { path => $path, $_->%* } } $file->{rejected}->@*;
+        my @limits = ( $changed ? $changed->{$path} : (), $paths && $paths->{$path}->@* ? $paths->{$path} : () );
+        my $inside = sub (@lines) {
+            return !grep { !Test::Mutation::Diff::touches( $_, @lines ) } @limits;
+        };
+        push @mutants, grep { !@limits || $inside->( $_->line_span->@* ) } @$candidates;
+        push @rejected, map { { path => $path, $_->%* } } grep { $inside->( ( $_->{line} ) x 2 ) } @$refused;
         return;
     };
     my $digests = _read_sources( $config, $files, $mutators, $options, \%sources, $visit );
@@ -545,10 +549,6 @@ sub _analyze_file ( $config, $source, $mutators, $others, $version ) {
         require_reason => $config->suppress_require_reason,
     );
     return $file;
-}
-
-sub _in_changed_lines ( $ranges, $mutant ) {
-    return Test::Mutation::Diff::touches( $ranges, $mutant->line_span->@* );
 }
 
 1;
