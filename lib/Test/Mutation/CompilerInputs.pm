@@ -32,6 +32,7 @@ sub _absolute {
         _load_windows_path();
         return Test::Mutation::Windows::LexicalPath::absolute( $path, \&_windows_encoding );
     }
+    utf8::encode($path) if utf8::is_utf8($path);
     return join '/', File::Spec->splitdir( File::Spec->rel2abs($path) );
 }
 
