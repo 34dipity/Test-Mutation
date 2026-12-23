@@ -1,6 +1,7 @@
 package Test::Mutation::Pool;
 use v5.36;
 use Digest::SHA            ();
+use Encode                 ();
 use Errno                  ();
 use Fcntl                  ();
 use IO::Select             ();
@@ -235,13 +236,12 @@ sub _start_windows ( $pool, $task, $now ) {
     $slot->{status} = 127 << 8;
     $slot->{ended}  = $now;
     $slot->{open}   = 0;
-    $slot->{errors} = Test::Mutation::Message::line(
-        Test::Mutation::Message::text_of(
-            'command-unstartable',
-            command => $task->{command}[0],
-            reason  => "Windows error $code"
-        )
+    my $text = Test::Mutation::Message::text_of(
+        'command-unstartable',
+        command => $task->{command}[0],
+        reason  => "Windows error $code"
     );
+    $slot->{errors} = Encode::encode( 'UTF-8', Test::Mutation::Message::line($text) );
     return $slot;
 }
 
