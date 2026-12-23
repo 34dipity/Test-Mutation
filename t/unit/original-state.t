@@ -359,15 +359,21 @@ subtest 'a failed in-place baseline cannot switch to a disk-only observation' =>
         push @attempts, $disk;
         return {
             'a.t' => {
-                result =>
-                  { passed => $disk, duration => 1, errors => 'failed in the original checkout', output => q{} },
+                result => {
+                    passed   => $disk,
+                    duration => 1,
+                    errors   => "failed at lib/caf\xc3\xa9.pm",
+                    output   => "# caf\xe9\n# caf\xc3\xa9\n"
+                },
                 record => Test::Mutation::Record::parse( ["begin\t1\n"] )
             }
         };
     };
     my $baseline = Test::Mutation::Runner::_baseline( $run, ['a.t'], [] );
     is \@attempts, [0], 'only the configured observation ran in the user checkout';
-    is [ map { $_->{test} } $baseline->{failures}->@* ], ['a.t'], 'the failing unmodified test prevents scoring';
+    is $baseline->{failures},
+      [ { test => 'a.t', errors => "failed at lib/caf\x{e9}.pm", output => "# caf\\xE9\n# caf\x{e9}\n" } ],
+      'the failing unmodified test prevents scoring and shows what it printed in characters';
     ok $workspace->release(0), 'the failed baseline releases its resources';
 };
 

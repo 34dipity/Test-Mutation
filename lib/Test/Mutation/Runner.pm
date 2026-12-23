@@ -2763,8 +2763,9 @@ sub _compile_task ( $run, $job, $kind, $file, $switch ) {
 
 # A failing test of the unmodified run, with the reason of the limit that ended it.
 sub _failure ( $test, $result ) {
-    my $reason = Test::Mutation::Verdict::limit( _ending($result) );
-    return { test => $test, $result->%{qw(output errors)}, defined $reason ? ( reason => $reason ) : () };
+    my $reason  = Test::Mutation::Verdict::limit( _ending($result) );
+    my %printed = map { $_ => Test::Mutation::NativePath::output( $result->{$_} ) } qw(output errors);
+    return { test => $test, %printed, defined $reason ? ( reason => $reason ) : () };
 }
 
 # The outcome of a test: the limit of the pool that ended it, or its own verdict.
