@@ -517,22 +517,23 @@ subtest 'a failure of the system is an error of the environment with the path' =
         return Raised::error(
             sub { Test::Mutation::Tree::copy( from => "$root/from", skip => [], link => [], %arg ) } );
     };
+    my $shown = Test::Mutation::NativePath::text($root);
     is $error->( from => '/nonexistent/at/all', to => "$root/x" ),
       [ 'environment', 'directory-missing', 'cannot read /nonexistent/at/all: no such directory' ],
       'copy names a tree that it cannot read';
     is $error->( to => "$root/in-the-way/copy" ),
-      [ 'environment', 'directory-uncreatable', "cannot create $root/in-the-way: File exists" ],
+      [ 'environment', 'directory-uncreatable', "cannot create $shown/in-the-way: File exists" ],
       'copy names a target that it cannot create';
 
     File::Path::make_path("$root/taken/dir");
     is $error->( to => "$root/taken" ),
-      [ 'environment', 'directory-uncreatable', "cannot create $root/taken/dir: File exists" ],
+      [ 'environment', 'directory-uncreatable', "cannot create $shown/taken/dir: File exists" ],
       'copy names a directory that stands in the target';
     File::Path::make_path("$root/held/linked");
     symlink "$root/from/linked", "$root/held/linked" and die "the occupied link destination was replaced\n";
     my $reason = "$!";
     is $error->( to => "$root/held", link => ['linked'] ),
-      [ 'environment', 'file-unlinkable', "cannot link $root/held/linked: $reason" ],
+      [ 'environment', 'file-unlinkable', "cannot link $shown/held/linked: $reason" ],
       'copy names a link that it cannot make';
 };
 
