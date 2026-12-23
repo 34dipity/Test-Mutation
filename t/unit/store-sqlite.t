@@ -135,7 +135,8 @@ subtest 'a cache file in another format keeps its bytes and falls back to legacy
         is StoredVerdicts::load($path), { previous => $record }, 'verified legacy verdicts are available';
         is Test::Mutation::Store::originals($path), $baseline, 'the legacy build is available';
     }, T(), 'legacy fallback works when the SQLite path contains other bytes';
-    like dies { Test::Mutation::Store::save( $path, { later => $record } ) }, qr/\Q$path\E.*--no-cache.*--cache-dir/,
+    my $shown = Raised::printed($path);
+    like dies { Test::Mutation::Store::save( $path, { later => $record } ) }, qr/\Q$shown\E.*--no-cache.*--cache-dir/,
       'a writer names ways to finish the measurement while preserving the file';
     is Test::Mutation::Source::read_bytes($path), $data, 'both operations preserve the original bytes';
 };
