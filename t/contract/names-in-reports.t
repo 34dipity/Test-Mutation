@@ -6,6 +6,7 @@ use PhysicalPath;
 use Samples;
 use World;
 use Test::Mutation::NativePath;
+use Test::Mutation::Report::Events;
 use Test::Mutation::Report::GitHub;
 use Test::Mutation::Report::Html;
 use Test::Mutation::Report::Json;
@@ -97,6 +98,21 @@ subtest 'the log of a static analysis' => sub {
         return $text =~ s/"[0-9a-f]{64}"/"digest of a place"/gr;
     };
     shows_the_letters( 'a measurement', \&measured, $log );
+};
+
+subtest 'the event file' => sub {
+    my $events = sub ($result) {
+        my $path    = PhysicalPath::temporary() . '/events.jsonl';
+        my $listen  = Test::Mutation::Report::Events::listener( $path, 'events.jsonl' );
+        my ($entry) = $result->entries->@*;
+        $listen->( 'phase',             { name     => 'baseline' } );
+        $listen->( 'baseline_test',     { test     => $entry->{by}, passed => 1 } );
+        $listen->( 'baseline_finished', { failures => [ { test => $entry->{by} } ] } );
+        $listen->( 'mutant_finished',   $entry );
+        $listen->( 'report_written',    { path => $result->root } );
+        return Encode::decode( 'UTF-8', Test::Mutation::Source::read_bytes($path) ) =~ s/"time":[0-9.]+/"time":0/gr;
+    };
+    shows_the_letters( 'a measurement', \&measured, $events );
 };
 
 sub printed ( $result, @words ) {
