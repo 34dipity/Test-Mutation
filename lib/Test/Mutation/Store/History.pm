@@ -4,6 +4,7 @@ use Cpanel::JSON::XS ();
 use Types::Standard  qw(ArrayRef Bool Dict HashRef InstanceOf Maybe Num Slurpy Str Undef);
 use Type::Params     qw(signature_for);
 use Test::Mutation::Diff;
+use Test::Mutation::NativePath;
 use Test::Mutation::Store;
 use Test::Mutation::Store::Key;
 use Test::Mutation::Tree;
@@ -30,6 +31,7 @@ sub record ( $config, $result, $anchor, $merge ) {
     my $db       = Test::Mutation::Store::database( Test::Mutation::Store::path($config) );
     my $complete = !defined $result->shard && !defined $result->interrupted && !$result->baseline_failures->@*;
     my %sources  = map { $_ => Test::Mutation::Store::Key::digest( $result->sources->{$_} ) } keys $result->sources->%*;
+    my $shown    = Test::Mutation::NativePath::remembered( \&Test::Mutation::NativePath::to_report );
     Test::Mutation::Store::transaction(
         $db,
         sub {
@@ -47,7 +49,7 @@ sub record ( $config, $result, $anchor, $merge ) {
             my $write = $db->prepare('INSERT INTO observation VALUES (?,?,?,?,?,?,?)');
             my $order = 0;
             for my $entry ( $result->entries->@* ) {
-                my ( $mutant, %facts ) = ( $entry->{mutant}, $entry->%* );
+                my ( $mutant, %facts ) = ( $entry->{mutant}, _with_names( $entry, $shown )->%* );
                 delete $facts{mutant};
                 my $path = $mutant->path;
                 my $id   = $mutant->id;
@@ -56,13 +58,22 @@ sub record ( $config, $result, $anchor, $merge ) {
                     my $observed = $merge->{measured}{$id};
                     $facts{measured} = 0 + ( $observed // $result->finished );
                 }
-                $write->execute( $run, $order++, $id, $path, $sources{$path}, $entry->{status},
+                $write->execute( $run, $order++, $id, $shown->($path), $sources{$path}, $entry->{status},
                     $JSON->encode( \%facts ) );
             }
             return;
         }
     );
     return;
+}
+
+sub _with_names ( $entry, $change ) {
+    my %facts    = %$entry;
+    my $in_tests = sub ($tests) {
+        return [ map { Test::Mutation::NativePath::convert( {%$_}, $change, 'test' ) } @$tests ];
+    };
+    $facts{observations} = [ map { $in_tests->($_) } $facts{observations}->@* ] if $facts{observations};
+    return Test::Mutation::NativePath::convert( \%facts, $change, qw(by covered_by) );
 }
 
 signature_for entries => (
@@ -100,9 +111,10 @@ WITH measured AS (
 SELECT latest.* FROM measured CROSS JOIN latest
 SQL
     my %entries;
+    my $native = Test::Mutation::NativePath::remembered( \&Test::Mutation::NativePath::from_report );
     for my $row (@$rows) {
         my ( $id, $data, $finished ) = @$row;
-        my $facts = Test::Mutation::Store::with_native_names( $JSON->decode($data) );
+        my $facts = _with_names( $JSON->decode($data), $native );
         delete $facts->@{qw(lines measured)};
         $entries{$id} = { $facts->%*, mutant => $mutants{$id}, finished => $finished };
     }
@@ -154,16 +166,18 @@ SQL
     return unless @$rows;
     my $scope = { selected => [], identifiers => [] };
     return $scope unless defined $rows->[0]{id};
+    my $native = Test::Mutation::NativePath::remembered( \&Test::Mutation::NativePath::from_report );
 
     for my $row (@$rows) {
         push $scope->{identifiers}->@*, $row->{id};
         my $lines = delete $row->{lines};
         my $span  = defined $lines ? $JSON->decode($lines) : undef;
+        $row->{path} = $native->( $row->{path} );
         next if grep {
             my $ranges = $_->{ $row->{path} };
             !$ranges || ( @$ranges && $span && !Test::Mutation::Diff::touches( $ranges, @$span ) )
         } @$filters;
-        push $scope->{selected}->@*, Test::Mutation::Store::with_native_names($row);
+        push $scope->{selected}->@*, $row;
     }
     return $scope;
 }
@@ -183,6 +197,7 @@ Test::Mutation::Store::History - keep dated observations and the last completed 
 Records the measured entries and finish time atomically.
 A true third argument makes a completed run the scope of the next search for undetected changes.
 For a merge, an optional fourth argument supplies the completion time and the measurement time for each mutant identifier.
+The history holds each path in the characters that L<Test::Mutation::NativePath/to_report> returns, because a merge can name files of another machine.
 
 =head2 undetected
 

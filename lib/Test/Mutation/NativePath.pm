@@ -72,6 +72,13 @@ sub from_report ($text) {
     return join q{}, map { /\A\\x(..)\z/ ? chr hex $1 : bytes($_) } split /(\\x[0-9A-F]{2})/, $text;
 }
 
+signature_for remembered => ( positional => [CodeRef], returns => CodeRef );
+
+sub remembered ($change) {
+    my %made;
+    return sub ($name) { return $made{$name} //= $change->($name) };
+}
+
 signature_for convert => ( positional => [ HashRef, CodeRef, Slurpy [ ArrayRef [Str] ] ], returns => HashRef );
 
 sub convert ( $record, $change, $fields ) {
@@ -137,6 +144,12 @@ A line that is not UTF-8 reads as native bytes, because a program on Windows may
 Convert a path between its native bytes and the characters that a saved report holds.
 On POSIX, a report writes a byte outside UTF-8 as C<\xHH> and the backslash of such a sequence as C<\x5C>.
 On Windows, a name that the active code page cannot write stays as characters.
+
+=head2 remembered
+
+    my $shown = Test::Mutation::NativePath::remembered( \&Test::Mutation::NativePath::to_report );
+
+Returns a function with the results of the callback that calls it once for each name.
 
 =head2 convert
 

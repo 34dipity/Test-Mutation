@@ -115,7 +115,7 @@ signature_for document => (
 );
 
 sub document ( $result, $arg ) {
-    my $shown = _remembered( \&Test::Mutation::NativePath::to_report );
+    my $shown = Test::Mutation::NativePath::remembered( \&Test::Mutation::NativePath::to_report );
     my %files;
     _each_file(
         $result,
@@ -125,11 +125,6 @@ sub document ( $result, $arg ) {
         }
     );
     return { _metadata( $result, $arg, $shown )->%*, files => \%files };
-}
-
-sub _remembered ($convert) {
-    my %made;
-    return sub ($name) { return $made{$name} //= $convert->($name) };
 }
 
 sub _with_names ( $record, $convert, @fields ) {
@@ -269,7 +264,7 @@ signature_for stream => (
 sub stream ( $result, $arg ) {
     my $json  = Cpanel::JSON::XS->new->canonical->allow_nonref;
     my $write = $arg->write;
-    my $shown = _remembered( \&Test::Mutation::NativePath::to_report );
+    my $shown = Test::Mutation::NativePath::remembered( \&Test::Mutation::NativePath::to_report );
     $write->('{"files":{');
     my $separator = q{};
     _each_file(
@@ -329,7 +324,7 @@ sub _place ($explanation) {
 }
 
 sub _result ($document) {
-    my $native = _remembered( \&Test::Mutation::NativePath::from_report );
+    my $native = Test::Mutation::NativePath::remembered( \&Test::Mutation::NativePath::from_report );
     my $facts  = _run_names( $document->{testMutation}, $native );
     my ( %sources, @entries );
     my @tests;
