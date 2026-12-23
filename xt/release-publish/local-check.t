@@ -28,6 +28,7 @@ my $path = pop @ARGV;
 my $pages = $path =~ m{/statuses[?]per_page=100\z} ? 1 : 0;
 die "unexpected gh arguments: @ARGV" unless "@ARGV" eq ( $pages ? 'api --paginate --slurp' : 'api' );
 my $responses = JSON::PP::decode_json( $ENV{CHECK_RESPONSES} );
+($path) = grep { m{/pulls[?]} } keys %$responses if $path =~ m{/pulls[?]per_page=100\z} && !exists $responses->{$path};
 die "unexpected API request: $path" unless exists $responses->{$path};
 print JSON::PP::encode_json( $responses->{$path} );
 exit( $path eq ( $ENV{FAILED_REQUEST} || q{} ) ? 1 : 0 );
@@ -36,7 +37,8 @@ chmod oct('755'), "$dir/gh" or die "chmod gh: $!";
 
 sub statuses ($sha) { return "repos/$repo/commits/$sha/statuses?per_page=100" }
 sub commit   ($sha) { return "repos/$repo/git/commits/$sha" }
-sub pulls    ($sha) { return "repos/$repo/commits/$sha/pulls?per_page=100" }
+my $proposals = "repos/$repo/pulls?state=closed&base=main&head=P4suta:release-please--branches--main"
+  . '&sort=updated&direction=desc&per_page=100';
 
 sub admits ( $responses, %env ) {
     local %ENV = (
@@ -85,7 +87,7 @@ sub proposal_among ( $pulls, %env ) {
         PATH              => "$dir:$ENV{PATH}",
         SOURCE_SHA        => $source,
         GITHUB_REPOSITORY => $repo,
-        CHECK_RESPONSES   => $json->encode( { pulls($source) => $pulls } ),
+        CHECK_RESPONSES   => $json->encode( { $proposals => $pulls } ),
         %env
     );
     my $found = qx{bash xt/bin/find-release-proposal};
@@ -111,17 +113,23 @@ subtest 'the lookup of a commit rejects every pull request except its merged rel
     is proposal_among( [ $others[$_] ] ), "none\n", "a different $changes[$_][0] identifies no proposal"
       for keys @changes;
     Gate::checked( 'altered proposals', scalar @others, at_least => 11 );
-    is proposal_among( [] ),                         "none\n", 'a commit can have no pull request';
-    is proposal_among( [ $proposal, $proposal ] ),   "none\n", 'two matches identify no proposal';
-    is proposal_among( { message => 'Not Found' } ), 'failed', 'an unexpected response fails the lookup';
-    is proposal_among( [$proposal], FAILED_REQUEST => pulls($source) ), 'failed', 'a failed request fails the lookup';
+    is proposal_among( [] ),                                        "none\n", 'a commit can have no pull request';
+    is proposal_among( [ $proposal, $proposal ] ),                  "none\n", 'two matches identify no proposal';
+    is proposal_among( { message => 'Not Found' } ),                'failed', 'an unexpected response fails the lookup';
+    is proposal_among( [$proposal], FAILED_REQUEST => $proposals ), 'failed', 'a failed request fails the lookup';
+};
+
+subtest 'the lookup finds a merged proposal before GitHub associates its commit' => sub {
+    my $responses = { "repos/$repo/commits/$source/pulls?per_page=100" => [], $proposals => [$proposal] };
+    is proposal_among( [], CHECK_RESPONSES => $json->encode($responses) ), "66 $head\n",
+      'the list of closed release proposals holds the merge commit';
 };
 
 my %push    = ( GITHUB_EVENT_NAME => 'push' );
 my %answers = (
     statuses($source) => [ [] ],
     statuses($head)   => [ [$pass] ],
-    pulls($source)    => [$proposal],
+    $proposals        => [$proposal],
     commit($source)   => { sha => $source, tree => { sha => $tree } },
     commit($head)     => { sha => $head,   tree => { sha => $tree } },
 );
@@ -130,7 +138,7 @@ subtest 'a merged release proposal can carry approval only across identical Git 
     ok admits( \%answers, %push ), 'GitHub reports the same tree on the approved proposal and its merge';
     ok !admits( \%answers ),       'a dispatch cannot reuse the approval of a proposal';
     ok !admits( \%answers, %push, GITHUB_SHA => $head ), 'another pushed commit cannot approve the candidate';
-    ok !admits( { %answers, pulls($source) => [] }, %push ),
+    ok !admits( { %answers, $proposals => [] }, %push ),
       'a commit without a merged release proposal needs its own status';
     for my $wrong (
         { sha => $source, tree => { sha => $tree } },
@@ -145,7 +153,7 @@ subtest 'a merged release proposal can carry approval only across identical Git 
       'a candidate failure overrides a successful proposal';
     ok !admits( { %answers, statuses($head) => [ [] ] }, %push ), 'an untested proposal cannot approve a merge';
     ok !admits( \%answers, %push, FAILED_REQUEST => $_ ), 'a failed request fails verification'
-      for pulls($source), commit($head);
+      for $proposals, commit($head);
 };
 
 subtest 'a push changes the release version only by merging its proposal' => sub {
@@ -174,7 +182,7 @@ subtest 'a push changes the release version only by merging its proposal' => sub
             SOURCE_SHA        => $source,
             GITHUB_REPOSITORY => $repo,
             GITHUB_OUTPUT     => $output,
-            CHECK_RESPONSES   => $json->encode( { pulls($source) => $pulls } ),
+            CHECK_RESPONSES   => $json->encode( { $proposals => $pulls } ),
         );
         return 'failed' if system 'bash', '-e', '-c', qq{cd "\$CHECKOUT"\n$find->{run}};
         return Test::Mutation::Source::read_bytes($output);
