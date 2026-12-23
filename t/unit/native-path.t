@@ -6,7 +6,7 @@ use Test::Mutation::Windows::Path;
 use Test::Mutation::Select;
 
 subtest 'native path operations require one string argument' => sub {
-    for my $name (qw(bytes literal text output to_report from_report)) {
+    for my $name (qw(bytes bytes_or_text literal text output to_report from_report)) {
         my $convert = Test::Mutation::NativePath->can($name);
         isa_ok dies { $convert->( 'path', 'extra' ) }, ['Error::TypeTiny::WrongNumberOfParameters'],
           "$name rejects a second path argument";
