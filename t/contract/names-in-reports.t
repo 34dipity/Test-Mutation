@@ -12,6 +12,7 @@ use Test::Mutation::Report::Json;
 use Test::Mutation::Report::Markdown;
 use Test::Mutation::Report::Patch;
 use Test::Mutation::Report::Results;
+use Test::Mutation::Report::Sarif;
 use Test::Mutation::Report::Terminal;
 use Test::Mutation::Runner;
 use Test::Mutation::Source;
@@ -86,6 +87,16 @@ subtest 'the report files' => sub {
         shows_the_letters( "the $form report of a measurement",         \&measured, $render{$form} );
         shows_the_letters( "the $form report of a failed original run", \&failed,   $render{$form} );
     }
+};
+
+subtest 'the log of a static analysis' => sub {
+    my $log = sub ($result) {
+        my $below = $result->root =~ s{\A/project/}{}r . q{/};
+        my $text  = Test::Mutation::Report::Sarif::render( $result, undef, $below );
+        $text =~ s/((?:%[0-9A-F]{2})+)/Encode::decode( 'UTF-8', pack 'H*', $1 =~ tr{%}{}dr )/ge;
+        return $text =~ s/"[0-9a-f]{64}"/"digest of a place"/gr;
+    };
+    shows_the_letters( 'a measurement', \&measured, $log );
 };
 
 sub printed ( $result, @words ) {
