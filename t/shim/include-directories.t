@@ -88,6 +88,30 @@ PERL
     is scalar( grep { $_ eq unpack 'H*', "Q:/caf\xe9" } @names ), 1, 'the list names the directory once';
 };
 
+subtest 'the list holds the bytes of a directory that the program names in characters' => sub {
+    my $area = project();
+    write_file( "$area/record.pl", <<'PERL' );
+use strict;
+use warnings;
+use Cwd ();
+use lib ();
+use Test::Mutation::Shim ();
+local $^O = 'linux';
+utf8::upgrade( my $letters = "caf\x{e9}" );
+@INC = ( $letters, "\x{65e5}", "caf\xe9" );
+Test::Mutation::Shim::activate({ includes => 1, targets => [] }, 'records');
+print unpack 'H*', Cwd::getcwd() . '/';
+PERL
+    my $recorded = run_bare( root => $area, args => [ '-I' . lib_dir(), 'record.pl' ] );
+    is $recorded->{stderr}, q{}, 'no warning reaches the program';
+    my ($list) = record_files( "$area/records", qr/\.inc\z/ );
+    open my $in, '<:raw', $list or die "read include list: $!";
+    chomp( my @names = <$in> );
+    close $in or die "close include list: $!";
+    my @expected = map { "$recorded->{stdout}$_" } qw(636166c3a9 e697a5 636166e9);
+    is_deeply \@names, \@expected, 'Perl opens each directory by the listed bytes';
+};
+
 my $failing = project();
 write_file( "$failing/fail.pl", <<'PERL' );
 use Test::Mutation::Shim ();

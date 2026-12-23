@@ -248,7 +248,8 @@ sub _include_directories {
             }
         }
         else {
-            $path = $entry =~ m{\A/} ? $entry : Cwd::getcwd() . "/$entry";
+            $path = _held_bytes($entry);
+            $path = Cwd::getcwd() . "/$path" if $path !~ m{\A/};
         }
         next if exists $STATE{include_seen}{$path};
         $STATE{include_seen}{$path} = 1;
