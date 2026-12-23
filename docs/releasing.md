@@ -89,7 +89,7 @@ The GitHub environments `release-please` and `cpan` each use a read-only `DOPPLE
 Before the upload token expires, sign in to PAUSE as `YASUNOBU`, select **Generate a New Token**, and replace `PAUSE_TOKEN` in the publishing config.
 Run the credential check after rotation.
 The repository admits one commit of the Doppler action, and GitHub starts no release job with another commit.
-Allow the new commit in the Actions settings of the repository before merging an update of the action.
+Before merging an update of the action, add its new commit to the Actions settings of the repository.
 
 ## Recover an interrupted submission
 

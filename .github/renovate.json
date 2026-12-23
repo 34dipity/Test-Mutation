@@ -33,7 +33,7 @@
       "automerge": false,
       "groupName": "Doppler action",
       "groupSlug": "doppler-action",
-      "prBodyNotes": ["Allow the new commit in the Actions settings of the repository before the merge."]
+      "prBodyNotes": ["Before the merge, add the new commit to the Actions settings of the repository."]
     },
     {
       "description": "Compatibility images track the digest of each tested Perl series.",
