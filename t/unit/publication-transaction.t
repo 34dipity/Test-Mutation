@@ -102,6 +102,7 @@ BEGIN {    ## no critic (Subroutines::ProhibitExcessComplexity)
 use lib 't/lib', 't/contract/lib', 't/e2e/lib';
 use Capability;
 use Fixture qw(write_file);
+use Raised;
 use Samples;
 use Wrapped;
 use Test::Mutation::CLI;
@@ -421,9 +422,10 @@ subtest 'a backup placeholder removal failure preserves its private path' => sub
     local $unlink_at    = 1;
     local $unlink_calls = 0;
     my ( undef, $outcome ) = transaction();
+    my $shown = Raised::printed("$directory/.mutation-backup-");
     is $outcome->{outcome},     'Unchanged',        'a failed preparation leaves the preceding generation unchanged';
     is $outcome->{primary}->id, 'file-unremovable', 'placeholder cleanup reports its remove operation';
-    like $outcome->{primary}, qr{cannot remove \Q$directory/.mutation-backup-\E},
+    like $outcome->{primary}, qr/cannot remove \Q$shown\E/,
       'placeholder cleanup preserves the private path that resisted removal';
     is stable(), $before, 'a failed placeholder removal changes no public path';
 };
