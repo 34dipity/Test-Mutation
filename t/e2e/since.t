@@ -87,21 +87,20 @@ subtest 'a change selects the mutants whose lines it touches' => sub {
 };
 
 subtest 'a changed file and a new file can have letters outside ASCII' => sub {
-    my $own  = File::Temp::tempdir( CLEANUP => 1 );
-    my $name = "caf\xc3\xa9";
-    my $made = sub ( $path, $number ) {
-        write_file( "$own/$path", "package Cafe;\nsub one { return $number - 1 }\n1;\n" );
+    my $own = File::Temp::tempdir( CLEANUP => 1 );
+    my ( $composed, $decomposed ) = ( "caf\xc3\xa9", "re\xcc\x81sume" );
+    my $made = sub ( $name, $number ) {
+        write_file( "$own/lib/$name.pm", "package Cafe;\nsub one { return $number - 1 }\n1;\n" );
     };
-    $made->( "lib/$name.pm",      2 );
-    $made->( "lib/same-$name.pm", 2 );
+    $made->( $_, 2 ) for $composed, $decomposed, "same-$composed", "same-$decomposed";
     git( $own, 'init',   '-q' );
     git( $own, 'add',    '.' );
     git( $own, 'commit', '-q', '-m', 'initial' );
-    $made->( "lib/$name.pm",     3 );
-    $made->( "lib/new-$name.pm", 2 );
-    my %files   = map { s/:.*//sr => 1 } listed( $own, '--since', 'HEAD' )->@*;
-    my $letters = Encode::encode_utf8( Test::Mutation::NativePath::text($name) );
-    is [ sort keys %files ], [ map { "lib/$_.pm" } $letters, "new-$letters" ], 'the unchanged file has no mutant';
+    my @changed = ( $composed, "new-$composed", "new-$decomposed", $decomposed );
+    $made->( $_, 3 ) for @changed;
+    my %files    = map { s/:.*//sr => 1 } listed( $own, '--since', 'HEAD' )->@*;
+    my @expected = map { Encode::encode_utf8( Test::Mutation::NativePath::text("lib/$_.pm") ) } @changed;
+    is [ sort keys %files ], \@expected, 'the unchanged files have no mutant';
 };
 
 done_testing;
