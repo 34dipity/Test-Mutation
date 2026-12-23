@@ -26,10 +26,10 @@ use Test::Mutation::Source;
 use Test::Mutation::Windows::Path;
 use Test::Mutation::Workspace::Slot;
 
-my $slot = PhysicalPath::temporary();
-my $path = write_file( "$slot/input.pm", "original\n" );
-$denied = $path;
 subtest 'a Windows slot replaces a file whose directory has letters outside ASCII' => sub {
+    my $slot = PhysicalPath::temporary() . "/caf\xc3\xa9";
+    my $path = write_file( "$slot/input.pm", "original\n" );
+    $denied = $path;
     my ( @native, $error );
     local $^O = 'MSWin32';
     no warnings qw(once redefine);
