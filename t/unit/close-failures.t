@@ -38,10 +38,16 @@ use Test::Mutation::Report::Html;
 use Test::Mutation::Report::Publication;
 use lib 't/lib';
 use PhysicalPath;
+use Raised;
 use Receipts;
 use StoredVerdicts;
 
 my $directory = PhysicalPath::temporary();
+
+sub refusal ( $words, $path ) {
+    my $shown = Raised::printed($path);
+    return qr/\A$words \Q$shown\E: /;
+}
 
 sub write_file ( $name, $text ) {
     open my $handle, '>:raw', "$directory/$name" or die "write $name: $!";
@@ -55,30 +61,31 @@ sub failing_in ( $pattern, $code ) {
     return $code->();
 }
 
-my $recent = write_file( 'recent', 'contents whose digest is required' );
-like dies {
-    failing_in( qr/::Tree::_signature\z/,
-        sub { Test::Mutation::Tree::snapshot( root => $directory, skip => [], known => {} ) } )
-},
-  qr/cannot close \Q$recent\E/,
-  'a failed close invalidates the measured file signature';
+subtest 'a file, a directory, or a lock that does not close supplies no key' => sub {
+    my $recent = write_file( 'recent', 'contents whose digest is required' );
+    like dies {
+        failing_in( qr/::Tree::_signature\z/,
+            sub { Test::Mutation::Tree::snapshot( root => $directory, skip => [], known => {} ) } )
+    }, refusal( 'cannot close', $recent ), 'a failed close invalidates the measured file signature';
+    like dies {
+        failing_in( qr/::Key::file\z/, sub { Test::Mutation::Store::Key::file($recent) } )
+    }, refusal( 'cannot close', $recent ), 'a file that failed to close cannot supply a cache key';
 
-like dies {
-    failing_in( qr/::Key::file\z/, sub { Test::Mutation::Store::Key::file($recent) } )
-}, qr/\Acannot close \Q$recent\E: /, 'a file that failed to close cannot supply a cache key';
-$fail_directory_close = 1;
-like dies { Test::Mutation::Store::Key::tree( $directory, [] ) }, qr/\Acannot close \Q$directory\E: /,
-  'a directory that failed to close cannot supply a project key';
-$fail_directory_close = 0;
+    my $unclosed = refusal( 'cannot close', $directory );
+    $fail_directory_close = 1;
+    like dies { Test::Mutation::Store::Key::tree( $directory, [] ) }, $unclosed,
+      'a directory that failed to close cannot supply a project key';
+    $fail_directory_close = 0;
+    like dies {
+        failing_in( qr/::Publication::release_lock\z/,
+            sub { Test::Mutation::Store::Key::project( $directory, [], [] ) } )
+    }, $unclosed, 'a failed release of the publication lock prevents a project fingerprint';
 
-like dies {
-    failing_in( qr/::Publication::release_lock\z/, sub { Test::Mutation::Store::Key::project( $directory, [], [] ) } )
-}, qr/\Acannot close \Q$directory\E: /, 'a failed release of the publication lock prevents a project fingerprint';
-
-my $command = write_file( 'tool', "#!perl\n1;\n" );
-like dies {
-    failing_in( qr/::Project::perl_script\z/, sub { Test::Mutation::Project::perl_script($command) } )
-}, qr/\Acannot close \Q$command\E: /, 'script selection refuses a prefix whose handle failed to close';
+    my $command = write_file( 'tool', "#!perl\n1;\n" );
+    like dies {
+        failing_in( qr/::Project::perl_script\z/, sub { Test::Mutation::Project::perl_script($command) } )
+    }, refusal( 'cannot close', $command ), 'script selection refuses a prefix whose handle failed to close';
+};
 
 my $record = {
     inputs    => 'k',
