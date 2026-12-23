@@ -62,12 +62,16 @@ sub mutation_score_ok ($settings) {
     $builder->ok( $reached, $name );
     return 1 if $reached;
     my $report = Test::Mutation::Report::Terminal::render( $result, color => 0, floor => $minimum );
-    $builder->diag( _written_to( scalar $builder->failure_output, $report ) );
+    $builder->diag( _for_the_stream($report) );
     return 0;
 }
 
-sub _written_to ( $stream, $text ) {
-    return $text if !defined $stream || grep { $_ eq 'utf8' } PerlIO::get_layers($stream);
+sub _for_the_stream ($text) {
+    my ($hub) = grep { $_->format || $_->isa('Test2::Hub::Interceptor') } reverse Test2::API::test2_stack()->all;
+    my $format = $hub && $hub->format;
+    return $text if !$format || !$format->isa('Test2::Formatter::TAP');
+    my $stream = $format->handles->[ Test2::Formatter::TAP::OUT_ERR() ];
+    return $text if grep { $_ eq 'utf8' } PerlIO::get_layers($stream);
     return Encode::encode( 'UTF-8', $text );
 }
 

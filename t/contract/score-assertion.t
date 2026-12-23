@@ -120,21 +120,31 @@ subtest 'every stream shows the letters of a native name' => sub {
     my $result  = Samples::result( statuses => ['Survived'], path => $path );
     no warnings 'redefine';
     local *Test::Mutation::Runner::run = sub { return $result };
-    my $written = sub ($layer) {
+    my $assert  = sub { return mutation_score_ok( root => $project ) };
+    my $within  = sub { return Test2::API::run_subtest( 'inner', $assert, { buffered => 1 } ) };
+    my $written = sub ( $layer, $call ) {
         open my $handle, ">$layer", \( my $buffer = q{} ) or die "open a buffer: $!";
         my $formatter = Test::Builder::Formatter->new( handles => [ $handle, $handle ] );
         Test2::API::intercept {
             Test2::API::test2_stack()->top->format($formatter);
-            mutation_score_ok( root => $project );
+            $call->();
         };
         return Encode::decode( 'UTF-8', $buffer );
     };
-    like $written->(q{}),     qr/\Q$letters\E/, 'a stream of bytes gets UTF-8';
-    like $written->(':utf8'), qr/\Q$letters\E/, 'a stream of characters gets characters';
+    for my $call ( $assert, $within ) {
+        like $written->( q{},     $call ), qr/\Q$letters\E/, 'a stream of bytes gets UTF-8';
+        like $written->( ':utf8', $call ), qr/\Q$letters\E/, 'a stream of characters gets characters';
+    }
 
-    my $events = Test2::API::intercept { mutation_score_ok( root => $project ) };
+    my $events;
+    $written->(
+        q{},
+        sub {
+            $events = Test2::API::intercept { $assert->() }
+        }
+    );
     like join( q{}, map { $_->message } grep { $_->isa('Test2::Event::Diag') } @$events ), qr/\Q$letters\E/,
-      'an event without a stream holds characters';
+      'an event that never reaches the stream holds characters';
 };
 
 done_testing;
