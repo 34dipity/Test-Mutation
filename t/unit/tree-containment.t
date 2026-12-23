@@ -51,7 +51,7 @@ subtest 'the Windows relative path splits characters at real directory boundarie
       'the absolute path keeps both the trailing multibyte character and its separator';
     is Test::Mutation::Tree::absolute( $name, 'Q:/work' ), "Q:\\work\\$name",
       'an absolute operand can end in a multibyte component';
-    local *Cwd::getcwd = sub { return "Q:/work/$name" };
+    local *Win32::GetCwd = sub { return "Q:\\work\\$name" };
     is Test::Mutation::Tree::absolute('lib'), "Q:\\work\\$name\\lib",
       'resolving against the current directory decodes its native bytes';
     my @drives;
