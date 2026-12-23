@@ -12,6 +12,7 @@ use lib 't/lib';
 use BoundedWorkerProtocol qw(await_worker_start run_bounded_workers);
 use Capability;
 use ManualClock;
+use Test::Mutation::NativePath;
 use Test::Mutation::Settings;
 use Test::Mutation::Source;
 use Test::Mutation::Store;
@@ -172,9 +173,10 @@ subtest 'a denied schema probe preserves the SQLite error for each access mode' 
       )
     {
         my ( $id, $open ) = @$case;
+        my $shown = Test::Mutation::NativePath::text($path);
         is dies { $open->() }, object {
             call id      => $id;
-            call message => match qr/\Q$path\E.*not authorized/i;
+            call message => match qr/\Q$shown\E.*not authorized/i;
         }, "$id keeps the denied schema query and database path";
     }
     local *DBI::db::selectrow_array = sub { die "schema probe stopped\n" };
