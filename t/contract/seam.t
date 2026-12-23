@@ -45,22 +45,28 @@ subtest 'the plan changes no directory and no search path' => sub {
     is \@INC,            \@before, 'and so does the search path';
 };
 
-subtest 'the root operand preserves a Windows multibyte directory separator' => sub {
-    my $name = pack 'H*', '835c';
-    my $checked;
+subtest 'the root operand keeps its bytes on Windows' => sub {
+    utf8::decode( my $decoded = "caf\xc3\xa9" );
+    my ( $page, $checked );
     local $^O = 'MSWin32';
     local $INC{'Win32.pm'} = __FILE__;
     no warnings qw(once redefine);
-    local *Win32::GetACP                = sub { return 932 };
+    local *Win32::GetACP                = sub { return $page };
     local @File::Spec::ISA              = ('File::Spec::Win32');                       ## no critic (Variables::ProtectPrivateVars)
     local *Test::Mutation::CLI::_closed = sub ($path) { $checked = $path; return };    ## no critic (Variables::ProtectPrivateVars)
-    my $plan = Test::Mutation::CLI::plan(
-        argv  => [ '--root', "$name/lib", 'mutators' ],
-        world => { World::facts( cwd => 'Q:/work' ), out => \*STDOUT, err => \*STDERR },
-    );
-    is $plan->{command}, 'mutators', 'the command accepts the relative root';
-    is $checked, "Q:\\work\\$name\\lib",
-      'the directory check receives both the native character and the following separator';
+
+    for my $case (
+        [ 932,  "\x83\x5c", "\x83\x5c",    'a character that ends with the byte of a separator' ],
+        [ 1252, $decoded,   "caf\xc3\xa9", 'an argument that Perl decoded from UTF-8' ],
+      )
+    {
+        ( $page, my ( $argument, $native, $label ) ) = @$case;
+        my $plan = Test::Mutation::CLI::plan(
+            argv  => [ '--root', "$argument/lib", 'mutators' ],
+            world => { World::facts( cwd => 'Q:/work' ), out => \*STDOUT, err => \*STDERR },
+        );
+        is [ $plan->{command}, $checked ], [ 'mutators', "Q:\\work\\$native\\lib" ], $label;
+    }
 };
 
 subtest 'the plan names the command, the directory, the settings, and the operands' => sub {

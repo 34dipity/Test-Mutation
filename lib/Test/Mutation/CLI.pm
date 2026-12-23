@@ -1,5 +1,6 @@
 package Test::Mutation::CLI;
 use v5.36;
+use Encode       ();
 use Errno        ();
 use File::Spec   ();
 use File::Temp   ();
@@ -239,7 +240,7 @@ sub plan ($arg) {
 }
 
 sub _planned ( $argv, $world ) {
-    my @native  = map { Test::Mutation::NativePath::bytes_or_text($_) } @$argv;
+    my @native  = map { utf8::is_utf8($_) ? Encode::encode_utf8($_) : $_ } @$argv;
     my $parsed  = Test::Mutation::CLI::Arguments::parse( argv => \@native );
     my $command = $parsed->{command};
     my %plan    = (
@@ -891,6 +892,7 @@ The remaining arguments use the same command syntax as C<main>.
     my $invocation = Test::Mutation::CLI::plan( argv => \@ARGV, world => $world );
 
 Returns what the command would do, and changes nothing: no directory, no search path, and no file.
+An argument in characters stands for its bytes in UTF-8, because Perl decodes an argument only from UTF-8.
 C<world> holds the facts that the command reads from its process.
 C<cwd> is the working directory, C<env> the environment, and C<out> and C<err> are the handles of the two streams.
 C<out_tty> and C<err_tty> state whether a stream is a terminal.
