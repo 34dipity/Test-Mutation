@@ -11,9 +11,11 @@ BEGIN {
         $opened{ $path =~ s{/\z}{}r }++;
         return CORE::opendir( $_[0], $path =~ /\\\z/ ? search_result($path) : $path );
     };
+    delete $INC{'File/Find.pm'};
+    local $SIG{__WARN__} = sub { };
+    require File::Find;
 }
 
-use File::Find ();
 use File::Temp ();
 use Capability;
 use PhysicalPath;
@@ -66,7 +68,7 @@ subtest 'a walk enters a directory whose name ends with the byte of a backslash'
     };
     is $walk->($root), [ $root, "$root/lib", "$root/lib/Example.pm", $named, "$named/Example.pm" ],
       'below the starting directory';
-    is $opened{"$root/lib"}, 1, 'the walk reads another directory once';
+    is [ @opened{ $root, "$root/lib" } ], [ 1, 1 ], 'the walk reads each other directory once';
     {
         local $^O = 'MSWin32';
         is $walk->($named), [ $named, "$named/Example.pm" ], 'as the starting directory';
