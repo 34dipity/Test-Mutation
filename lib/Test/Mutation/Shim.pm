@@ -309,7 +309,8 @@ sub _slurp {
 }
 
 sub _serve {
-    my $file = _held_bytes( $_[1] );
+    my ( undef, $name ) = @_;
+    my $file = _held_bytes($name);
     _trace_compile(0)      if $STATE{trace};
     _include_directories() if $STATE{includes};
 

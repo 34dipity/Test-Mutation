@@ -71,17 +71,19 @@ subtest 'the gate rejects code that the lint refuses' => sub {
 };
 
 my $files = Library::perl_files();
-my @found;
-for my $kind (qw(library program)) {
-    for my $file ( $files->{$kind}->@* ) {
-        open my $handle, '<:encoding(UTF-8)', $file or die "read $file: $!";
-        my $text = do { local $/ = undef; readline $handle };
-        close $handle or die "close $file: $!";
-        push @found, "$file is not formatted" if untidy($text);
-        push @found, map { "$file: $_" } lint( $kind, $file )->@*;
+subtest 'every library file and every program is formatted and passes the lint' => sub {
+    my @found;
+    for my $kind (qw(library program)) {
+        for my $file ( $files->{$kind}->@* ) {
+            open my $handle, '<:encoding(UTF-8)', $file or die "read $file: $!";
+            my $text = do { local $/ = undef; readline $handle };
+            close $handle or die "close $file: $!";
+            push @found, "$file is not formatted" if untidy($text);
+            push @found, map { "$file: $_" } lint( $kind, $file )->@*;
+        }
     }
-}
-is \@found, [], 'every library file and every program is formatted and passes the lint';
+    is \@found, [], 'no file has a finding';
+};
 
 my %program = map { $_ => 1 } $files->{program}->@*;
 is [ grep { !$program{$_} } qw(bin/mutation Makefile.PL cpanfile xt/mutants/corpus.t xt/bin/perl-files) ], [],
