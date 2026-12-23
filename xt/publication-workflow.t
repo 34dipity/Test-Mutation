@@ -2,6 +2,7 @@ use v5.36;
 use Test2::V0;
 use YAML::PP   ();
 use File::Temp ();
+use JSON::PP   ();
 use lib 't/lib';
 use Gate;
 
@@ -94,6 +95,25 @@ subtest 'a merged release proposal passes the pull request checks before its tag
     is $prepare->{needs}, [qw(proposal checks)], 'the tag and draft wait for the checks';
     like $prepare->{if}, qr{needs[.]proposal[.]outputs[.]number == '' [|][|] needs[.]checks[.]result == 'success'},
       'a merged proposal needs passing checks, and any other push only updates the proposal';
+};
+
+subtest 'an update of the secret provider waits until the repository admits its commit' => sub {
+    my ($action) = $steps{credential}{uses} =~ m{\A([^@]+)@};
+    my $updates  = JSON::PP::decode_json( read_text('.github/renovate.json') );
+    my @rules    = grep { join( q{,}, @{ $_->{matchDepNames} || [] } ) eq $action } $updates->{packageRules}->@*;
+    is \@rules, [
+        hash {
+            field description   => T();
+            field matchManagers => ['github-actions'];
+            field matchDepNames => [$action];
+            field automerge     => F();
+            field groupName     => T();
+            field groupSlug     => T();
+            field prBodyNotes   => [ match qr/commit/ ];
+            end;
+        },
+      ],
+      'every update waits for a person, apart from the updates that merge by themselves';
 };
 
 subtest 'publication rejects a mismatched source or distribution artifact' => sub {
