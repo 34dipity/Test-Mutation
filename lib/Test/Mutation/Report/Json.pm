@@ -150,7 +150,7 @@ sub _mutant_names ( $mutant, $convert ) {
 sub _run_names ( $facts, $convert ) {
     return {
         _with_names( $facts, $convert, qw(baselineFailures unknownCompilerInputs) )->%*,
-        selection => _with_names( $facts->{selection}, $convert, qw(since paths) ),
+        selection => _with_names( $facts->{selection} || {}, $convert, qw(since paths) ),
         problems  => _all_with_names( $facts->{problems}, $convert, 'path' ),
         tests     => _all_with_names( $facts->{tests},    $convert, 'name' ),
     };
@@ -329,7 +329,8 @@ sub _place ($explanation) {
 }
 
 sub _result ($document) {
-    my $facts = $document->{testMutation};
+    my $native = _remembered( \&Test::Mutation::NativePath::from_report );
+    my $facts  = _run_names( $document->{testMutation}, $native );
     my ( %sources, @entries );
     my @tests;
     for my $observed ( $facts->{tests}->@* ) {
@@ -337,14 +338,14 @@ sub _result ($document) {
         $test->{neutral} = 1 if $observed->{neutral};
         push @tests, $test;
     }
-    for my $path ( sort keys $document->{files}->%* ) {
-        my $file = $document->{files}{$path};
+    for my $shown ( sort keys $document->{files}->%* ) {
+        my ( $path, $file ) = ( $native->($shown), $document->{files}{$shown} );
         $sources{$path} = $file->{source};
         my $source = Test::Mutation::Source->new( path => $path, text => $file->{source}, encoding => 'UTF-8' );
-        push @entries, map { _entry( $source, $_ ) } $file->{mutants}->@*;
+        push @entries, map { _entry( $source, _mutant_names( $_, $native ) ) } $file->{mutants}->@*;
     }
     return Test::Mutation::Result->new(
-        root               => $document->{projectRoot},
+        root               => $native->( $document->{projectRoot} ),
         sources            => \%sources,
         tests              => \@tests,
         entries            => \@entries,
@@ -357,7 +358,7 @@ sub _result ($document) {
         cache_mismatch     => $facts->{cacheMismatch} ? 1 : 0,
         reused             => $facts->{reused},
         shard              => $facts->{shard},
-        selection          => $facts->{selection} || {},
+        selection          => $facts->{selection},
         min_score          => $facts->{assessment} ? $facts->{assessment}{minimum} : undef,
         catalog_digest     => $facts->{catalogDigest},
         measurement_digest => $facts->{measurementDigest},
@@ -458,6 +459,7 @@ The callback receives character strings.
 Rebuilds the L<Test::Mutation::Result> that a report describes.
 The status and the reason of each mutant come from its C<testMutation> key, which has to agree with the name of the schema.
 The spans and the original text of the mutants come from the sources in the report.
+Each path becomes the name in the file system that L<Test::Mutation::NativePath/from_report> returns.
 The rebuilt result includes every analyzed source and names the failing tests of the unmodified run.
 The function dies when the text is no report that Test::Mutation wrote.
 

@@ -119,6 +119,29 @@ POSIX uses UTF-8, and Windows uses the active ANSI code page.
 
 Returns Perl source that reconstructs the native path bytes from hexadecimal.
 
+=head2 bytes_or_text
+
+Returns the native bytes of a name, or its characters when the active code page cannot write the name.
+
+=head2 text
+
+Returns the characters of native filesystem bytes, for a sentence or a display.
+A string of characters stays as it is, and a byte that the platform's encoding cannot read becomes C<\xHH>.
+
+=head2 output
+
+Returns the characters of what a program printed.
+A line that is not UTF-8 reads as native bytes, because a program on Windows may print names in the active code page.
+
+=head2 to_report, from_report
+
+    my $name = Test::Mutation::NativePath::to_report($path);
+    my $path = Test::Mutation::NativePath::from_report($name);
+
+Convert a path between its native bytes and the characters that a saved report holds.
+On POSIX, a report writes a byte outside UTF-8 as C<\xHH> and the backslash of such a sequence as C<\x5C>.
+On Windows, a name that the active code page cannot write stays as characters.
+
 =head2 convert
 
     Test::Mutation::NativePath::convert( $record, \&Test::Mutation::NativePath::text, qw(path includes files) );

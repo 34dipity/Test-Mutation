@@ -82,4 +82,27 @@ subtest 'the report files' => sub {
     }
 };
 
+sub names ($result) {
+    my ( $selection, @entries ) = ( $result->selection, $result->entries->@* );
+    my @names = (
+        $result->root,
+        ( keys $result->sources->%* ),
+        ( map { $_->{name} } $result->tests->@* ),
+        ( map { $_->{path} } $result->problems->@* ),
+        ( map { $_->{test} } $result->baseline_failures->@* ),
+        ( $selection->{since} // (), keys %{ $selection->{paths} || {} } ),
+        @{ $result->unknown_compiler_inputs || [] },
+        ( map { ( $_->{mutant}->path, $_->{by} // (), $_->{covered_by}->@* ) } @entries ),
+        ( map { $_->{test} } map { @$_ } map { @{ $_->{observations} || [] } } @entries ),
+    );
+    return [ map { [ $_, utf8::is_utf8($_) ? 'characters' : 'bytes' ] } @names ];
+}
+
+subtest 'a saved report leads back to the names of the file system' => sub {
+    for my $result ( map { ( measured($_), failed($_) ) } $ascii, $native ) {
+        my $saved = Test::Mutation::Report::Json::render( $result, high => 80, low => 60 );
+        is names( Test::Mutation::Report::Json::parse($saved) ), names($result), 'every name keeps its bytes';
+    }
+};
+
 done_testing;
