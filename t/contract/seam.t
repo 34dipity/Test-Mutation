@@ -9,6 +9,7 @@ use File::Spec::Win32 ();
 use BoundedOutput;
 use Capability;
 use Fixture qw(copy_of write_file);
+use Raised;
 use Samples;
 use World;
 use Test::Mutation::CLI;
@@ -377,7 +378,7 @@ subtest 'a run reports its progress to the errors of the world and its result to
     is $unnamed->{exit}, 0, 'an empty name writes no summary';
 
     my $reports = $run->( [ '--format', 'json', '--report-dir', "$elsewhere/out" ] );
-    is $reports->{stdout}, "Reports: $elsewhere/out/mutation.json\n", 'the paths of the report files';
+    is $reports->{stdout}, Raised::printed("Reports: $elsewhere/out/mutation.json\n"), 'the paths of the report files';
     my $interrupted = Samples::result( statuses => [qw(Killed Pending)], interrupted => 'INT' );
     $result = $interrupted;
     my $stopped = $run->( [ '--format', 'terminal' ] );
