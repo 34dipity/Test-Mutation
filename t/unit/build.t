@@ -64,6 +64,7 @@ subtest 'the active Perl platform selects the filesystem clock' => sub {
 };
 
 subtest 'a platform-specific XS input requires a build only on its platform' => sub {
+    require Utf8CodePage;
     my $root = directory();
     write_file( "$root/Makefile.PL", '1;' );
     my @platforms = qw(linux MSWin32);
