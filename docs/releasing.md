@@ -69,6 +69,7 @@ The comparison applies the packing rules of `main`, so it can refuse a candidate
 A merged release proposal passes the pull request check before release-please creates its tag.
 A push that changes the release version without a merged release proposal fails.
 A release proposal with changed content needs a fresh local check.
+Another push to `main` rewrites the proposal, so wait for its `Release proposal` run before you check or merge the proposal.
 Run the hosted checks with the candidate commit and its expected Perl version before merging.
 
 ```sh
@@ -87,6 +88,8 @@ The Doppler project `test-mutation` stores `GITHUB_APP_CLIENT_ID` and `GITHUB_AP
 The GitHub environments `release-please` and `cpan` each use a read-only `DOPPLER_TOKEN` for the corresponding config.
 Before the upload token expires, sign in to PAUSE as `YASUNOBU`, select **Generate a New Token**, and replace `PAUSE_TOKEN` in the publishing config.
 Run the credential check after rotation.
+The repository admits one commit of the Doppler action, and GitHub starts no release job with another commit.
+Allow the new commit in the Actions settings of the repository before merging an update of the action.
 
 ## Recover an interrupted submission
 
