@@ -150,7 +150,8 @@ subtest 'a merged release proposal can carry approval only across identical Git 
 
 subtest 'a push changes the release version only by merging its proposal' => sub {
     my $workflow = YAML::PP->new( schema => ['Failsafe'] )->load_file('.github/workflows/release-please.yml');
-    my ($find)   = grep { ( $_->{id} || q{} ) eq 'find' } $workflow->{jobs}{proposal}{steps}->@*;
+    my @steps    = $workflow->{jobs}{proposal}{steps}->@*;
+    my ($find)   = grep { ( $_->{id} || q{} ) eq 'find' } @steps;
     my $checkout = File::Temp::tempdir( CLEANUP => 1 );
     my @git      = ( 'git', '-C', $checkout, qw(-c core.hooksPath=/dev/null -c commit.gpgsign=false) );
     push @git, qw(-c user.name=Fixture -c user.email=check@example.invalid);
@@ -162,13 +163,14 @@ subtest 'a push changes the release version only by merging its proposal' => sub
         system( @git, 'add', q{.} ) == 0 or die "stage $file";
         system( @git, 'commit', '-qm', "Change $file" ) == 0 or die "commit $file";
     };
-    my $found = sub ($pulls) {
+    my $found = sub ( $pulls, $before = 'HEAD^' ) {
         my $output = "$dir/output";
         write_file( $output, q{} );
         local %ENV = (
             %ENV,
             PATH              => "$dir:$ENV{PATH}",
             CHECKOUT          => $checkout,
+            BEFORE_SHA        => $before,
             SOURCE_SHA        => $source,
             GITHUB_REPOSITORY => $repo,
             GITHUB_OUTPUT     => $output,
@@ -180,9 +182,14 @@ subtest 'a push changes the release version only by merging its proposal' => sub
     $change->( '.release-please-manifest.json', '{".":"0.0.0"}' );
     $change->( 'README.md',                     'ordinary' );
     is $found->( [] ), q{}, 'an ordinary commit names no proposal';
+    $change->( '.release-please-manifest.json', qq({\n  ".": "0.0.0"\n}\n) );
+    is $found->( [] ), q{}, 'a reformatted manifest keeps the release version';
     $change->( '.release-please-manifest.json', '{".":"0.1.0"}' );
     is $found->( [$proposal] ), "number=66\n", 'a merged proposal passes its number to the release jobs';
     is $found->( [] ),          'failed',      'a changed version without its proposal stops the run';
+    $change->( 'README.md', 'later' );
+    is $found->( [], 'HEAD^^' ),       'failed', 'a later commit of the same push hides no changed version';
+    is $steps[0]{with}{'fetch-depth'}, '0',      'the checkout reaches the commit before the push';
 };
 
 subtest 'the identity job checks out every script that its verifier runs' => sub {
