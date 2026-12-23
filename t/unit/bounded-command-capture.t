@@ -209,6 +209,7 @@ subtest 'the Windows adapter supplies the same contract' => sub {
 };
 
 subtest 'the Windows adapter distinguishes launch failure from capture failure' => sub {
+    require Utf8CodePage;
     require BoundedWindowsProcessCapture;
     no warnings 'redefine';
     local $BoundedCommandCapture::WINDOWS = 1;           ## no critic (Variables::ProhibitPackageVars)
