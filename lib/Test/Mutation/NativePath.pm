@@ -1,7 +1,7 @@
 package Test::Mutation::NativePath;
 use v5.36;
 use Encode          ();
-use Types::Standard qw(ArrayRef HashRef Slurpy Str);
+use Types::Standard qw(ArrayRef CodeRef HashRef Slurpy Str);
 use Type::Params    qw(signature_for);
 use Test::Mutation::Try;
 
@@ -76,17 +76,23 @@ sub from_report ($text) {
     return join q{}, map { /\A\\x(..)\z/ ? chr hex $1 : bytes($_) } split /(\\x[0-9A-F]{2})/, $text;
 }
 
-signature_for restore => ( positional => [ HashRef, Slurpy [ ArrayRef [Str] ] ], returns => HashRef );
+signature_for convert => ( positional => [ HashRef, CodeRef, Slurpy [ ArrayRef [Str] ] ], returns => HashRef );
 
-sub restore ( $record, $fields ) {
+sub convert ( $record, $change, $fields ) {
     for my $field ( grep { defined $record->{$_} } @$fields ) {
         my $held = $record->{$field};
         $record->{$field} =
-            ref $held eq 'ARRAY' ? [ map { _one_byte_each($_) } @$held ]
-          : ref $held eq 'HASH'  ? { map { ( _one_byte_each($_) => $held->{$_} ) } keys %$held }
-          :                        _one_byte_each($held);
+            ref $held eq 'ARRAY' ? [ map { $change->($_) } @$held ]
+          : ref $held eq 'HASH'  ? { map { ( $change->($_) => $held->{$_} ) } keys %$held }
+          :                        $change->($held);
     }
     return $record;
+}
+
+signature_for restore => ( positional => [ HashRef, Slurpy [ ArrayRef [Str] ] ], returns => HashRef );
+
+sub restore ( $record, $fields ) {
+    return convert( $record, \&_one_byte_each, @$fields );
 }
 
 sub _one_byte_each ($name) {
@@ -113,12 +119,18 @@ POSIX uses UTF-8, and Windows uses the active ANSI code page.
 
 Returns Perl source that reconstructs the native path bytes from hexadecimal.
 
+=head2 convert
+
+    Test::Mutation::NativePath::convert( $record, \&Test::Mutation::NativePath::text, qw(path includes files) );
+
+Replaces each name in the given fields of a record by what the callback returns for it, and returns the record.
+A field holds one name, an array of names, or a hash with names as its keys.
+
 =head2 restore
 
     Test::Mutation::NativePath::restore( $record, qw(path includes files) );
 
 Turns the names in the given fields of a decoded record back into native filesystem bytes and returns the record.
 JSON and the database return each byte of a name as one character, and Perl would open such a name as another file.
-A field holds one name, an array of names, or a hash with names as its keys.
 
 =cut

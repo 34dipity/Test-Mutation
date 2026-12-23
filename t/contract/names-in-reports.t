@@ -4,6 +4,8 @@ use lib 't/contract/lib';
 use Samples;
 use Test::Mutation::NativePath;
 use Test::Mutation::Report::GitHub;
+use Test::Mutation::Report::Html;
+use Test::Mutation::Report::Json;
 use Test::Mutation::Report::Markdown;
 use Test::Mutation::Report::Results;
 use Test::Mutation::Report::Terminal;
@@ -64,6 +66,20 @@ subtest 'the reports for a reader' => sub {
     );
     shows_the_letters( "the $_ report of a measurement",         \&measured, $render{$_} ) for sort keys %render;
     shows_the_letters( "the $_ report of a failed original run", \&failed,   $render{$_} ) for qw(terminal Markdown);
+};
+
+subtest 'the report files' => sub {
+    my @thresholds = ( high => 80, low => 60 );
+    my %render     = (
+        JSON => sub ($result) { return Test::Mutation::Report::Json::render( $result, @thresholds ) },
+        HTML => sub ($result) {
+            return join "\n", grep { /caf/ } split /\n/, Test::Mutation::Report::Html::render( $result, @thresholds );
+        },
+    );
+    for my $form ( sort keys %render ) {
+        shows_the_letters( "the $form report of a measurement",         \&measured, $render{$form} );
+        shows_the_letters( "the $form report of a failed original run", \&failed,   $render{$form} );
+    }
 };
 
 done_testing;
