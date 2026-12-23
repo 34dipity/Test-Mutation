@@ -117,7 +117,7 @@ for my $operand ( q{}, qw(absent lib/other.txt lib:1 lib/A.pm: lib/A.pm:0 lib/A.
 }
 
 subtest 'each setting counts the characters of a name for a question mark' => sub {
-    my ( $project, $file ) = ( PhysicalPath::temporary(), "lib/Caf\xc3\xa9.pm" );
+    my ( $project, $file ) = ( PhysicalPath::temporary(), "lib/Sm\xc3\xb8r.pm" );
     write_file( "$project/$file", "package Example;\nsub add { return \$_[0] + \$_[1] }\n1;\n" );
     my $marks   = Test::Mutation::NativePath::text($file) =~ s/[^\x00-\x7f]/?/gr;
     my $mutants = sub ( $setting, $value ) {
