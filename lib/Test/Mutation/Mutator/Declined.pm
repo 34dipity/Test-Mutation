@@ -63,23 +63,8 @@ my @DECLINED = (
     ],
     [ 'a goto names its target, and no other target fits its place' => 'word goto' ],
     [
-        'looking up an account by name has no counterpart that takes a name and returns its user ID or account record'
-          => 'word getpwnam'
-    ],
-    [
-        'a function that acts on a handle, a file, the network, or a process has no counterpart, and statement-removal removes the statements that call it'
-          => 'QuoteLike::Backtick',
-        'QuoteLike::Command',
-        map { "word $_" } qw(chown fork gethostbyname getpgrp ioctl sysread)
-    ],
-    [
-        'changing process-group ownership has no counterpart with the same custody contract, and result checks measure its effect'
-          => 'word setpgrp'
-    ],
-    [
-        'a function of a value has no counterpart that takes the same operands, and the mutants of its operands measure it'
-          => map { "word $_" }
-          qw(chr each fc glob gmtime hex localtime log lstat ord prototype quotemeta rand readdir readlink sqrt stat tell telldir)
+        'a command runs another program and takes its output, and no other command fits its place' =>
+          qw(QuoteLike::Backtick QuoteLike::Command)
     ],
 
     # The profile slice of the plan brings the mutators of these constructs, and the census then refuses each reason here.
@@ -117,6 +102,7 @@ A sign carries its arity, as in C<operator + (unary)>.
 
 The census of the mutant harness reads every token of a corpus, and it fails on a construct that neither a mutant changes nor this table declines.
 It also fails on a reason that stands beside a mutant, so the table loses a construct when a mutator takes it.
+The table names no function whose call C<statement-removal> can remove, such as C<chr>.
 
 =head1 FUNCTIONS
 

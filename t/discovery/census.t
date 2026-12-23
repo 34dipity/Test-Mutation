@@ -363,7 +363,8 @@ my @files   = map { Library::modules($_)->@* } 't/corpus', 't/fixtures', 'lib';
 my $workers = min( 8, Test::Mutation::Host::processors()->{count} );
 my $records =
   Oracle::each_file( \@files, $workers, sub ($path) { return Census::records( Oracle::file_source($path) ) } );
-push $records->@*, map { [ 'seed', $_->@* ] } Census::records( Oracle::text_source( 'seed', $SEED ) );
+push $records->@*, Census::leading_calls(),
+  map { [ 'seed', $_->@* ] } Census::records( Oracle::text_source( 'seed', $SEED ) );
 my $census = Census::summary($records);
 
 note sprintf '%-28s %8s %8s', 'key', 'observed', 'claimed';
@@ -378,7 +379,7 @@ note
 
 is $census->{unplaced}, 0, 'PPI places every token of the corpus on its own text';
 Gate::findings( 'mutants-dropped-corpus', Census::uncounted($census) );
-subtest 'every construct of the corpus has a mutant or a reason in the declined table' => sub {
+subtest 'every function of perl and every construct of the corpus has a mutant or a reason' => sub {
     is Census::undecided( $census, Census::declined() ), [], 'and every reason stands alone';
 };
 Gate::findings( 'mutants-statements-corpus',
