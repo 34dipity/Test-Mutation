@@ -3,6 +3,7 @@ use v5.36;
 use Encode          ();
 use Types::Standard qw(ArrayRef HashRef Slurpy Str);
 use Type::Params    qw(signature_for);
+use Test::Mutation::Try;
 
 our $VERSION = '0.001';
 
@@ -22,6 +23,51 @@ signature_for literal => ( positional => [Str], returns => Str );
 sub literal ($value) {
     my $hex = unpack 'H*', bytes($value);
     return 'CORE::pack(q{H*},q{' . $hex . '})';
+}
+
+signature_for text => ( positional => [Str], returns => Str );
+
+sub text ($bytes) {
+    return $bytes if utf8::is_utf8($bytes) || $bytes !~ /[^\x00-\x7f]/;
+    my $encoding = 'UTF-8';
+    if ( $^O eq 'MSWin32' ) {
+        require Win32;
+        $encoding = 'cp' . Win32::GetACP();
+    }
+    my $text = q{};
+    while ( length $bytes ) {
+        $text .= Encode::decode( $encoding, $bytes, Encode::FB_QUIET );
+        $text .= sprintf '\\x%02X', ord substr( $bytes, 0, 1, q{} ) if length $bytes;
+    }
+    return $text;
+}
+
+signature_for output => ( positional => [Str], returns => Str );
+
+sub output ($bytes) {
+    my @lines = split /^/m, $bytes;
+    for my $line (@lines) {
+        my $rest = $line;
+        my $text = Encode::decode( 'UTF-8', $rest, Encode::FB_QUIET );
+        $line = length $rest ? text($line) : $text;
+    }
+    return join q{}, @lines;
+}
+
+signature_for to_report => ( positional => [Str], returns => Str );
+
+sub to_report ($name) {
+    $name =~ s/\\(?=x[0-9A-F]{2})/\\x5C/g if $^O ne 'MSWin32';
+    return text($name);
+}
+
+signature_for from_report => ( positional => [Str], returns => Str );
+
+sub from_report ($text) {
+    utf8::upgrade($text);
+    return join q{}, map { /\A\\x(..)\z/ ? chr hex $1 : bytes($_) } split /(\\x[0-9A-F]{2})/, $text if $^O ne 'MSWin32';
+    my $name = Test::Mutation::Try::attempt( sub { return bytes($text) } );
+    return exists $name->{value} ? $name->{value} : $text;
 }
 
 signature_for restore => ( positional => [ HashRef, Slurpy [ ArrayRef [Str] ] ], returns => HashRef );

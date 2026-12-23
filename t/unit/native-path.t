@@ -6,7 +6,7 @@ use Test::Mutation::Windows::Path;
 use Test::Mutation::Select;
 
 subtest 'native path operations require one string argument' => sub {
-    for my $name (qw(bytes literal)) {
+    for my $name (qw(bytes literal text output to_report from_report)) {
         my $convert = Test::Mutation::NativePath->can($name);
         isa_ok dies { $convert->( 'path', 'extra' ) }, ['Error::TypeTiny::WrongNumberOfParameters'],
           "$name rejects a second path argument";
@@ -72,6 +72,73 @@ subtest 'Windows native bytes use the active ANSI code page' => sub {
     }
     like dies { Test::Mutation::Windows::Path::characters("C:/\x81") }, qr/does not map/,
       'bytes that the code page cannot read fail instead of naming another file';
+};
+
+subtest 'the text of native bytes shows their letters' => sub {
+    local $INC{'Win32.pm'} = __FILE__;
+    no warnings qw(once redefine);
+    for my $case (
+        [ 0,     '636166c3a9',       "caf\x{e9}",           'an accented letter in UTF-8' ],
+        [ 0,     'e697a5ff2ec3',     "\x{65e5}\\xFF.\\xC3", 'a name with bytes outside UTF-8' ],
+        [ 0,     '5c7831425b33316d', '\x1B[31m',            'an escape in a sentence' ],
+        [ 1252,  'e9',               "\x{e9}",              'an accented letter in code page 1252' ],
+        [ 932,   '835c783431',       "\x{30bd}x41",         'a character that ends in the byte of a backslash' ],
+        [ 932,   '6181',             'a\x81',               'an unfinished character of code page 932' ],
+        [ 65001, 'f09f9397',         "\x{1f4d7}",           'a character in the UTF-8 code page' ],
+      )
+    {
+        my ( $page, $hex, $text, $label ) = @$case;
+        local $^O            = $page ? 'MSWin32' : 'linux';
+        local *Win32::GetACP = sub { return $page };
+        my $shown = Test::Mutation::NativePath::text( pack 'H*', $hex );
+        is $shown, $text, "$label becomes text";
+        local $^O = 'linux';
+        is Test::Mutation::NativePath::text($shown), $text, "$label stays text on every platform";
+    }
+};
+
+subtest 'the output of a program is text line by line' => sub {
+    local $INC{'Win32.pm'} = __FILE__;
+    no warnings qw(once redefine);
+    local *Win32::GetACP = sub { return 1252 };
+    my $printed = "caf\xc3\xa9 \xe2\x9c\x93\ncaf\xe9\r\nplain";
+    for my $case (
+        [ linux   => "caf\x{e9} \x{2713}\ncaf\\xE9\r\nplain",  'POSIX has one encoding' ],
+        [ MSWin32 => "caf\x{e9} \x{2713}\ncaf\x{e9}\r\nplain", 'Windows has UTF-8 beside its code page' ],
+      )
+    {
+        ( local $^O, my ( $text, $label ) ) = @$case;
+        is Test::Mutation::NativePath::output($printed), $text, $label;
+    }
+};
+
+subtest 'a name in a report leads back to its native bytes' => sub {
+    local $INC{'Win32.pm'} = __FILE__;
+    no warnings qw(once redefine);
+    for my $case (
+        [ 0,    'caf%c3%a9',  "caf\x{e9}",   'an accented letter in UTF-8' ],
+        [ 0,    'a%ff.pm',    'a\xFF.pm',    'a byte outside UTF-8' ],
+        [ 0,    '%5cx41%5cx', '\x5Cx41\x',   'a backslash that would read as such a byte' ],
+        [ 1252, 'caf%e9',     "caf\x{e9}",   'an accented letter in code page 1252' ],
+        [ 932,  '%83%5c.pm',  "\x{30bd}.pm", 'a character that ends in the byte of a backslash' ],
+        [ 1252, 'C:%5cx64',   'C:\x64',      'a separator before a directory named x64' ],
+      )
+    {
+        my ( $page, $escaped, $text, $label ) = @$case;
+        local $^O            = $page ? 'MSWin32' : 'linux';
+        local *Win32::GetACP = sub { return $page };
+        my $native = $escaped =~ s/%(..)/chr hex $1/ger;
+        is Test::Mutation::NativePath::to_report($native), $text, "$label becomes text";
+        my $name = Test::Mutation::NativePath::from_report($text);
+        is [ $name, utf8::is_utf8($name) ], [ $native, F() ], "$label returns to its bytes";
+    }
+    local $^O = 'linux';
+    my $decoded = "caf\xe9";
+    is Test::Mutation::NativePath::from_report($decoded), "caf\xc3\xa9", 'a decoder may hold a letter in one byte';
+    local $^O            = 'MSWin32';
+    local *Win32::GetACP = sub { return 1252 };
+    my $foreign = "\x{65e5}.pm";
+    is Test::Mutation::NativePath::from_report($foreign), $foreign, 'a name of another machine keeps its letters';
 };
 
 subtest 'Windows interpreter lookup decodes the command and its search path before splitting components' => sub {
