@@ -62,18 +62,21 @@ sub mutation_score_ok ($settings) {
     $builder->ok( $reached, $name );
     return 1 if $reached;
     my $report = Test::Mutation::Report::Terminal::render( $result, color => 0, floor => $minimum );
-    $builder->diag( _for_the_stream( $builder, $report ) );
+    my $hub    = Test2::API::test2_stack()->top;
+    my $filter = $hub->pre_filter( \&_for_the_stream );
+    $builder->diag($report);
+    $hub->pre_unfilter($filter);
     return 0;
 }
 
-sub _for_the_stream ( $builder, $text ) {
+sub _for_the_stream ( $, $event ) {
     my ($hub) = grep { $_->format || $_->isa('Test2::Hub::Interceptor') } reverse Test2::API::test2_stack()->all;
     my $format = $hub && $hub->format;
-    return $text if !$format || !$format->isa('Test2::Formatter::TAP');
-    my ( $output, $errors, $todo ) = $format->handles->@*;
-    my $stream = $builder->in_todo ? $todo // $output : $errors;
-    return $text if grep { $_ eq 'utf8' } PerlIO::get_layers($stream);
-    return Encode::encode( 'UTF-8', $text );
+    return $event if !$format || !$format->isa('Test2::Formatter::TAP');
+    my @streams = map { $format->handles->[ $_->[0] ] } $format->info_tap( $event->facet_data );
+    return $event if grep { $_ eq 'utf8' } map { PerlIO::get_layers($_) } @streams;
+    $event->set_message( Encode::encode( 'UTF-8', $event->message ) );
+    return $event;
 }
 
 1;

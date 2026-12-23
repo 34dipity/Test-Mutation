@@ -147,27 +147,41 @@ subtest 'every stream shows the letters of a native name' => sub {
       'an event that never reaches the stream holds characters';
 };
 
-subtest 'the report of a TODO test has the encoding of the stream for TODO tests' => sub {
+subtest 'the report of a TODO test has the encoding of the stream that receives it' => sub {
     my $path    = "lib/caf\xc3\xa9.pm";
     my $letters = Encode::encode_utf8( Test::Mutation::NativePath::text($path) );
     my $result  = Samples::result( statuses => ['Survived'], path => $path );
     no warnings 'redefine';
     local *Test::Mutation::Runner::run = sub { return $result };
-    my $written = sub ( $class, $layer, $other_layer ) {
-        open my $output, ">$layer",       \( my $buffer = q{} ) or die "open a buffer: $!";
-        open my $errors, ">$other_layer", \( my $unused = q{} ) or die "open a buffer: $!";
-        my $formatter = $class->new( handles => [ $output, $errors ] );
+    my $received = sub ( $class, $index, $layer, $call ) {
+        open my $stream, ">$layer",               \( my $text   = q{} ) or die "open a buffer: $!";
+        open my $other,  $layer ? '>' : '>:utf8', \( my $unused = q{} ) or die "open a buffer: $!";
+        my $formatter = $class->new;
+        $formatter->handles->@* = map { $_ == $index ? $stream : $other } keys $formatter->handles->@*;
         Test2::API::intercept {
             Test2::API::test2_stack()->top->format($formatter);
-            local our $TODO = 'a later release';
-            mutation_score_ok( root => $project );
+            $call->();
         };
-        return $buffer;
+        return $text;
     };
-    for my $class (qw(Test::Builder::Formatter Test2::Formatter::TAP)) {
-        like $written->( $class, q{},     ':utf8' ), qr/\Q$letters\E/, "$class writes bytes as UTF-8";
-        like $written->( $class, ':utf8', q{} ),     qr/\Q$letters\E/, "$class encodes characters once";
+    my $assert = sub { return mutation_score_ok( root => $project ) };
+    my $marked = sub ($call) { local our $TODO = 'later'; return $call->() };
+    my $test   = sub { return $marked->($assert) };
+    my $within = sub {
+        return $marked->( sub { return Test::Builder->new->subtest( 'inner', $assert ) } );
+    };
+    my $block = sub {
+        return todo( 'later', $assert );
+    };
+    for my $case ( [ 'a test', $test, 2 ], [ 'a subtest', $within, 2 ], [ 'a block', $block, 0 ] ) {
+        my ( $name, $call, $index ) = @$case;
+        for my $target ( [ 'Test::Builder::Formatter', $index ], [ 'Test2::Formatter::TAP', 0 ] ) {
+            like $received->( @$target, q{},     $call ), qr/\Q$letters\E/, "$target->[0] writes $name in UTF-8";
+            like $received->( @$target, ':utf8', $call ), qr/\Q$letters\E/, "$target->[0] encodes $name once";
+        }
     }
+    my $later = sub { $test->(); return Test::Builder->new->note("\xe9") };
+    like $received->( 'Test2::Formatter::TAP', 0, q{}, $later ), qr/^# \xe9$/m, 'a later note keeps its bytes';
 };
 
 done_testing;
