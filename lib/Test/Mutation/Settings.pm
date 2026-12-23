@@ -461,7 +461,9 @@ my %KIND = ( q{} => 'string', ARRAY => 'array', HASH => 'table' );
 
 # The kind and the text of a value of the file.
 sub _toml_kind ($value) {
-    return ref $value eq 'SCALAR' ? $value->$* =~ /\A(\w+) (.*)\z/s : ( $KIND{ ref $value }, $value );
+    return $value->$* =~ /\A(\w+) (.*)\z/s if ref $value eq 'SCALAR';
+    utf8::upgrade($value)                  if !ref $value;
+    return ( $KIND{ ref $value }, $value );
 }
 
 # A value of the file as the file writes it.
@@ -500,6 +502,7 @@ sub _file_layer ( $root, $name ) {
     my $shown = Test::Mutation::NativePath::text($name);
 
     for my $key ( sort keys $data->%* ) {
+        utf8::upgrade($key);
         my ( $value, $setting, $spelled ) = ( $data->{$key}, $BY_NAME{$key}, "$shown: $key" );
         Test::Mutation::Error::raise( 'config-section',  file    => $name,    section => $key ) if ref $value eq 'HASH';
         Test::Mutation::Error::raise( 'setting-unknown', setting => $spelled, nearest => nearest( $key, \@FILE_KEYS ) )

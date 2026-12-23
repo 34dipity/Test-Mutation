@@ -252,6 +252,17 @@ subtest 'a name becomes the bytes of the file system' => sub {
       'and a reason stays text';
 };
 
+subtest 'an escape in the configuration file stands for one character' => sub {
+    my $config = configured(qq{source = ["caf\\u00e9.pm"]\nsuppress = ["lib/A.pm (negate): caf\\u00e9"]\n});
+    is [ map { Test::Mutation::NativePath::text($_) } $config->source->@*, $config->suppress->@* ],
+      [ "caf\x{e9}.pm", "lib/A.pm (negate): caf\x{e9}" ], 'in a name and in a reason';
+    is refused( sub { configured(qq{jobs = "caf\\u00e9"\n}) } ),
+      [ 'setting-invalid', qq{mutation.toml: jobs takes a whole number above zero, not "caf\x{e9}"} ],
+      'in a refused value';
+    is refused( sub { configured(qq{"caf\\u00e9" = 1\n}) } ),
+      [ 'setting-unknown', "mutation.toml: caf\x{e9} names no setting; the nearest is as" ], 'and in a key';
+};
+
 subtest 'the nearest layer gives the whole value' => sub {
     my $default = resolved();
     is [ $default->jobs, $default->source, $default->min_score, $default->config, $default->root ],
