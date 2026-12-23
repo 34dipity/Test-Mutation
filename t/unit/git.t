@@ -126,6 +126,21 @@ subtest 'a changed file on Windows has the name of its directory entry in the co
       'the code page spells two names, and a name that it cannot write selects no file';
 };
 
+subtest 'a diagnostic of Git on Windows is UTF-8 whatever the code page' => sub {
+    local $^O = 'MSWin32';
+    local $INC{'Win32.pm'} = __FILE__;
+    no warnings qw(once redefine);
+    local *Win32::GetACP = sub { return 1252 };
+    for my $errors ( "fatal: no caf\xc3\xa9\nhint", "fatal: no caf\xe9\nhint" ) {
+        local *Test::Mutation::Pool::capture = sub (@) {
+            return { exit => 128, signal => 0, output => q{}, errors => $errors };
+        };
+        is Raised::error( sub { Test::Mutation::Git::changed( $root, 'HEAD' ) } ),
+          [ 'environment', 'git-failed', "git rev-parse failed: fatal: no caf\x{e9}" ],
+          'the reason of git in characters, with the code page for a line in another encoding';
+    }
+};
+
 {
     local $ENV{PATH} = $plain;
     like Raised::message( sub { changed( $root, 'HEAD' ) } ),

@@ -87,7 +87,7 @@ sub _git ( $root, $revision, @arguments ) {
     Test::Mutation::Error::raise( 'revision-unknown', revision => $revision )
       if defined $revision && !$result->{signal} && $result->{exit} == 1;
     my $command  = $arguments[0];
-    my ($reason) = split /\n/, $result->{errors};
+    my ($reason) = split /\n/, Test::Mutation::NativePath::output( $result->{errors} );
     Test::Mutation::Error::raise( 'git-silent', command => $command ) if !defined $reason;
     $reason =~ s/\Amutation: (?=cannot start git: )//                 if $result->{exit} == 127;
     return Test::Mutation::Error::raise( 'git-failed', command => $command, reason => $reason );
