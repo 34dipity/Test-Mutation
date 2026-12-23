@@ -11,6 +11,7 @@ use Raised;
 use Capability;
 use POSIX ();
 use Test::Mutation::Message;
+use Test::Mutation::NativePath;
 use Test::Mutation::Record;
 use Test::Mutation::Report::Publication;
 use Receipts;
@@ -359,15 +360,22 @@ subtest 'a failed in-place baseline cannot switch to a disk-only observation' =>
         push @attempts, $disk;
         return {
             'a.t' => {
-                result =>
-                  { passed => $disk, duration => 1, errors => 'failed in the original checkout', output => q{} },
+                result => {
+                    passed   => $disk,
+                    duration => 1,
+                    errors   => "failed at lib/caf\xc3\xa9.pm",
+                    output   => "# caf\xe9\n# caf\xc3\xa9\n"
+                },
                 record => Test::Mutation::Record::parse( ["begin\t1\n"] )
             }
         };
     };
     my $baseline = Test::Mutation::Runner::_baseline( $run, ['a.t'], [] );
     is \@attempts, [0], 'only the configured observation ran in the user checkout';
-    is [ map { $_->{test} } $baseline->{failures}->@* ], ['a.t'], 'the failing unmodified test prevents scoring';
+    my $printed = '# ' . Test::Mutation::NativePath::text("caf\xe9") . "\n# caf\x{e9}\n";
+    is $baseline->{failures},
+      [ { test => 'a.t', errors => "failed at lib/caf\x{e9}.pm", output => $printed } ],
+      'the failing unmodified test prevents scoring and shows what it printed in characters';
     ok $workspace->release(0), 'the failed baseline releases its resources';
 };
 
@@ -587,6 +595,49 @@ subtest 'the next test reports a failed setup before an anomaly found in its bas
     }
 };
 
+subtest 'the runner describes a test and a file in characters' => sub {
+    my ( $earlier, $test ) = map { "t/$_-caf\xc3\xa9.t" } qw(a b);
+    my $file  = "lib/caf\xc3\xa9.pm";
+    my @shown = map { Test::Mutation::NativePath::text($_) } $earlier, $test, $file;
+    my %job   = ( mutant => $fixture_mutant, tests => [], duration => 0, verdict => Test::Mutation::Verdict::start() );
+    no warnings 'redefine';
+    local *Test::Mutation::Runner::_unmodified = sub {
+        return { map { $_ => { result => { passed => 0 } } } $_[4]->@* };
+    };
+    my $run   = { root => 'working', baseline_changed => 1, setup_tests => [ $earlier, $test ] };
+    my $setup = Test::Mutation::Runner::_prepare_in_place_test( $run, {}, $test );
+    is $setup->{detail}, "$shown[0] failed while preparing the original state for $shown[1]",
+      'a preparation that failed';
+
+    local *Test::Mutation::Runner::_walk            = sub { return {} };
+    local *Test::Mutation::Runner::_tree            = sub { return {} };
+    local *Test::Mutation::Runner::_restore_changes = sub { return };
+    my $verdict = { status => 'Killed', by => $test };
+    Test::Mutation::Runner::_confirm_after_restore( $run, { verdict => $verdict }, { state => {} } );
+    is $verdict->{detail}, "$shown[1] still fails without a mutant after restoring the project",
+      'a failure that the restored project keeps';
+
+    local *Test::Mutation::Runner::_collect = sub { return Test::Mutation::Record::parse( ["begin\t1\n"] ) };
+    my $observed = sub (%payload) {
+        my $job  = {%job};
+        my $task = { payload => { test => $test, job => $job, %payload } };
+        Test::Mutation::Runner::_after_test( $run, {}, $task, { passed => 0, duration => 0 } );
+        return $job->{outcome}{anomaly}{detail};
+    };
+    is $observed->( conflict => 1 ),
+      "$shown[1] passed alone without a confirmed target load after an overlapping failure", 'an isolated pass';
+    $run->{controls}{$test} = { unstable => 1 };
+    is $observed->(), "$shown[1] failed without the mutant", 'a failure of the original';
+
+    is Test::Mutation::Runner::_finish( {}, { %job, stale => $file } )->{detail},
+      "the build did not update $shown[2]", 'a file that the build kept';
+    local *Test::Mutation::Tree::changes = sub { return ["changed $file"] };
+    local *Test::Mutation::Tree::restore = sub { die "no $file\n" };
+    my $job = { copy => { root => 'slot', state => {}, reference => 'original' } };
+    Test::Mutation::Runner::_release( {}, $job );
+    is $job->{restore_error}, "no lib/caf\x{e9}.pm\n", 'a copy that did not return to its state';
+};
+
 subtest 'reusing and finishing a specification removes its disk observation and preserves other jobs' => sub {
     my $work = File::Temp::tempdir( CLEANUP => 1 );
     my $run =
@@ -695,10 +746,11 @@ subtest 'mutation exec distinguishes a missing command from a command without ex
     for my $case ( [qw(missing command-not-found)], [qw(denied command-not-runnable)] ) {
         my ( $name, $id ) = @$case;
         my $program = "$outside/$name";
+        my $shown   = Test::Mutation::NativePath::text($program);
         my $error =
           Raised::error( sub { Test::Mutation::Runner::run_command( $config, $source, $mutant, [$program] ) } );
         is $error->[1], $id, 'a failed launch reports the reason provided by the operating system';
-        like $error->[2], qr/\Q$program\E/, 'the diagnostic identifies the user command';
+        like $error->[2], qr/\Q$shown\E/, 'the diagnostic identifies the user command';
         is Cwd::getcwd(), $caller, 'a failed launch restores the calling directory';
     }
 };
@@ -716,8 +768,9 @@ subtest 'an incomplete cleanup keeps the backup available for recovery' => sub {
         my @finishes = ( 0, 1 );
         local *Test::Mutation::Workspace::Processes::finish = sub { return shift @finishes };
         my $error = Raised::error( sub { Test::Mutation::Runner::_release_workspace($run) } );
+        my $shown = Test::Mutation::NativePath::text($backup);
         is $error->[1], 'directory-unopenable', 'a live test process prevents final restoration';
-        like $error->[2], qr/\Q$backup\E.*still hold/, 'the error identifies the backup and the live processes';
+        like $error->[2], qr/\Q$shown\E.*still hold/, 'the error identifies the backup and the live processes';
     }
     ok -f $workspace->directory . '/kept', 'a releasable backup survives the following measurement';
     is Test::Mutation::Source::read_bytes("$backup/file"), 'initial',

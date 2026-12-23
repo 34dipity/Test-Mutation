@@ -4,6 +4,7 @@ use Types::Standard qw(ArrayRef Bool Dict InstanceOf Int Maybe Str Tuple);
 use Type::Params    qw(signature_for);
 use Test::Mutation::Message;
 use Test::Mutation::Mutator::Catalog;
+use Test::Mutation::NativePath;
 use Test::Mutation::Types qw(Directive Refusal Suppression);
 
 our $VERSION = '0.001';
@@ -104,9 +105,10 @@ sub entry ($text) {
     my ( $pattern, $list, $reason ) = $text =~ $CONFIGURED;
     return if !defined $pattern;
     my %every = ( line => 1, first => 1, last => undef, configured => 1 );
+    my ( $shown, $why ) = map { Test::Mutation::NativePath::text($_) } $text, $reason;
     return {
         pattern   => $pattern,
-        directive => { %every, text => $text, names => [ split /,[ ]/, $list ], reason => $reason }
+        directive => { %every, text => $shown, names => [ split /,[ ]/, $list ], reason => $why }
     };
 }
 
@@ -218,7 +220,8 @@ C<routine> holds the first and the last line of the named subroutine or method t
 
 Returns the parts of an entry of the setting C<suppress>, or nothing for a text in another form.
 An entry consists of a glob, the names of its mutators in parentheses, and a colon with the reason, and it needs all three.
-C<pattern> is the glob, and C<directive> covers every line of each file that the glob names.
+C<pattern> is the glob as written, and C<directive> covers every line of each file that the glob names.
+The text and the reason of the directive hold characters.
 
 =head2 covering
 

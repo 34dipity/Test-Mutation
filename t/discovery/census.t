@@ -347,7 +347,7 @@ my $record_marker = v65.66.67;
 my $encode = sub { pack 'H*', $_[0] };
 my $order = $x cmp 'limit';
 my @declined = ( 0b11, 1e3, +$x, `true`, qx{true}, getpgrp($x), chown( 0, 0, $x ), ioctl( $x, 0, $x ), each %$x, gethostbyname $x );
-my @valued = ( gmtime $x, localtime $x, log $x, lstat $x, ord $x, prototype $x, tell $x, telldir $x, tied $x, fc $x );
+my @valued = ( chr $x, gmtime $x, hex $x, localtime $x, log $x, lstat $x, ord $x, prototype $x, tell $x, telldir $x, tied $x, fc $x );
 my $counter;
 bless {}, 'Sample::Object';
 tie $counter, 'Sample::Counter';
@@ -377,8 +377,9 @@ note
 
 is $census->{unplaced}, 0, 'PPI places every token of the corpus on its own text';
 Gate::findings( 'mutants-dropped-corpus', Census::uncounted($census) );
-is Census::undecided( $census, Census::declined() ), [],
-  'every construct of the corpus has a mutant or a reason in the declined table, and every reason stands alone';
+subtest 'every construct of the corpus has a mutant or a reason in the declined table' => sub {
+    is Census::undecided( $census, Census::declined() ), [], 'and every reason stands alone';
+};
 Gate::findings( 'mutants-statements-corpus',
     [ map { "no mutant touches a statement of the class $_" } Census::bare_classes($census)->@* ] );
 Gate::checked( 'files',      scalar @files,                                              at_least => 50 );

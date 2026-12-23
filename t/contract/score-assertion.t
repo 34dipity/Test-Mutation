@@ -1,10 +1,14 @@
 use v5.36;
 use Test::Builder ();
 use Test2::V0;
+use Cwd        ();
+use Encode     ();
 use File::Temp ();
-use lib 't/contract/lib';
+use lib 't/contract/lib', 't/lib';
+use BoundedCommandCapture qw(capture_command);
 use Samples;
 use Test::Mutation;
+use Test::Mutation::NativePath;
 
 my $project = File::Temp::tempdir( CLEANUP => 1 );
 my $other   = File::Temp::tempdir( CLEANUP => 1 );
@@ -43,10 +47,12 @@ subtest 'the active project is identified by its resolved path' => sub {
     local *Test::Mutation::Runner::run = sub { die "the assertion started a nested measurement\n" };
     my $answer;
     my $events = Test2::API::intercept { $answer = mutation_score_ok( root => $project ) };
+    my $line   = __LINE__ - 1;
     is $answer, 1, 'the skip returns true';
     my @checks = grep { $_->isa('Test2::Event::Skip') } @$events;
-    is scalar @checks,     1,                       'the alias selects the active project';
-    is $checks[0]->reason, 'inside a mutation run', 'the test explains the skip';
+    is scalar @checks,           1,                       'the alias selects the active project';
+    is $checks[0]->reason,       'inside a mutation run', 'the test explains the skip';
+    is $checks[0]->trace->debug, "at $0 line $line",      'and the skip names the test file';
 };
 
 # Cwd::abs_path leaves a link unresolved on Windows, where the physical path of the tree resolves it.
@@ -72,6 +78,126 @@ subtest 'a root without a physical path is no active project' => sub {
     local $ENV{TEST_MUTATION_ROOT} = $project;
     my $events = Test2::API::intercept { mutation_score_ok( root => $project, min => 0 ) };
     is \@calls, [$project], 'the assertion measures the project';
+};
+
+subtest 'the assertion stands at the place of its call' => sub {
+    no warnings 'redefine';
+    local *Test::Mutation::Runner::run = sub { return $sample };
+    my $events   = Test2::API::intercept { mutation_score_ok( root => $project ) };
+    my $line     = __LINE__ - 1;
+    my ($failed) = grep { $_->isa('Test2::Event::Ok') } @$events;
+    is $failed->trace->debug, "at $0 line $line", 'a failure names the test file';
+};
+
+subtest 'each assertion of a test file names its own line' => sub {
+    my $stub = 'sub { $_[1]->( phase => {} ); return Samples::result( statuses => [q{Survived}] ) }';
+    my @path = map { '-I' . Cwd::abs_path($_) } qw(lib t/contract/lib);
+    my $line = sub ( $bundle, $call ) {
+        open my $file, '>', "$other/score.t" or die "write a test file: $!";
+        say {$file} $_
+          for "use $bundle;", 'use Samples;', 'use Test::Mutation;',
+          "no warnings 'redefine'; *Test::Mutation::Runner::run = $stub;", $call, 'done_testing;';
+        close $file or die "close the test file: $!";
+        my $run = capture_command(
+            command      => [ $^X, @path, 'score.t' ],
+            cwd          => $other,
+            environment  => {%ENV},
+            output_limit => 65536,
+            timeout      => 60
+        );
+        return [ $run->{stderr} =~ /^# +(.* )?at (.*)[.]$/mg ];
+    };
+    for my $bundle (qw(Test::More Test2::V0)) {
+        is $line->( $bundle, 'mutation_score_ok();' ), [ undef, 'score.t line 5' ], "a score under $bundle";
+        is $line->( $bundle, 'mutation_score_ok( min => 0, on_event => sub { ok( 0, q{heard} ) } );' ),
+          [ undef, 'score.t line 5' ], "and an assertion of its listener";
+    }
+};
+
+subtest 'every stream shows the letters of a native name' => sub {
+    my $path    = "lib/caf\xc3\xa9.pm";
+    my $letters = Test::Mutation::NativePath::text($path);
+    my $result  = Samples::result( statuses => ['Survived'], path => $path );
+    no warnings 'redefine';
+    local *Test::Mutation::Runner::run = sub { return $result };
+    my $assert  = sub { return mutation_score_ok( root => $project ) };
+    my $within  = sub { return Test2::API::run_subtest( 'inner', $assert, { buffered => 1 } ) };
+    my $written = sub ( $layer, $call ) {
+        open my $handle, ">$layer", \( my $buffer = q{} ) or die "open a buffer: $!";
+        my $formatter = Test::Builder::Formatter->new( handles => [ $handle, $handle ] );
+        Test2::API::intercept {
+            Test2::API::test2_stack()->top->format($formatter);
+            $call->();
+        };
+        return Encode::decode( 'UTF-8', $buffer );
+    };
+    for my $call ( $assert, $within ) {
+        like $written->( q{},     $call ), qr/\Q$letters\E/, 'a stream of bytes gets UTF-8';
+        like $written->( ':utf8', $call ), qr/\Q$letters\E/, 'a stream of characters gets characters';
+    }
+
+    my $events;
+    $written->(
+        q{},
+        sub {
+            $events = Test2::API::intercept { $assert->() }
+        }
+    );
+    like join( q{}, map { $_->message } grep { $_->isa('Test2::Event::Diag') } @$events ), qr/\Q$letters\E/,
+      'an event that never reaches the stream holds characters';
+};
+
+subtest 'the report of a TODO test has the encoding of its stream, and no other event changes' => sub {
+    my $path    = "lib/caf\xc3\xa9.pm";
+    my $letters = Encode::encode_utf8( Test::Mutation::NativePath::text($path) );
+    my $result  = Samples::result( statuses => ['Survived'], path => $path );
+    no warnings 'redefine';
+    local *Test::Mutation::Runner::run = sub { return $result };
+    my $received = sub ( $class, $index, $layer, $call ) {
+        open my $stream, ">$layer",               \( my $text   = q{} ) or die "open a buffer: $!";
+        open my $other,  $layer ? '>' : '>:utf8', \( my $unused = q{} ) or die "open a buffer: $!";
+        my $formatter = $class->new;
+        $formatter->handles->@* = map { $_ == $index ? $stream : $other } keys $formatter->handles->@*;
+        Test2::API::intercept {
+            Test2::API::test2_stack()->top->format($formatter);
+            $call->();
+        };
+        return $text;
+    };
+    my $assert = sub { return mutation_score_ok( root => $project ) };
+    my $marked = sub ($call) { local our $TODO = 'later'; return $call->() };
+    my $test   = sub { return $marked->($assert) };
+    my $within = sub {
+        return $marked->( sub { return Test::Builder->new->subtest( 'inner', $assert ) } );
+    };
+    my $block = sub {
+        return todo( 'later', $assert );
+    };
+    for my $case ( [ 'a test', $test, 2 ], [ 'a subtest', $within, 2 ], [ 'a block', $block, 0 ] ) {
+        my ( $name, $call, $index ) = @$case;
+        for my $target ( [ 'Test::Builder::Formatter', $index ], [ 'Test2::Formatter::TAP', 0 ] ) {
+            like $received->( @$target, q{},     $call ), qr/\Q$letters\E/, "$target->[0] writes $name in UTF-8";
+            like $received->( @$target, ':utf8', $call ), qr/\Q$letters\E/, "$target->[0] encodes $name once";
+        }
+    }
+    my $noted = sub ( $listener, $text ) {
+        my $hub = Test2::API::test2_stack()->top;
+        $hub->listen( sub ( $, $event, @ ) { return $listener->() if $event->summary =~ /^Scope:/ } );
+        my $error = dies { $test->() };
+        return Test::Builder->new->note( $text . ( $error // q{} ) );
+    };
+    my $report = "Scope: \xe9\n";
+    local *Test::Mutation::Report::Terminal::render = sub { return $report };
+    for my $case (
+        [ sub { return },           "\xe9",  qr/^\S \xe9$/m,        'a report changes no later note' ],
+        [ sub { return },           $report, qr/^\S Scope: \xe9$/m, 'nor one with the same text' ],
+        [ sub { ok( 1, 'heard' ) }, "\xe9",  qr/^\S \xe9$/m,        'a listener can emit an assertion' ],
+        [ sub { die "stopped\n" },  "\xe9",  qr/^\S \xe9stopped$/m, 'its error changes no later note' ],
+      )
+    {
+        my ( $listener, $text, $expected, $label ) = @$case;
+        like $received->( 'Test2::Formatter::TAP', 0, q{}, sub { $noted->( $listener, $text ) } ), $expected, $label;
+    }
 };
 
 done_testing;

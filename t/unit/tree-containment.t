@@ -1,5 +1,6 @@
 use v5.36;
 use Test2::V0;
+use Cwd               ();
 use File::Spec::Unix  ();
 use File::Spec::Win32 ();
 use Test::Mutation::Tree;
@@ -28,6 +29,16 @@ for my $case (
     local @File::Spec::ISA = ($flavor);    ## no critic (Variables::ProtectPrivateVars)
     is !!Test::Mutation::Tree::contains( $root, $file ), !!$contained, "$root contains $file = $contained";
 }
+subtest 'the working directory keeps a character that ends with the byte of a backslash' => sub {
+    my $read = Test::Mutation::Tree->can('working_directory') || sub { return };
+    is $read->(), Cwd::getcwd(), 'the directory of this process';
+    local $INC{'Win32.pm'} = __FILE__;
+    no warnings qw(once redefine);
+    local *Win32::GetACP = sub { return 932 };
+    local *Win32::GetCwd = sub { return "Q:\\work\\\x83\x5c" };
+    is $read->(), "Q:/work/\x83\x5c", 'the separators alone become slashes';
+};
+
 subtest 'the Windows relative path splits characters at real directory boundaries' => sub {
     local $^O              = 'MSWin32';
     local @File::Spec::ISA = ('File::Spec::Win32');    ## no critic (Variables::ProtectPrivateVars)
@@ -40,7 +51,7 @@ subtest 'the Windows relative path splits characters at real directory boundarie
       'the absolute path keeps both the trailing multibyte character and its separator';
     is Test::Mutation::Tree::absolute( $name, 'Q:/work' ), "Q:\\work\\$name",
       'an absolute operand can end in a multibyte component';
-    local *Cwd::getcwd = sub { return "Q:/work/$name" };
+    local *Win32::GetCwd = sub { return "Q:\\work\\$name" };
     is Test::Mutation::Tree::absolute('lib'), "Q:\\work\\$name\\lib",
       'resolving against the current directory decodes its native bytes';
     my @drives;

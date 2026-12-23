@@ -1,8 +1,11 @@
 use v5.36;
 use Test2::V0;
+use Encode     ();
 use File::Spec ();
+use File::Temp ();
 use lib 't/e2e/lib', 't/lib';
 use Capability;
+use Test::Mutation::NativePath;
 use Test::Mutation::Report::Json;
 use Test::Mutation::Source;
 use Fixture qw(copy_of ran write_file);
@@ -81,6 +84,23 @@ subtest 'a change selects the mutants whose lines it touches' => sub {
 
     write_file( "$root/lib/Wide.pm", $wide->( q{}, '    # the end' ) );
     is listed( $root, '--since', 'HEAD' ), [], 'the line of the closing brace selects nothing: the body ends before it';
+};
+
+subtest 'a changed file and a new file can have letters outside ASCII' => sub {
+    my $own = File::Temp::tempdir( CLEANUP => 1 );
+    my ( $single, $combined ) = ( "sm\xc3\xb8r", "fac\xcc\xa7ade" );
+    my $made = sub ( $name, $number ) {
+        write_file( "$own/lib/$name.pm", "package Cafe;\nsub one { return $number - 1 }\n1;\n" );
+    };
+    $made->( $_, 2 ) for $single, $combined, "same-$single", "same-$combined";
+    git( $own, 'init',   '-q' );
+    git( $own, 'add',    '.' );
+    git( $own, 'commit', '-q', '-m', 'initial' );
+    my @changed = ( $single, "new-$single", "new-$combined", $combined );
+    $made->( $_, 3 ) for @changed;
+    my %files    = map { s/:.*//sr => 1 } listed( $own, '--since', 'HEAD' )->@*;
+    my %expected = map { Encode::encode_utf8( Test::Mutation::NativePath::text("lib/$_.pm") ) => 1 } @changed;
+    is \%files, \%expected, 'the unchanged files have no mutant';
 };
 
 done_testing;

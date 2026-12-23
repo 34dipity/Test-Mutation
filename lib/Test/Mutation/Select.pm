@@ -1,6 +1,5 @@
 package Test::Mutation::Select;
 use v5.36;
-use Cwd             ();
 use File::Spec      ();
 use Types::Standard qw(ArrayRef Bool HashRef InstanceOf Maybe Optional Str Undef);
 use Type::Params    qw(signature_for);
@@ -170,7 +169,8 @@ sub resolve ($arg) {
     my $files   = _files( $config, $root, 'source', \%matches );
     my $tests   = _files( $config, $root, 'test',   \%matches );
     my $changed = $arg->changed;
-    $changed = Test::Mutation::Git::changed( $root, $config->since ) if !defined $changed && defined $config->since;
+    $changed = _listed( $root, $files, Test::Mutation::Git::changed( $root, $config->since ) )
+      if !defined $changed && defined $config->since;
     my $paths    = $arg->operands->@* ? _paths( $root, $arg->operands, $files ) : $arg->paths;
     my $prefixes = $arg->identifiers || $config->mutant;
     my @pending;
@@ -227,6 +227,17 @@ sub resolve ($arg) {
         ) ? 1 : 0,
         analysis_rules_digest => $rules,
     );
+}
+
+sub _listed ( $root, $files, $changed ) {
+    my $entry = sub ($path) { return join q{:}, ( lstat "$root/$path" )[ 0, 1 ] };
+    my %named = map { ( $_ => $_, $entry->($_) => $_ ) } @$files;
+    my %listed;
+    for my $path ( sort keys %$changed ) {
+        my ($file) = grep { defined } @named{ $path, $entry->($path) };
+        push $listed{$file}->@*, $changed->{$path}->@* if defined $file;
+    }
+    return \%listed;
 }
 
 # A runner entry, a verdict, and a saved result each belong to one identifier.
@@ -303,8 +314,7 @@ sub _files ( $config, $root, $name, $matches ) {
                 $paths = Test::Mutation::Project::files( $root, [$pattern], [] );
             }
             else {
-                my $exclude_pattern = Test::Mutation::Project::pattern_regex($pattern);
-                $paths = [ sort grep { /$exclude_pattern/ } keys %found ];
+                $paths = Test::Mutation::Project::matching( $pattern, [ sort keys %found ] );
             }
             if ( exists $config->specified->{$setting} ) {
                 Test::Mutation::Error::raise(
@@ -344,10 +354,11 @@ sub _interpreter ( $root, $name ) {
     my ($program) = grep { -f $_ && -x _ } map { Test::Mutation::Tree::absolute( $_, $root ) } @locations;
     Test::Mutation::Error::raise( 'interpreter-invalid', program => $name ) if !defined $program;
     return ( $program, 0 + $] )                                             if $program eq $^X;
+    my $cwd     = Test::Mutation::Tree::working_directory();
     my $attempt = Test::Mutation::Try::attempt(
         sub {
             return Test::Mutation::Environment::scoped( { PERL5OPT => undef },
-                sub { return Test::Mutation::Pool::capture( [ $program, '-e', 'print $]' ], Cwd::getcwd() ) } );
+                sub { return Test::Mutation::Pool::capture( [ $program, '-e', 'print $]' ], $cwd ) } );
         }
     );
     my $result = $attempt->{value};
@@ -429,8 +440,7 @@ sub _entries ( $config, $root, $files ) {
     Test::Mutation::Error::raise( 'mutator-unknown', names => join q{, }, @unknown ) if @unknown;
     for my $entry (@entries) {
         my $pattern = $entry->{pattern};
-        my $regex   = Test::Mutation::Project::pattern_regex($pattern);
-        my @named   = grep { /$regex/ } @$files;
+        my @named   = Test::Mutation::Project::matching( $pattern, $files )->@*;
         push @named, Test::Mutation::Project::files( $root, [$pattern], [] )->@*
           if _files_chosen_after_entries($config);
         Test::Mutation::Error::raise(
@@ -619,6 +629,8 @@ Test::Mutation::Select - resolve source path and line operands against a project
 =head2 resolve
 
 Resolves the configured globs, changed lines, path operands, suppressions, mutant prefixes, and shard in order.
+A changed file counts under the name in its directory.
+Git can report another spelling of that name, such as composed letters on macOS or the case of an earlier name.
 Returns a L<Test::Mutation::Selection> before the runner acquires a workspace.
 
 =head2 operand_paths

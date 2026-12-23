@@ -226,6 +226,22 @@ subtest 'a timeout waits for a later test to decide' => sub {
       'a loaded mutant that every test passes survives';
 };
 
+subtest 'a sentence about a test shows the letters of its name' => sub {
+    my $test  = "t/caf\xc3\xa9.t";
+    my $shown = Test::Mutation::NativePath::text($test);
+    for my $case (
+        [ 'failed',                             result   => 'fail' ],
+        [ 'loaded the target without the hook', bypassed => 1 ],
+        [ 'exceeded its time limit',            result   => 'timeout' ],
+        [ 'exceeded its time limit before it loaded the mutant', result => 'timeout', served => 0 ],
+      )
+    {
+        my ( $words, %fields ) = @$case;
+        my $state = Test::Mutation::Verdict::conclude( folded( outcome( test => $test, %fields ) ) );
+        is [ $state->@{qw(by detail)} ], [ $test, "$shown $words" ], $words;
+    }
+};
+
 subtest 'a compile error names what failed to compile' => sub {
     is Test::Mutation::Verdict::conclude( folded( outcome( load_failed => 1, syntax => 'compile-phase' ) ) ), hash {
         field status => 'CompileError';

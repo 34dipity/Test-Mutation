@@ -71,7 +71,7 @@ sub _temporary_parent ($project) {
 }
 
 sub _reclaim ($parent) {
-    opendir my $entries, $parent
+    opendir my $entries, "$parent/"
       or Test::Mutation::Error::raise( 'file-unreadable', path => $parent, reason => "$!" );
     my @names = grep { /\Amutation-[A-Za-z0-9]{6}\z/ } readdir $entries;
     closedir $entries or Test::Mutation::Error::raise( 'file-unclosable', path => $parent, reason => "$!" );

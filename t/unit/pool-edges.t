@@ -8,6 +8,7 @@ use Bounded;
 use Capability;
 use FixtureProcess qw(has_exited read_pid release_script);
 use ManualClock;
+use Raised;
 use Test::Mutation::Pool;
 
 my $dir = File::Temp::tempdir( CLEANUP => 1 );
@@ -198,9 +199,10 @@ subtest 'the driver may hold its standard handles in memory' => sub {
 
 subtest 'a command that cannot start leaves its reason in standard error' => sub {
     my $missing = "$dir/no-such-program";
+    my $shown   = Raised::printed($missing);
     my $result  = run_all( 1, { task($missing)->%*, command => [$missing] } )->{$missing};
     is $result->{exit}, 127, 'the exit status of a command that was not found';
-    like $result->{errors}, qr/\Amutation: cannot start \Q$missing\E: [^\n]+\n\z/,
+    like $result->{errors}, qr/\Amutation: cannot start \Q$shown\E: [^\n]+\n\z/,
       'the message names the command and the reason';
 };
 

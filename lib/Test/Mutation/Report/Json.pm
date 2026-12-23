@@ -8,6 +8,7 @@ use Type::Params           qw(signature_for);
 use Test::Mutation::Error;
 use Test::Mutation::Exit;
 use Test::Mutation::Mutant;
+use Test::Mutation::NativePath;
 use Test::Mutation::Result;
 use Test::Mutation::Source;
 use Test::Mutation::Status;
@@ -114,14 +115,40 @@ signature_for document => (
 );
 
 sub document ( $result, $arg ) {
+    my $shown = Test::Mutation::NativePath::remembered( \&Test::Mutation::NativePath::to_report );
     my %files;
     _each_file(
         $result,
         sub ( $path, $source, $entries ) {
-            $files{$path} = { language => 'perl', source => $source, mutants => [ map { _mutant($_) } @$entries ] };
+            my @mutants = map { _mutant_names( _mutant($_), $shown ) } @$entries;
+            $files{ $shown->($path) } = { language => 'perl', source => $source, mutants => \@mutants };
         }
     );
-    return { _metadata( $result, $arg )->%*, files => \%files };
+    return { _metadata( $result, $arg, $shown )->%*, files => \%files };
+}
+
+sub _with_names ( $record, $convert, @fields ) {
+    return Test::Mutation::NativePath::convert( {%$record}, $convert, @fields );
+}
+
+sub _all_with_names ( $records, $convert, $field ) {
+    return [ map { _with_names( $_, $convert, $field ) } @$records ];
+}
+
+sub _mutant_names ( $mutant, $convert ) {
+    my $facts = _with_names( $mutant->{testMutation}, $convert, 'decidingTest' );
+    $facts->{observations} = [ map { _all_with_names( $_, $convert, 'test' ) } $facts->{observations}->@* ]
+      if $facts->{observations};
+    return { _with_names( $mutant, $convert, qw(coveredBy killedBy) )->%*, testMutation => $facts };
+}
+
+sub _run_names ( $facts, $convert ) {
+    return {
+        _with_names( $facts, $convert, qw(baselineFailures unknownCompilerInputs) )->%*,
+        selection => _with_names( $facts->{selection} || {}, $convert, qw(since paths) ),
+        problems  => _all_with_names( $facts->{problems}, $convert, 'path' ),
+        tests     => _all_with_names( $facts->{tests},    $convert, 'name' ),
+    };
 }
 
 sub _each_file ( $result, $visit ) {
@@ -133,15 +160,15 @@ sub _each_file ( $result, $visit ) {
     return;
 }
 
-sub _metadata ( $result, $arg ) {
+sub _metadata ( $result, $arg, $shown ) {
+    my @tests = map { $shown->( $_->{name} ) } $result->tests->@*;
     return {
         schemaVersion => '2',
         thresholds    => { high => int( $arg->high + 0.5 ), low => int( $arg->low + 0.5 ) },
-        projectRoot   => $result->root,
+        projectRoot   => $shown->( $result->root ),
         framework     => { name => 'Test::Mutation', version => $VERSION },
-        testFiles     =>
-          { map { $_->{name} => { tests => [ { id => $_->{name}, name => $_->{name} } ] } } $result->tests->@* },
-        testMutation => _facts($result),
+        testFiles     => { map { $_ => { tests => [ { id => $_, name => $_ } ] } } @tests },
+        testMutation  => _run_names( _facts($result), $shown ),
     };
 }
 
@@ -237,15 +264,16 @@ signature_for stream => (
 sub stream ( $result, $arg ) {
     my $json  = Cpanel::JSON::XS->new->canonical->allow_nonref;
     my $write = $arg->write;
+    my $shown = Test::Mutation::NativePath::remembered( \&Test::Mutation::NativePath::to_report );
     $write->('{"files":{');
     my $separator = q{};
     _each_file(
         $result,
         sub ( $path, $source, $entries ) {
-            $write->( $separator . $json->encode($path) . ':{"language":"perl","mutants":[' );
+            $write->( $separator . $json->encode( $shown->($path) ) . ':{"language":"perl","mutants":[' );
             my $comma = q{};
             for my $entry (@$entries) {
-                $write->( $comma . $json->encode( _mutant($entry) ) );
+                $write->( $comma . $json->encode( _mutant_names( _mutant($entry), $shown ) ) );
                 $comma = ',';
             }
             $write->( '],"source":' . $json->encode($source) . '}' );
@@ -253,7 +281,7 @@ sub stream ( $result, $arg ) {
         }
     );
     $write->('}');
-    my $meta = _metadata( $result, $arg );
+    my $meta = _metadata( $result, $arg, $shown );
     for my $name ( sort keys %$meta ) {
         $write->( ",\n" . $json->encode($name) . q{:} . $json->encode( $meta->{$name} ) );
     }
@@ -296,7 +324,8 @@ sub _place ($explanation) {
 }
 
 sub _result ($document) {
-    my $facts = $document->{testMutation};
+    my $native = Test::Mutation::NativePath::remembered( \&Test::Mutation::NativePath::from_report );
+    my $facts  = _run_names( $document->{testMutation}, $native );
     my ( %sources, @entries );
     my @tests;
     for my $observed ( $facts->{tests}->@* ) {
@@ -304,14 +333,14 @@ sub _result ($document) {
         $test->{neutral} = 1 if $observed->{neutral};
         push @tests, $test;
     }
-    for my $path ( sort keys $document->{files}->%* ) {
-        my $file = $document->{files}{$path};
+    for my $shown ( sort keys $document->{files}->%* ) {
+        my ( $path, $file ) = ( $native->($shown), $document->{files}{$shown} );
         $sources{$path} = $file->{source};
         my $source = Test::Mutation::Source->new( path => $path, text => $file->{source}, encoding => 'UTF-8' );
-        push @entries, map { _entry( $source, $_ ) } $file->{mutants}->@*;
+        push @entries, map { _entry( $source, _mutant_names( $_, $native ) ) } $file->{mutants}->@*;
     }
     return Test::Mutation::Result->new(
-        root               => $document->{projectRoot},
+        root               => $native->( $document->{projectRoot} ),
         sources            => \%sources,
         tests              => \@tests,
         entries            => \@entries,
@@ -324,7 +353,7 @@ sub _result ($document) {
         cache_mismatch     => $facts->{cacheMismatch} ? 1 : 0,
         reused             => $facts->{reused},
         shard              => $facts->{shard},
-        selection          => $facts->{selection} || {},
+        selection          => $facts->{selection},
         min_score          => $facts->{assessment} ? $facts->{assessment}{minimum} : undef,
         catalog_digest     => $facts->{catalogDigest},
         measurement_digest => $facts->{measurementDigest},
@@ -393,6 +422,7 @@ Test::Mutation::Report::Json - render a result in the mutation testing report sc
 
 The report follows version 2 of the C<mutation-testing-report-schema> that the Stryker projects publish.
 Tools that read that schema, such as the C<mutation-testing-elements> viewer, can display it.
+Each path stands in the characters that L<Test::Mutation::NativePath/to_report> returns.
 
 =head1 FUNCTIONS
 
@@ -424,6 +454,7 @@ The callback receives character strings.
 Rebuilds the L<Test::Mutation::Result> that a report describes.
 The status and the reason of each mutant come from its C<testMutation> key, which has to agree with the name of the schema.
 The spans and the original text of the mutants come from the sources in the report.
+Each path becomes the name in the file system that L<Test::Mutation::NativePath/from_report> returns.
 The rebuilt result includes every analyzed source and names the failing tests of the unmodified run.
 The function dies when the text is no report that Test::Mutation wrote.
 

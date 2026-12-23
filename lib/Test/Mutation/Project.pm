@@ -1,24 +1,22 @@
 package Test::Mutation::Project;
 use v5.36;
 use File::Find             ();
-use Types::Standard        qw(ArrayRef Bool RegexpRef Str);
+use Types::Standard        qw(ArrayRef Bool Str);
 use Types::Common::Numeric qw(PositiveInt);
 use Type::Params           qw(signature_for);
 use Test::Mutation::Error;
 use Test::Mutation::NativePath;
 use Test::Mutation::Tree;
-use Test::Mutation::Try;
 
 our $VERSION = '0.001';
 
 my %SKIPPED_AT_ROOT = map { $_ => 1 } qw(local blib _build node_modules);
 
-signature_for pattern_regex => ( positional => [Str], returns => RegexpRef );
+signature_for matching => ( positional => [ Str, ArrayRef [Str] ], returns => ArrayRef [Str] );
 
-sub pattern_regex ($pattern) {
+sub matching ( $pattern, $names ) {
     my $regex = q{};
-    my @parts = split m{(\*\*/|\*\*|\*|\?)}, _native($pattern);
-    for my $part (@parts) {
+    for my $part ( split m{(\*\*/|\*\*|\*|\?)}, _characters($pattern) ) {
         $regex .=
             $part eq '**/' ? '(?:.*/)?'
           : $part eq '**'  ? '.*'
@@ -26,17 +24,17 @@ sub pattern_regex ($pattern) {
           : $part eq q{?}  ? '[^/]'
           :                  quotemeta $part;
     }
-    return qr/\A$regex\z/;
+    return [ grep { _characters($_) =~ /\A$regex\z/ } @$names ];
 }
 
-sub _native ($pattern) {
-    my $name = Test::Mutation::Try::attempt( sub { return Test::Mutation::NativePath::bytes($pattern) } );
-    return exists $name->{value} ? $name->{value} : q{};
+sub _characters ($name) {
+    $name =~ s/\\/\\x5C/g if $^O ne 'MSWin32';
+    return Test::Mutation::NativePath::text($name) =~ s/\\x([0-9A-F]{2})/chr hex "1100$1"/gre;
 }
 
 sub _static_directory ($pattern) {
     my ($prefix) = $pattern =~ m{\A([^*?]*)/};
-    return defined $prefix ? $prefix : q{};
+    return defined $prefix ? Test::Mutation::NativePath::bytes_or_text($prefix) : q{};
 }
 
 signature_for files => (
@@ -45,14 +43,13 @@ signature_for files => (
 );
 
 sub files ( $requested_root, $include, $exclude ) {
-    my $root     = Test::Mutation::Tree::find_root($requested_root);
-    my @excluded = map { pattern_regex($_) } $exclude->@*;
+    my $root = Test::Mutation::Tree::find_root($requested_root);
     my %found;
-    for my $pattern ( map { _native($_) } $include->@* ) {
-        my $regex     = pattern_regex($pattern);
+    for my $pattern (@$include) {
         my $directory = _static_directory($pattern);
         my $start     = length $directory ? "$root/$directory" : $root;
         next if !-d $start;
+        my @names;
         Test::Mutation::Tree::find_entries(
             $start,
             sub {
@@ -63,13 +60,13 @@ sub files ( $requested_root, $include, $exclude ) {
                     $File::Find::prune = 1 if $hidden || $vendor;
                     return;
                 }
-                my $relative = substr $File::Find::name, length($root) + 1;
-                return if $relative !~ $regex;
-                return if grep { $relative =~ $_ } @excluded;
-                $found{$relative} = 1;
+                push @names, substr $File::Find::name, length($root) + 1;
+                return;
             },
         );
+        @found{ matching( $pattern, \@names )->@* } = ();
     }
+    delete @found{ matching( $_, [ keys %found ] )->@* } for @$exclude;
     return [ sort keys %found ];
 }
 
@@ -113,12 +110,13 @@ Test::Mutation::Project - find the files of a project
 
 =head1 FUNCTIONS
 
-=head2 pattern_regex
+=head2 matching
 
-Compiles a glob pattern to a regular expression that matches a whole relative path.
+    my $tests = Test::Mutation::Project::matching( 't/*.t', $names );
+
+Returns the names that a glob pattern matches as a whole, in the order of the list.
 C<*> matches within one path segment, C<?> matches one character, and C<**> matches across segments.
-A path holds native bytes, so a pattern in characters takes the bytes that the platform writes for them.
-A pattern that the code page of Windows can't write matches no file.
+The pattern and the names can hold native bytes or characters, and a byte outside the encoding of names counts as one character.
 
 =head2 files
 

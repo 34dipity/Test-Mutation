@@ -31,7 +31,7 @@ subtest 'a library call loads its configuration below a CP932 project root' => s
     local $INC{'Win32.pm'} = __FILE__;
     no warnings qw(once redefine);
     local *Win32::GetACP                    = sub { return 932 };
-    local *Cwd::getcwd                      = sub { return 'Q:/work' };
+    local *Win32::GetCwd                    = sub { return 'Q:\\work' };
     local *Test::Mutation::Host::processors = sub { return { count => 1, source => 'online' } };
     local *File::Spec::rel2abs              = sub ( $class, $path, $base = 'Q:/work' ) {
         my $absolute = File::Spec::Win32->rel2abs( $path, $base );
@@ -236,6 +236,33 @@ subtest 'one value of each type' => sub {
       [ 'setting-invalid', '-j takes a whole number above zero, not 0' ], 'a refusal names the spelling';
 };
 
+subtest 'a name becomes the bytes of the file system' => sub {
+    local $^O = 'MSWin32';
+    local $INC{'Win32.pm'} = __FILE__;
+    no warnings qw(once redefine);
+    local *Win32::GetACP = sub { return 1252 };
+    my $decoded = sub ( $name, $text ) {
+        return Test::Mutation::Settings::decode( setting => $row{$name}, given => $text, spelled => 'x' );
+    };
+    my @names = qw(report-dir config perl link source switch since);
+    is [ map { $decoded->( $_, "caf\x{e9} \x{20ac}" ) } @names ], [ ("caf\xe9 \x80") x @names ],
+      'in the active code page';
+    is $decoded->( 'source', "\x{65e5}" ), "\x{65e5}", 'but for a letter outside the code page';
+    is $decoded->( 'suppress', "lib/A.pm (negate): \x{20ac}" ), "lib/A.pm (negate): \x{20ac}",
+      'and a reason stays text';
+};
+
+subtest 'an escape in the configuration file stands for one character' => sub {
+    my $config = configured(qq{source = ["caf\\u00e9.pm"]\nsuppress = ["lib/A.pm (negate): caf\\u00e9"]\n});
+    is [ map { Test::Mutation::NativePath::text($_) } $config->source->@*, $config->suppress->@* ],
+      [ "caf\x{e9}.pm", "lib/A.pm (negate): caf\x{e9}" ], 'in a name and in a reason';
+    is refused( sub { configured(qq{jobs = "caf\\u00e9"\n}) } ),
+      [ 'setting-invalid', qq{mutation.toml: jobs takes a whole number above zero, not "caf\x{e9}"} ],
+      'in a refused value';
+    is refused( sub { configured(qq{"caf\\u00e9" = 1\n}) } ),
+      [ 'setting-unknown', "mutation.toml: caf\x{e9} names no setting; the nearest is as" ], 'and in a key';
+};
+
 subtest 'the nearest layer gives the whole value' => sub {
     my $default = resolved();
     is [ $default->jobs, $default->source, $default->min_score, $default->config, $default->root ],
@@ -350,6 +377,11 @@ subtest 'the configuration file holds one key for each setting and no section' =
     is configured( qq{jobs = 2\n}, entry( 'config', 'ci.toml' ) )->jobs, 7, 'a named file in place of mutation.toml';
     is refused( sub { configured( undef, entry( 'config', 'absent.toml' ) ) } )->[0], 'input-unreadable',
       'a named file that is absent';
+    my $native = "caf\xc3\xa9.toml";
+    write_file( $native, qq{jobz = 2\n} );
+    is refused( sub { configured( undef, entry( 'config', $native ) ) } ),
+      [ 'setting-unknown', Test::Mutation::NativePath::text($native) . ': jobz names no setting; the nearest is jobs' ],
+      'a refusal shows the letters of a named file';
 };
 
 subtest 'a call of the library' => sub {

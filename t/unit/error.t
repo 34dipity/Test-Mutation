@@ -19,6 +19,12 @@ subtest 'raise dies with the typed error of a message' => sub {
       [ 'environment', 'file-unreadable', 'cannot read a.pm: gone' ], 'an error of the environment';
 };
 
+subtest 'an error keeps its letters and prints them in UTF-8' => sub {
+    my $error = dies { Test::Mutation::Error::raise( 'mutant-unknown', identifier => "\x{65e5}\x{e9}" ) };
+    is $error->message, "no mutant has the identifier \x{65e5}\x{e9}",         'the message holds characters';
+    is "$error",        "no mutant has the identifier \xe6\x97\xa5\xc3\xa9\n", 'the line holds the bytes for a stream';
+};
+
 subtest 'raise refuses what is no error of the catalog' => sub {
     like dies { Test::Mutation::Error::raise('nonesuch') }, qr/did not pass type constraint/, 'an unknown message';
     like dies { Test::Mutation::Error::raise('inconclusive') }, qr/did not pass type constraint/,

@@ -10,6 +10,7 @@ use Test::Mutation::Merge;
 use Test::Mutation::Report::Json;
 use Test::Mutation::Report::Publication;
 use Digest::SHA ();
+use Encode      ();
 
 my $root = PhysicalPath::temporary();
 write_file( "$root/lib/Calc.pm", <<'PERL' );
@@ -75,7 +76,8 @@ PERL
     my %settings = ( test => ['t/history.t'], cache => 0 );
     my ($before_report) = run_fixture( $root, %settings );
     run_fixture( $root, %settings, cache => 1 );
-    my $report = Test::Mutation::Report::Json::render( $before_report, high => 80, low => 60 );
+    my $text   = Test::Mutation::Report::Json::render( $before_report, high => 80, low => 60 );
+    my $report = Encode::encode_utf8($text);
     write_file( "$previous/mutation.json", $report );
     Receipts::record( $root, $previous, { 'mutation.json' => Digest::SHA::sha256_hex($report) } );
     my ($published) = run_fixture( $root, %settings );

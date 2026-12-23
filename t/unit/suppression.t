@@ -261,6 +261,11 @@ subtest 'an entry of the configuration names its files, its mutators, and its re
     my $nested = $entry->('lib/A (old).pm (logical): see (below): a (short) note');
     is [ $nested->{pattern}, $nested->{directive}->@{qw(names reason)} ],
       [ 'lib/A (old).pm', ['logical'], 'see (below): a (short) note' ], 'a glob and a reason with parentheses';
+    my $native = $entry->("lib/caf\xc3\xa9.pm (logical): a caf\xc3\xa9");
+    my $shown  = Test::Mutation::NativePath::text("caf\xc3\xa9");
+    is [ $native->{pattern}, $native->{directive}->@{qw(text reason)} ],
+      [ "lib/caf\xc3\xa9.pm", "lib/$shown.pm (logical): a $shown", "a $shown" ],
+      'an entry of the command line shows characters and keeps the bytes of its glob';
     my @broken = (
         'lib/A.pm',
         'lib/A.pm: a reason',

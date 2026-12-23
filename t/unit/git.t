@@ -1,6 +1,5 @@
 use v5.36;
 use Test2::V0;
-use Cwd            ();
 use File::Basename ();
 use File::Path     ();
 use File::Spec     ();
@@ -96,8 +95,8 @@ subtest 'all Git queries use the shared process supervisor' => sub {
 subtest 'Git can enter an explicit root when the caller directory has no name' => sub {
     my @locations;
     no warnings 'redefine';
-    local *Cwd::getcwd                   = sub { return };
-    local *Test::Mutation::Pool::capture = sub ( $command, $cwd ) {
+    local *Test::Mutation::Tree::working_directory = sub { return };
+    local *Test::Mutation::Pool::capture           = sub ( $command, $cwd ) {
         push @locations, $cwd;
         my %output = ( 'rev-parse' => "commit\n", diff => q{}, 'ls-files' => "fresh.pm\0" );
         return { exit => 0, signal => 0, output => $output{ $command->[4] }, errors => q{} };
@@ -124,6 +123,21 @@ subtest 'a changed file on Windows has the name of its directory entry in the co
     is Test::Mutation::Git::changed( $root, 'HEAD' ),
       { "lib/Caf\xe9.pm" => [ [ 2, 2 ] ], "lib/\xc9t\xe9.pm" => [ [ 1, 2**31 ] ] },
       'the code page spells two names, and a name that it cannot write selects no file';
+};
+
+subtest 'a diagnostic of Git on Windows is UTF-8 whatever the code page' => sub {
+    local $^O = 'MSWin32';
+    local $INC{'Win32.pm'} = __FILE__;
+    no warnings qw(once redefine);
+    local *Win32::GetACP = sub { return 1252 };
+    for my $errors ( "fatal: no caf\xc3\xa9\nhint", "fatal: no caf\xe9\nhint" ) {
+        local *Test::Mutation::Pool::capture = sub (@) {
+            return { exit => 128, signal => 0, output => q{}, errors => $errors };
+        };
+        is Raised::error( sub { Test::Mutation::Git::changed( $root, 'HEAD' ) } ),
+          [ 'environment', 'git-failed', "git rev-parse failed: fatal: no caf\x{e9}" ],
+          'the reason of git in characters, with the code page for a line in another encoding';
+    }
 };
 
 {

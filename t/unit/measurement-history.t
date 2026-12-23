@@ -119,6 +119,46 @@ subtest 'a saved result keeps each fact of its entry' => sub {
       'the reason, the detail and both attempts are there beside the finish time';
 };
 
+subtest 'each saved name returns as native bytes and each sentence as characters' => sub {
+    my $other = Test::Mutation::Settings::of_call( { root => File::Temp::tempdir( CLEANUP => 1 ) } );
+    my ( $path, $test, $sentence ) = ( "lib/caf\xc3\xa9.pm", "t/caf\xc3\xa9.t", "expected \x{3042}" );
+    my $module  = Test::Mutation::Source->from_bytes( path => $path, bytes => $whole->sources->{$file} );
+    my %seen    = ( test => $test, result => 'fail', served => 1, load_failed => 0, bypassed => 0, syntax => undef );
+    my %facts   = ( by => $test, covered_by => [$test], detail => $sentence, observations => [ [ {%seen} ] ] );
+    my $moved   = sub ($mutant) { return Test::Mutation::Mutant->new( %$mutant, path => $path ) };
+    my @entries = map { +{ %$_, %facts, mutant => $moved->( $_->{mutant} ) } } $whole->entries->@[ 0, 2 ];
+    my %named   = ( sources => { $path => $module->text }, entries => \@entries );
+    Test::Mutation::Store::History::record( $other, Test::Mutation::Result->new( $whole->%*, %named ), 1 );
+    my ($survivor) = Test::Mutation::Store::History::undetected($other)->@*;
+    is [ $survivor->{path}, utf8::is_utf8( $survivor->{path} ) ], [ $path, F() ], 'the gap names the file on the disk';
+    my @mutants = map { $_->{mutant} } @entries;
+    my $saved   = Test::Mutation::Store::History::entries( $other, { $path => $module }, \@mutants );
+    my $entry   = $saved->{ $mutants[1]->id };
+    is $entry, { $entries[1]->%*, finished => $whole->finished }, 'the entry keeps each fact';
+    my @names = ( $entry->{by}, $entry->{covered_by}[0], $entry->{observations}[0][0]{test} );
+    is [ map { utf8::is_utf8($_) } $entry->{detail}, @names ], [ T(), F(), F(), F() ],
+      'only the sentence holds characters';
+};
+
+subtest 'a name that a merge holds in characters returns with its letters' => sub {
+    my $other = Test::Mutation::Settings::of_call( { root => File::Temp::tempdir( CLEANUP => 1 ) } );
+    my ( $path, $test ) = ( "lib/caf\x{e9}.pm", "t/caf\x{e9}.t" );
+    utf8::upgrade($_) for $path, $test;
+    my %seen   = ( test => $test, result => 'fail', served => 1, load_failed => 0, bypassed => 0, syntax => undef );
+    my %entry  = ( $whole->entries->[0]->%*, by => $test, covered_by => [$test], observations => [ [ \%seen ] ] );
+    my $mutant = $entry{mutant} = Test::Mutation::Mutant->new( $entry{mutant}->%*, path => $path );
+    my %named  = ( sources => { $path => $whole->sources->{$file} }, entries => [ \%entry ] );
+    Test::Mutation::Store::History::record( $other, Test::Mutation::Result->new( $whole->%*, %named ), 1 );
+    my $shown  = \&Test::Mutation::NativePath::text;
+    my $chosen = { Test::Mutation::NativePath::from_report($path) => [] };
+    my $gaps   = Test::Mutation::Store::History::undetected( $other, [$chosen] );
+    is [ map { $shown->( $_->{path} ) } @$gaps ], [$path], 'the file of a gap';
+    my $module = Test::Mutation::Source->from_bytes( path => $path, bytes => $whole->sources->{$file} );
+    my $saved  = Test::Mutation::Store::History::entries( $other, { $path => $module }, [$mutant] )->{ $mutant->id };
+    is [ map { $shown->($_) } $saved->{by}, $saved->{covered_by}[0], $saved->{observations}[0][0]{test} ],
+      [ ($test) x 3 ], 'each test of an entry';
+};
+
 subtest 'each merged mutant uses the latest eligible observation of its own source' => sub {
     my $other   = Test::Mutation::Settings::of_call( { root => File::Temp::tempdir( CLEANUP => 1 ) } );
     my $checked = Samples::result( statuses => [qw(Killed Survived Killed)], finished => 120 );

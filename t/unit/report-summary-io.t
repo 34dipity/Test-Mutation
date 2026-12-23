@@ -14,8 +14,9 @@ BEGIN {
     };
 }
 
-use lib 't/contract/lib', 't/e2e/lib';
+use lib 't/contract/lib', 't/e2e/lib', 't/lib';
 use Fixture qw(write_file);
+use Raised;
 use Samples;
 use Test::Mutation::CLI;
 use Test::Mutation::Settings;
@@ -28,11 +29,14 @@ my $result = Samples::result( statuses => ['Killed'] );
 my $errors = q{};
 open my $err, '>', \$errors or die "open warnings: $!";
 
-local $fail_summary_lock = 1;
-like dies {
-    Test::Mutation::CLI->can('_report_to_github')
-      ->( $result, { env => { GITHUB_STEP_SUMMARY => $path }, err => $err }, $config );
-}, qr/cannot write \Q$path\E/, 'a rejected summary lock reaches the caller';
-is Test::Mutation::Source::read_bytes($path), "preceding summary\n", 'a rejected lock preserves the shared summary';
+subtest 'a summary that another process holds stays as it is' => sub {
+    local $fail_summary_lock = 1;
+    my $shown = Raised::printed($path);
+    like dies {
+        Test::Mutation::CLI->can('_report_to_github')
+          ->( $result, { env => { GITHUB_STEP_SUMMARY => $path }, err => $err }, $config );
+    }, qr/cannot write \Q$shown\E/, 'a rejected summary lock reaches the caller';
+    is Test::Mutation::Source::read_bytes($path), "preceding summary\n", 'a rejected lock preserves the shared summary';
+};
 
 done_testing;

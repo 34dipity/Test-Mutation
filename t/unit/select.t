@@ -116,6 +116,19 @@ for my $operand ( q{}, qw(absent lib/other.txt lib:1 lib/A.pm: lib/A.pm:0 lib/A.
     like $error->[2], qr/\Q$operand\E/, 'the diagnostic names the input';
 }
 
+subtest 'each setting counts the characters of a name for a question mark' => sub {
+    my ( $project, $file ) = ( PhysicalPath::temporary(), "lib/Sm\xc3\xb8r.pm" );
+    write_file( "$project/$file", "package Example;\nsub add { return \$_[0] + \$_[1] }\n1;\n" );
+    my $marks   = Test::Mutation::NativePath::text($file) =~ s/[^\x00-\x7f]/?/gr;
+    my $mutants = sub ( $setting, $value ) {
+        my $config = Test::Mutation::Settings::of_call( { root => $project, $setting => [$value] } );
+        return Test::Mutation::Select::resolve( config => $config )->mutants;
+    };
+    is $mutants->( source_exclude => $marks ), [], 'an exclusion';
+    my ($suppressed) = grep { $_->suppressed } $mutants->( suppress => "$marks (arithmetic): known" )->@*;
+    is $suppressed && $suppressed->path, $file, 'an entry of the suppressed mutants';
+};
+
 subtest 'the selection carries matching files, mutants and the bytes that produced them' => sub {
     my $project = PhysicalPath::temporary();
     my $text    = "package Example;\r\nsub add { return \$_[0] + \$_[1] }\r\n1;\r\n";
@@ -318,6 +331,31 @@ subtest 'a narrowed selection names the refused changes of its own lines' => sub
     is $refused->( identifiers => [$id] ), [], 'a mutant chosen by its identifier';
 };
 
+subtest 'a changed file counts under the name that the project lists' => sub {
+    my $project = PhysicalPath::temporary();
+    my @sources = map { "lib/$_.pm" } qw(Listed Other Twin);
+    write_file( "$project/$_", "package Example;\nsub one { return 2 - 1 }\n1;\n" ) for @sources[ 0, 1 ];
+    link "$project/lib/Listed.pm", "$project/$_" or die "link the source: $!" for 'spelled', $sources[2];
+    my $config = Test::Mutation::Settings::of_call( { root => $project, since => 'HEAD', source => [ $sources[0] ] } );
+    my $selected = sub ( $name, $line ) {
+        no warnings 'redefine';
+        local *Test::Mutation::Git::changed = sub (@) { return { $name => [ [ $line, $line ] ] } };
+        my $mutants = Test::Mutation::Select::resolve( config => $config )->mutants;
+        return [ map { $_->path } grep { $_->mutator eq 'arithmetic' } @$mutants ];
+    };
+    is $selected->( spelled => 2 ), [ $sources[0] ], 'another spelling of the name selects the changed line';
+    is $selected->( spelled => 3 ), [],              'a line without a mutant selects nothing';
+    my $listed  = Test::Mutation::Select->can('_listed') || sub (@) { return {} };
+    my %changed = ( gone => [ [ 1, 1 ] ], spelled => [ [ 4, 4 ] ], map { $_ => [ [ 2, 2 ] ] } @sources[ 0, 2 ] );
+    is $listed->( $project, \@sources, \%changed ),
+      { $sources[0] => [ [ 2, 2 ] ], $sources[2] => [ [ 2, 2 ], [ 4, 4 ] ] },
+      'each listed name keeps its own lines, and a name without a file selects none';
+    if ( Capability::has_file_symlinks() ) {
+        symlink $sources[0], "$project/alias" or die "link the source: $!";
+        is $selected->( alias => 2 ), [], 'a changed symbolic link selects no source';
+    }
+};
+
 subtest 'an interruption after parsing stops the file before mutant generation' => sub {
     require Test::Mutation::Syntax::PPI;
     require Test::Mutation::Mutant::Generator;
@@ -356,6 +394,7 @@ subtest 'the analysis identifies both parsers when only one version is loaded' =
 };
 
 subtest 'the Windows executable suffix is resolved in search path order' => sub {
+    require Utf8CodePage;
     my $project = PhysicalPath::temporary();
     my $first   = write_file( "$project/first/task-perl.exe",  'first interpreter' );
     my $later   = write_file( "$project/second/task-perl.exe", 'second interpreter' );

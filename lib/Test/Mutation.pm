@@ -1,5 +1,6 @@
 package Test::Mutation;
 use v5.36;
+use Encode          ();
 use Exporter        qw(import);
 use Types::Standard qw(ArrayRef Bool CodeRef HashRef InstanceOf Maybe Slurpy Str);
 use Type::Params    qw(signature_for);
@@ -41,9 +42,11 @@ sub mutation_score_ok ($settings) {
     require Test::Builder;
     require Test::Mutation::Report::Terminal;
     my $builder = Test::Builder->new;
-    my $outer   = defined $ENV{TEST_MUTATION_ROOT} ? Test::Mutation::Tree::physical( $ENV{TEST_MUTATION_ROOT} ) : undef;
-    my $own     = Test::Mutation::Tree::physical( $settings{root} );
+    Test2::API::test2_load();
+    my $outer = defined $ENV{TEST_MUTATION_ROOT} ? Test::Mutation::Tree::physical( $ENV{TEST_MUTATION_ROOT} ) : undef;
+    my $own   = Test::Mutation::Tree::physical( $settings{root} );
     if ( defined $outer && defined $own && $outer eq $own ) {
+        local $Test::Builder::Level = $Test::Builder::Level + 1;
         $builder->skip('inside a mutation run');
         return 1;
     }
@@ -55,9 +58,26 @@ sub mutation_score_ok ($settings) {
     my $result  = Test::Mutation::Runner::run( $config, $listener || sub { return } );
     my $outcome = Test::Mutation::Outcome::of( $result, $minimum );
     my $reached = $outcome->{exit}->code == Test::Mutation::Exit::of('success') ? 1 : 0;
+    local $Test::Builder::Level = $Test::Builder::Level + 1;
     $builder->ok( $reached, $name );
-    $builder->diag( Test::Mutation::Report::Terminal::render( $result, color => 0, floor => $minimum ) ) if !$reached;
-    return $reached;
+    return 1 if $reached;
+    my $report  = Test::Mutation::Report::Terminal::render( $result, color => 0, floor => $minimum );
+    my $encoded = sub ( $, $event ) { return $event->summary eq $report ? _for_the_stream($event) : $event };
+    my $hub     = Test2::API::test2_stack()->top;
+    $hub->pre_filter($encoded);
+    $builder->diag($report);
+    $hub->pre_unfilter($encoded);
+    return 0;
+}
+
+sub _for_the_stream ($event) {
+    my ($hub) = grep { $_->format || $_->isa('Test2::Hub::Interceptor') } reverse Test2::API::test2_stack()->all;
+    my $format = $hub && $hub->format;
+    return $event if !$format || !$format->isa('Test2::Formatter::TAP');
+    my @streams = map { $format->handles->[ $_->[0] ] } $format->info_tap( $event->facet_data );
+    return $event if grep { $_ eq 'utf8' } map { PerlIO::get_layers($_) } @streams;
+    $event->set_message( Encode::encode( 'UTF-8', $event->message ) );
+    return $event;
 }
 
 1;
@@ -214,6 +234,7 @@ Applies the same decision as the command.
 The threshold is C<min>, the configured C<min-score>, or 100 in that order.
 C<name> names the test, and every other setting goes to C<run>, which also reads C<mutation.toml>.
 A failing assertion prints the report with the undetected mutants as diagnostics.
+The diagnostics are UTF-8 on a stream without an encoding layer.
 A test file under C<xt/> keeps the measurement out of the tests that a run itself starts.
 Inside a run of the same project the assertion is a skip, so a copy under C<t/> does not start a run for every mutant.
 

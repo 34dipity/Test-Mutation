@@ -38,6 +38,14 @@ sub physical ($path) {
     return defined $bytes && index( $bytes, '?' ) < 0 ? $bytes : undef;
 }
 
+signature_for working_directory => ( positional => [], returns => Maybe [Str] );
+
+sub working_directory () {
+    return Cwd::getcwd() unless defined &Win32::GetCwd;
+    require Test::Mutation::Windows::Path;
+    return Test::Mutation::Windows::Path::native( Test::Mutation::Windows::Path::forward_slashes( Win32::GetCwd() ) );
+}
+
 signature_for absolute => ( positional => [ Str, Optional [ Maybe [Str] ] ], returns => Str );
 
 sub absolute ( $path, $base = undef ) {
@@ -47,7 +55,7 @@ sub absolute ( $path, $base = undef ) {
     return Test::Mutation::Windows::Path::native( File::Spec->canonpath($name) )
       if File::Spec->file_name_is_absolute($name) == 2;
     if ( !defined $base || !length $base ) {
-        $base = $name =~ m{\A([a-z]:)(?![/\\])}i ? _drive_directory($1) : Cwd::getcwd();
+        $base = $name =~ m{\A([a-z]:)(?![/\\])}i ? _drive_directory($1) : working_directory();
     }
     return Test::Mutation::Windows::Path::native(
         File::Spec->rel2abs( $name, Test::Mutation::Windows::Path::characters($base) ) );
@@ -56,7 +64,7 @@ sub absolute ( $path, $base = undef ) {
 sub _drive_directory ($drive) {
     my $directory;
     $directory = Cwd::getdcwd($drive) if defined &Cwd::getdcwd;
-    $directory = Cwd::getcwd() unless defined $directory;
+    $directory = working_directory() unless defined $directory;
     return $directory if defined $directory && lc( substr( $directory, 0, 2 ) ) eq lc $drive;
     return Test::Mutation::Error::raise(
         'directory-unopenable',
@@ -171,7 +179,8 @@ signature_for find_entries => ( positional => [ Str, CodeRef ], returns => Undef
 
 sub find_entries ( $root, $wanted ) {
     if ( $^O ne 'MSWin32' || index( $root, "\\" ) < 0 ) {
-        File::Find::find( { no_chdir => 1, wanted => $wanted }, $root );
+        my $entries = sub (@names) { return $File::Find::dir =~ /\\\z/ ? _names($File::Find::dir) : @names };
+        File::Find::find( { no_chdir => 1, wanted => $wanted, preprocess => $entries }, $root );
         return;
     }
 
@@ -415,7 +424,7 @@ sub restore ($arg) {
 
 # The handle of the directory closes with the call, so a deep tree holds no handle open for each level.
 sub _names ($path) {
-    opendir my $handle, $path or Test::Mutation::Error::raise( 'file-unreadable', path => $path, reason => "$!" );
+    opendir my $handle, "$path/" or Test::Mutation::Error::raise( 'file-unreadable', path => $path, reason => "$!" );
     return grep { $_ ne q{.} && $_ ne q{..} } readdir $handle;
 }
 
@@ -469,6 +478,11 @@ Every function dies with a L<Test::Mutation::Error> of the kind C<environment> w
 Resolves a filesystem path through symbolic links and returns C<undef> when the operating system cannot resolve the path.
 On Windows, the returned bytes use the system code page or an available short filename.
 
+=head2 working_directory
+
+Returns the current directory with forward slashes, or C<undef> when it has no name.
+On Windows, L<Cwd> turns each byte of a backslash into a slash, although such a byte can end a character of a Japanese code page.
+
 =head2 relative
 
 Returns the relative path using the forward slashes of the source inventory.
@@ -494,6 +508,8 @@ Returns the root with the directory separators that L<File::Find> supplies to it
 
 Visits entries below a normalized root without changing the working directory or following directory links.
 The callback receives the path and parent through L<File::Find> and can prune a directory.
+The walk names each directory with a final slash where its own name ends with the byte of a backslash.
+Without that slash, Perl on Windows lists the entries of the parent directory that start with the name.
 
 =head2 contains
 

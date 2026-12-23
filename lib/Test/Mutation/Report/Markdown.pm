@@ -2,6 +2,7 @@ package Test::Mutation::Report::Markdown;
 use v5.36;
 use Types::Standard qw(ArrayRef InstanceOf Maybe Num Str);
 use Type::Params    qw(signature_for);
+use Test::Mutation::NativePath;
 use Test::Mutation::Report::Results;
 use Test::Mutation::Status;
 use Test::Mutation::Types qw(Change);
@@ -107,7 +108,8 @@ sub _section ( $heading, $columns, @rows ) {
 
 sub _cells ($entry) {
     my $mutant = $entry->{mutant};
-    return [ $mutant->id, join( q{:}, $mutant->path, $mutant->from->@* ), $mutant->mutator, $mutant->description ];
+    my $place  = join q{:}, Test::Mutation::NativePath::text( $mutant->path ), $mutant->from->@*;
+    return [ $mutant->id, $place, $mutant->mutator, $mutant->description ];
 }
 
 1;

@@ -1,5 +1,6 @@
 use v5.36;
 use Test2::V0;
+use Encode     ();
 use File::Temp ();
 use lib 't/e2e/lib', 'xt/lib', 't/lib';
 use PhysicalPath;
@@ -40,9 +41,9 @@ sub additions ($selected) {
 
 sub measure ( $root, @mutants ) {
     my ($result) = run_fixture( $root, cache => 0, jobs => 1, mutant => [ map { $_->id } @mutants ] );
-    my $dir = File::Temp::tempdir( DIR => $scratch );
-    my $report =
-      write_file( "$dir/mutation.json", Test::Mutation::Report::Json::render( $result, high => 80, low => 60 ) );
+    my $dir      = File::Temp::tempdir( DIR => $scratch );
+    my $text     = Test::Mutation::Report::Json::render( $result, high => 80, low => 60 );
+    my $report   = write_file( "$dir/mutation.json", Encode::encode_utf8($text) );
     return ( $result, $report );
 }
 
@@ -59,14 +60,16 @@ my $current_root = project( "$shift$source", { %tests, 't/a.t' => $strong } );
 my $current      = selection($current_root);
 my ($addition)   = additions($current);
 my $id           = $addition->id;
-is SelfMeasurement::detector_hints( $current, $previous ), { $id => 't/z.t' },
-  'a moved operator with one matching context can try a previous detector';
+subtest 'an earlier report names the detector of a moved operator' => sub {
+    is SelfMeasurement::detector_hints( $current, $previous ), { $id => 't/z.t' },
+      'a moved operator with one matching context can try a previous detector';
 
-my $same_id = measured_report($current_root);
-is SelfMeasurement::detector_hints( $current, $same_id, $previous ), { $id => 't/a.t' },
-  'an exact ID takes priority over a later report for a different offset';
-is SelfMeasurement::detector_hints( $current, $previous, $same_id ), { $id => 't/a.t' },
-  'the same exact ID takes priority in either file order';
+    my $same_id = measured_report($current_root);
+    is SelfMeasurement::detector_hints( $current, $same_id, $previous ), { $id => 't/a.t' },
+      'an exact ID takes priority over a later report for a different offset';
+    is SelfMeasurement::detector_hints( $current, $previous, $same_id ), { $id => 't/a.t' },
+      'the same exact ID takes priority in either file order';
+};
 
 my $changed   = $source =~ s/\$left \+ \$right/\$left + abs(\$right)/r;
 my $following = $source =~ s/return \$sum;/return int \$sum;/r;

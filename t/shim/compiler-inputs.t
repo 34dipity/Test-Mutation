@@ -159,6 +159,13 @@ ok !defined compile_record( $root, 'beside', "q,$named", DIRECT_MODULE => $direc
     is_deeply [ sort keys %paths ],     [ sort @files ], 'every module outside the include roots remains an input';
 }
 
+subtest 'a path in characters is recorded in the bytes that Perl opens' => sub {
+    local $^O = 'linux';
+    my $absolute = Test::Mutation::CompilerInputs->can('_absolute');
+    like unpack( 'H*', $absolute->("vendor/\x{65e5}") ), qr/2fe697a5\z/, 'a character becomes its bytes';
+    like unpack( 'H*', $absolute->("vendor/\xe9") ),     qr/2fe9\z/,     'a byte stays the same';
+};
+
 my @optional = qw(FirstInput SecondInput);
 for my $module (@optional) {
     write_file( "$library/$module.pm",

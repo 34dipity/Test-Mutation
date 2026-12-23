@@ -103,12 +103,14 @@ subtest 'a POSIX trace package retains native path bytes' => sub {
 subtest 'generated Windows probes load the same private path module' => sub {
     my $workspace = Test::Mutation::Workspace::acquire($root);
     my $run       = { workspace => $workspace };
+    my $package;
     {
         no warnings qw(once redefine);    ## no critic (TestingAndDebugging::ProhibitNoWarnings)
         local $^O              = 'MSWin32';
         local $INC{'Win32.pm'} = 'fixture';
         local *Win32::GetACP   = sub { return 932 };
         Test::Mutation::Runner::_prepare_work($run);
+        $package = Test::Mutation::Witness::trace_package( $run->{work} );
     }
 
     my $work       = $run->{work};
@@ -163,8 +165,7 @@ BEGIN {
     print join "\n", $convert->("C:\\source\\$native.pm"), $INC{$helper};
 }
 PERL
-    my $package = Test::Mutation::Witness::trace_package($work);
-    my $native  = pack( 'H*', '835c' );
+    my $native = pack( 'H*', '835c' );
     for my $kind (qw(trace compiler)) {
         my $result = run_bare( root => $root, args => [ '-e', $probe, $kind, $work, $generation, $package, $helper ] );
         is $result->{status}, 0, "the standalone $kind probe loads its own path module" or diag $result->{stderr};
@@ -381,11 +382,13 @@ MODULE
         Test::Mutation::Runner::_compiler_inputs( $run, $area, $result );
         return $result->{module_reads};
     };
-    my $run = {};
+    my $configuration = Test::Mutation::Runner::_interpreter_configuration( $^X, $area );
+    my $run           = { interpreter_configuration => $configuration };
     is $consult->($run), { q{?} => 1 }, 'the loaded code can read an indirect path';
     is $consult->($run), { q{?} => 1 }, 'the next compilation retains the same uncertainty';
     unlink $module or die $!;
-    is $consult->( {} ), { q{?} => 1 }, 'a recorded module that disappeared cannot establish the absence of reads';
+    is $consult->( { interpreter_configuration => $configuration } ), { q{?} => 1 },
+      'a recorded module that disappeared cannot establish the absence of reads';
 };
 
 subtest 'one comparison ends when the original and the uncovered mutant have compiled' => sub {
@@ -398,7 +401,9 @@ subtest 'one comparison ends when the original and the uncovered mutant have com
         config    => $config,
         workspace => $workspace,
         perl      => $^X,
-        sources   => $selection->sources
+        sources   => $selection->sources,
+
+        interpreter_configuration => Test::Mutation::Runner::_interpreter_configuration( $^X, $root )
     };
     Test::Mutation::Runner::_prepare_work($run);
     my $job     = { mutant => $mutant, tests => [], verdict => Test::Mutation::Verdict::start() };

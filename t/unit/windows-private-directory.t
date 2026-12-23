@@ -5,6 +5,7 @@ use Encode     ();
 use File::Temp ();
 use Symbol     ();
 use XSLoader   ();
+use lib 't/lib';
 use Test::Mutation::Tree;
 use Test::Mutation::Windows::Path;
 
@@ -13,6 +14,7 @@ my $create  = $adapter->can('make_private');
 ok $create, 'the Windows adapter can create a private directory' or bail_out('missing private directory creation');
 isa_ok dies { $create->('parent') }, ['Error::TypeTiny'], 'both the parent and the new path are required';
 subtest 'temporary directory selection skips a writable ordinary file' => sub {
+    require Utf8CodePage;
     my $directory = File::Temp->newdir;
     my $ordinary  = File::Temp->new( DIR => "$directory" );
     local @ENV{qw(TMPDIR TEMP TMP)} = ( $ordinary->filename, "$directory", "$directory" );

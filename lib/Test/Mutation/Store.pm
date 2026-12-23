@@ -12,6 +12,7 @@ use JSON::PP              ();
 use Types::Standard       qw(ArrayRef Bool CodeRef Defined Dict HashRef InstanceOf Int Maybe Num Optional Str);
 use Type::Params          qw(signature_for);
 use Test::Mutation::Error;
+use Test::Mutation::NativePath;
 use Test::Mutation::Store::Key;
 use Test::Mutation::Status;
 use Test::Mutation::Tree;
@@ -187,9 +188,17 @@ sub originals ($path) {
         my $db = read_database($path);
         return _originals( _read( _legacy_path($path) ) ) unless $db;
         my ($build) = $db->selectrow_array("SELECT data FROM setting WHERE id = 'build'");
-        return { build => _decoded( $build, $BUILD ) || [], tests => _stored( $db, 'original' ) };
+        return Test::Mutation::NativePath::restore(
+            { build => _decoded( $build, $BUILD ) || [], tests => _stored( $db, 'original' ) },
+            qw(build tests) );
     }
     return _originals( _read($path) );
+}
+
+sub _with_native_names ($record) {
+    Test::Mutation::NativePath::restore( $_, 'test' ) for map { @$_ } @{ $record->{observations} || [] };
+    return Test::Mutation::NativePath::restore( $record,
+        qw(path by test_facts compiler_inputs includes files breakable) );
 }
 
 sub _decoded ( $text, $type ) {
@@ -209,7 +218,7 @@ sub _stored ( $db, $table, $ids = undef, $column = 'id' ) {
     my $type = $table eq 'verdict' ? $RECORD : $ORIGINAL;
     while ( my $row = $read->fetchrow_arrayref ) {
         my $record = _decoded( $row->[1], $type );
-        $records{ $row->[0] } = $record if defined $record;
+        $records{ $row->[0] } = _with_native_names($record) if defined $record;
     }
     return \%records;
 }
@@ -291,8 +300,9 @@ sub _connect ( $path, $read_only = 0 ) {
             sqlite_unicode                   => 1,
             sqlite_use_immediate_transaction => 1,
             HandleError                      => sub ( $message, @ ) {
-                Test::Mutation::Error::raise( 'file-unreadable', path => $path, reason => $message ) if $read_only;
-                Test::Mutation::Error::raise( 'file-unwritable', path => $path, reason => $message );
+                my $reason = Test::Mutation::NativePath::output($message);
+                Test::Mutation::Error::raise( 'file-unreadable', path => $path, reason => $reason ) if $read_only;
+                Test::Mutation::Error::raise( 'file-unwritable', path => $path, reason => $reason );
             }
         }
     );
@@ -457,15 +467,15 @@ sub _verdicts ($data) {
 
 sub _originals ($data) {
     my $build = $data->{build};
-    return {
-        build => $BUILD->check($build) ? $build : [],
-        tests => _validated( $data->{tests}, $ORIGINAL ),
-    };
+    return Test::Mutation::NativePath::restore(
+        { build => $BUILD->check($build) ? $build : [], tests => _validated( $data->{tests}, $ORIGINAL ) },
+        qw(build tests) );
 }
 
 sub _validated ( $records, $type ) {
     return {} if ref $records ne 'HASH';
-    return { map { $_ => $records->{$_} } grep { $type->check( $records->{$_} ) } keys %$records };
+    my @valid = grep { $type->check( $records->{$_} ) } keys %$records;
+    return { map { $_ => _with_native_names( $records->{$_} ) } @valid };
 }
 
 sub _read ($path) {

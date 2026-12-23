@@ -308,7 +308,8 @@ sub _build_command ( $run, $root, $command ) {
         done => sub ( $task, $outcome ) { $result = $outcome; return }
     );
     return unless $result->{exit} || $result->{signal} || $result->{timed_out} || $result->{overflowed};
-    my $detail = join q{ }, grep { length } $result->@{qw(output errors)};
+    my $detail = join q{ },
+      map { Test::Mutation::NativePath::output($_) } grep { length } $result->@{qw(output errors)};
     $detail =~ s/\s+/ /g;
     $detail =~ s/\s+\z//;
     $detail = substr $detail, -480 if length($detail) > 480;
@@ -394,7 +395,7 @@ sub _release ( $run, $job ) {
     if ( $changes->@* ) {
         my $restored = Test::Mutation::Try::attempt($restore);
         if ( exists $restored->{error} ) {
-            $job->{restore_error} = "$restored->{error}";
+            $job->{restore_error} = Test::Mutation::NativePath::output("$restored->{error}");
             return;
         }
     }
@@ -1974,7 +1975,8 @@ sub _prepare_in_place_test ( $run, $job, $test ) {
     my $outcome = _unmodified( $run, 'setup-' . ++$run->{sequence}, 0, 1, \@earlier, 'verifications' );
     my ($failed) = grep { !$outcome->{$_}{result}{passed} } @earlier;
     return unless defined $failed;
-    return { reason => 'unstable-test', detail => "$failed failed while preparing the original state for $test" };
+    my $detail = "$failed failed while preparing the original state for $test";
+    return { reason => 'unstable-test', detail => Test::Mutation::NativePath::text($detail) };
 }
 
 sub _confirm_after_restore ( $run, $job, $guard ) {
@@ -1985,8 +1987,9 @@ sub _confirm_after_restore ( $run, $job, $guard ) {
     my $changes  = Test::Mutation::Tree::changes( $guard->{state}, _tree( $run, $guard->{state} ) );
     _restore_changes( $run, $guard, $changes );
     return if $observed->{$test}{result}{passed};
+    my $detail = "$test still fails without a mutant after restoring the project";
     $verdict->@{qw(status reason detail)} =
-      ( 'NoVerdict', 'project-changed', "$test still fails without a mutant after restoring the project" );
+      ( 'NoVerdict', 'project-changed', Test::Mutation::NativePath::text($detail) );
     return;
 }
 
@@ -2412,10 +2415,12 @@ sub _after_test ( $run, $baseline, $task, $result ) {
         syntax       => $job->{syntax},
         invalid_call => $evidence->{unresolved} ? $job->{mutant}->introduced_call->[0] : undef,
     };
+    my $shown = Test::Mutation::NativePath::text( $payload->{test} );
+
     if ( $payload->{conflict} && ( !$evidence->{coverage} || $evidence->{load_failed} ) ) {
         $job->{outcome}{anomaly} = {
             reason => 'conflicting-test',
-            detail => "$payload->{test} passed alone without a confirmed target load after an overlapping failure"
+            detail => "$shown passed alone without a confirmed target load after an overlapping failure"
         };
         return;
     }
@@ -2431,7 +2436,7 @@ sub _after_test ( $run, $baseline, $task, $result ) {
         my $test  = $payload->{test};
         my $proof = $run->{controls}{$test} ||= _verified_reference( $run, $baseline, $test );
         if ( $proof->{unstable} ) {
-            $job->{outcome}{anomaly} = { reason => 'unstable-test', detail => "$test failed without the mutant" };
+            $job->{outcome}{anomaly} = { reason => 'unstable-test', detail => "$shown failed without the mutant" };
         }
         elsif ( defined $proof->{root}
             && ( !defined $job->{starting_tree} || $job->{starting_tree} ne $proof->{root} ) )
@@ -2758,8 +2763,9 @@ sub _compile_task ( $run, $job, $kind, $file, $switch ) {
 
 # A failing test of the unmodified run, with the reason of the limit that ended it.
 sub _failure ( $test, $result ) {
-    my $reason = Test::Mutation::Verdict::limit( _ending($result) );
-    return { test => $test, $result->%{qw(output errors)}, defined $reason ? ( reason => $reason ) : () };
+    my $reason  = Test::Mutation::Verdict::limit( _ending($result) );
+    my %printed = map { $_ => Test::Mutation::NativePath::output( $result->{$_} ) } qw(output errors);
+    return { test => $test, %printed, defined $reason ? ( reason => $reason ) : () };
 }
 
 # The outcome of a test: the limit of the pool that ended it, or its own verdict.
@@ -2790,6 +2796,7 @@ sub _finish ( $run, $job ) {
     elsif ( defined $job->{stale} ) {
         ( $status, $reason, $detail ) =
           ( 'NoVerdict', 'build-copy-not-updated', "the build did not update $job->{stale}" );
+        $detail = Test::Mutation::NativePath::text($detail);
     }
     elsif ( length $code ) {
         $run->{code_of_mutant}{ $mutant->id } = $code;
@@ -2860,6 +2867,7 @@ The suggested test must establish C<Killed> against the current mutant.
 An inconclusive trial starts the ordinary test order from a clean workspace with the full timeout budget.
 The listener receives C<phase> with its name and time, C<resolved>, C<copy_started>, C<copy_finished>, C<baseline_started>, C<baseline_test>, C<line_coverage_started>, C<line_coverage_test>, C<line_coverage_finished>, C<baseline_finished>, C<cache_verification_started>, C<mutants_started>, C<mutant_finished>, C<mutants_finished>, C<tick>, and C<finished>.
 The events of the line coverage appear when a second pass over some tests finds the lines that their child processes reach.
+The C<failures> of the C<baseline_finished> event have the form of L<Test::Mutation::Result/baseline_failures>.
 The original C<analyzed>, C<baseline>, and C<mutant> notifications remain available.
 With C<report_mutant_starts>, the listener receives C<mutant_started> with the mutant when it enters the active schedule.
 The cache verification event gives its sample token and ordered mutant identifiers before measurement starts.

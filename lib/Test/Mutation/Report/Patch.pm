@@ -3,6 +3,7 @@ use v5.36;
 use List::Util      qw(max min);
 use Types::Standard qw(InstanceOf Str);
 use Type::Params    qw(signature_for);
+use Test::Mutation::NativePath;
 
 our $VERSION = '0.001';
 
@@ -35,7 +36,7 @@ sub render ($arg) {
     my @before  = @old[ $first .. $prefix - 1 ];
     my @after   = $resume <= $final ? @old[ $resume .. $final ] : ();
 
-    my $path = $mutant->path;
+    my $path = Test::Mutation::NativePath::text( $mutant->path );
     return join q{}, map { "$_\n" } "--- $path", "+++ $path",
       sprintf( '@@ -%d,%d +%d,%d @@', $first + 1, @before + @removed + @after, $first + 1, @before + @added + @after ),
       ( map { " $_" } @before ),

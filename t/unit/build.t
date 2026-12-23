@@ -64,6 +64,7 @@ subtest 'the active Perl platform selects the filesystem clock' => sub {
 };
 
 subtest 'a platform-specific XS input requires a build only on its platform' => sub {
+    require Utf8CodePage;
     my $root = directory();
     write_file( "$root/Makefile.PL", '1;' );
     my @platforms = qw(linux MSWin32);
@@ -272,6 +273,7 @@ subtest 'build failures report the process result and the end of its diagnostic'
         [ 'sleep 20',              'time limit', 1 ],
         [ 'print "build\n\nsteps"; print STDERR "last\tmessage \n"; exit 1', 'build steps last message' ],
         [ 'print "discarded", "a" x 477, "end\n"; exit 1', ( 'a' x 477 ) . 'end' ],
+        [ 'print "discarded", "\xe6\x97\xa5" x 480, "\n"; exit 1', "\x{65e5}" x 480 ],
       )
     {
         my ( $program, $reason, $deadline ) = @$case;

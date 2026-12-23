@@ -106,7 +106,9 @@ for my $file (@files) {
     my $counts = TypeContractGate::counts($code);
     $total{$_} += $counts->{$_} for keys %total;
 }
-Gate::findings( 'type-contracts', \@loose );
+subtest 'each type names a shape and each class refuses an unknown argument' => sub {
+    Gate::findings( 'type-contracts', \@loose );
+};
 Gate::checked( 'signatures', $total{signatures}, at_least => 65 );
 Gate::checked( 'attributes', $total{attributes}, at_least => 70 );
 

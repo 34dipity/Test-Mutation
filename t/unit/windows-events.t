@@ -200,6 +200,17 @@ subtest 'each failed launch completes independently' => sub {
     is $r->{counts}, [1], 'a failed launch opens no streams';
 };
 
+subtest 'a failed launch reports its command in the bytes of UTF-8' => sub {
+    local $INC{'Win32.pm'} = __FILE__;
+    no warnings qw(once redefine);
+    local *Win32::GetACP = sub { return 1252 };
+    my $run = sub ($clock) {
+        run_tasks( $clock, sub { }, task( command => ["caf\xe9.exe"] ) );
+    };
+    my ($result) = exercise( $run, [ undef, 2 ] )->{result}[1]->@*;
+    is $result->{errors}, "mutation: cannot start caf\xc3\xa9.exe: Windows error 2\n", 'as a program prints its own';
+};
+
 subtest 'the native call receives the memory limit of a task in bytes' => sub {
     my @tasks = ( task(), task( memory => 3 ) );
     my $run   = sub ($clock) {

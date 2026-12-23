@@ -6,11 +6,12 @@ use File::Spec ();
 use File::Temp ();
 use lib 't/lib';
 use Capability;
+use Test::Mutation::NativePath;
 use Test::Mutation::Project;
 use Test::Mutation::Windows::Path;
 
 sub matches ( $pattern, $path ) {
-    return $path =~ Test::Mutation::Project::pattern_regex($pattern) ? 1 : 0;
+    return scalar Test::Mutation::Project::matching( $pattern, [$path] )->@*;
 }
 
 subtest 'patterns' => sub {
@@ -34,6 +35,11 @@ subtest 'patterns' => sub {
         my ( $pattern, $path, $expected ) = $case->@*;
         is matches( $pattern, $path ), $expected, "$pattern against $path";
     }
+};
+
+subtest 'a pattern keeps the names of a list that it matches' => sub {
+    my $matching = Test::Mutation::Project->can('matching') || sub { return [] };
+    is $matching->( 'lib/*.pm', [qw(lib/B.pm t/a.t lib/A.pm)] ), [qw(lib/B.pm lib/A.pm)], 'in the order of the list';
 };
 
 subtest 'a pattern in characters selects the names that the platform writes in bytes' => sub {
@@ -63,6 +69,35 @@ subtest 'a pattern in characters selects the names that the platform writes in b
       : Encode::decode( 'UTF-8', $directory );
     is Test::Mutation::Project::files( $root, ["$characters/*.pm"], [] ), ["$directory/Menu.pm"],
       'the walk starts in the directory of the pattern';
+};
+
+subtest 'a question mark stands for one character of a name' => sub {
+    {
+        local $^O = 'linux';
+        is matches( 'lib/Caf?.pm',  "lib/Caf\xc3\xa9.pm" ),  1, 'a letter of two bytes';
+        is matches( 'lib/*??.pm',   "lib/\xe3\x81\x82.pm" ), 0, 'a letter of three bytes is one character';
+        is matches( 'lib/Caf?.pm',  "lib/Caf\xe9.pm" ),      1, 'a byte outside UTF-8';
+        is matches( 'lib/*??.pm',   "lib/\xe9.pm" ),         0, 'such a byte is one character';
+        is matches( 'lib/?x41.pm',  'lib/\x41.pm' ),         1, 'a backslash';
+        is matches( "lib/\xe9?.pm", "lib/\xe9\xc3\xa9.pm" ), 1, 'a pattern in bytes names them';
+        is matches( 'lib/\x*.pm',   'lib/\xE9.pm' ),         1, 'a wildcard in a name that spells a byte';
+        is matches( 'lib/\xE9.pm',  "lib/\xe9.pm" ),         0, 'the spelling of a byte is another name';
+    }
+    {
+        local $^O = 'MSWin32';
+        local $INC{'Win32.pm'} = __FILE__;
+        no warnings qw(once redefine);
+        local *Win32::GetACP = sub { return 932 };
+        is matches( 'lib/?.pm', "lib/\x83\x5c.pm" ), 1, 'a letter that ends with the byte of a backslash';
+    }
+    my $root      = File::Temp::tempdir( CLEANUP => 1 );
+    my $directory = "lib/Sm\xc3\xb8r";
+    File::Path::make_path("$root/$directory");
+    open my $handle, '>', "$root/$directory/Menu.pm" or die "open Menu.pm: $!";
+    close $handle or die "close Menu.pm: $!";
+    my $marks = Test::Mutation::NativePath::text($directory) =~ s/[^\x00-\x7f]/?/gr;
+    is Test::Mutation::Project::files( $root, ["$marks/*.pm"], [] ), ["$directory/Menu.pm"], 'the files of a project';
+    is Test::Mutation::Project::files( $root, ['lib/**'], ["$marks/*"] ), [], 'the files that an exclusion removes';
 };
 
 subtest 'files' => sub {

@@ -233,23 +233,25 @@ for my $file (@$files) {
     close $handle or die "close $file: $!";
     push @found, SelfMutationCaptureGate::violations( $file, $code )->@*;
 }
-my $exceptions = {
-    't/e2e/repeated-verdicts.t:218 captures a child through an unbounded single pipe' =>
-      'the child loads no project module and prints one hash key from eight single-byte literals',
-    't/unit/git.t:29 captures a child through an unbounded single pipe' =>
-      'Git prints one object identifier from the temporary test repository',
-    't/unit/launch.t:74 captures a child through an unbounded single pipe' =>
-      'the child loads a temporary fixture module and prints one digit',
-    't/unit/since-diff-settings.t:77 captures a child through an unbounded single pipe' =>
-      'Git prints one object identifier from the temporary test repository',
-    't/unit/pool-edges.t:186 redirects STDOUT to an unbounded scalar' =>
-      'the pool owns task output, and the driver scalar remains undefined',
-    't/unit/pool-edges.t:187 redirects STDERR to an unbounded scalar' =>
-      'the pool owns task diagnostics, and the driver scalar remains undefined',
-    't/unit/pool-edges.t:95 captures a child through an unbounded single pipe' =>
-      'the generated POSIX descriptor probe loads no project module and prints one bounded line',
+subtest 'a reachable test bounds each capture or states why its output is short' => sub {
+    my $exceptions = {
+        't/e2e/repeated-verdicts.t:218 captures a child through an unbounded single pipe' =>
+          'the child loads no project module and prints one hash key from eight single-byte literals',
+        't/unit/git.t:28 captures a child through an unbounded single pipe' =>
+          'Git prints one object identifier from the temporary test repository',
+        't/unit/launch.t:74 captures a child through an unbounded single pipe' =>
+          'the child loads a temporary fixture module and prints one digit',
+        't/unit/since-diff-settings.t:77 captures a child through an unbounded single pipe' =>
+          'Git prints one object identifier from the temporary test repository',
+        't/unit/pool-edges.t:187 redirects STDOUT to an unbounded scalar' =>
+          'the pool owns task output, and the driver scalar remains undefined',
+        't/unit/pool-edges.t:188 redirects STDERR to an unbounded scalar' =>
+          'the pool owns task diagnostics, and the driver scalar remains undefined',
+        't/unit/pool-edges.t:96 captures a child through an unbounded single pipe' =>
+          'the generated POSIX descriptor probe loads no project module and prints one bounded line',
+    };
+    Gate::findings( 'self-mutation capture', SelfMutationCaptureGate::apply_exceptions( \@found, $exceptions ) );
 };
-Gate::findings( 'self-mutation capture', SelfMutationCaptureGate::apply_exceptions( \@found, $exceptions ) );
 Gate::checked( 'self-mutation files', scalar @$files, at_least => 250 );
 Gate::checked( 'capture patterns',    31,             at_least => 31 );
 

@@ -159,6 +159,34 @@ subtest 'a file that starts with a byte order mark is served without the mark' =
     is $run->{stdout}, '23', 'the mutant runs, and its lines keep their numbers' or diag $run->{stderr};
 };
 
+subtest 'a program that names its module in characters gets the mutant' => sub {
+    my $root    = project();
+    my $name    = "\xc3\x89t\xc3\xa9";
+    my $library = "caf\xc3\xa9";
+    write_file( "$root/$library/$name.pm", "use utf8;\npackage $name;\nsub value { return 1 }\n1;\n" );
+    write_file( "$root/mutant.pm",         "use utf8;\npackage $name;\nsub value { return 2 }\n1;\n" );
+    write_file( "$root/script.pl",
+        "use utf8;\nuse lib '$library';\nuse $name;\nprint $name\::value(), grep { /[^ -~]/ } keys %INC;\n" );
+    my $file = "$name.pm";
+    is run_perl( root => $root, args => ['script.pl'] )->{stdout}, "1$file", 'Perl finds the module by its bytes';
+    write_spec( "$root/spec", targets => [ [ "$root/$library/$file", "$root/mutant.pm" ] ] );
+    my $run = run_perl(
+        root => $root,
+        env  => { TEST_MUTATION_SPEC => "$root/spec", TEST_MUTATION_RECORD => "$root/records" },
+        args => [ '-I' . lib_dir(), '-MTest::Mutation::Shim', 'script.pl' ],
+    );
+    is_deeply [ @{$run}{qw(stdout stderr)} ], [ "2$file", q{} ], 'the hook serves the mutant and keeps the key of %INC';
+    write_file( "$root/script.pl",
+        "use lib '$library';\nrequire '$file';\n{ use utf8; print $name\::value(); }\nprint grep { /[^ -~]/ } keys %INC;\n"
+    );
+    $run = run_perl(
+        root => $root,
+        env  => { TEST_MUTATION_SPEC => "$root/spec", TEST_MUTATION_RECORD => "$root/records" },
+        args => [ '-I' . lib_dir(), '-MTest::Mutation::Shim', 'script.pl' ],
+    );
+    is_deeply [ @{$run}{qw(stdout stderr)} ], [ "2$file", q{} ], 'a program that names it in bytes gets the same';
+};
+
 subtest 'the exit status of the program is preserved' => sub {
     my $root = project();
     write_file( "$root/lib/Foo/Bar.pm", $original );

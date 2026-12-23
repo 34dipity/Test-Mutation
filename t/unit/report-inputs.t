@@ -27,6 +27,7 @@ use Capability;
 use Receipts;
 use lib 't/e2e/lib';
 use Fixture qw(write_file);
+use Test::Mutation::NativePath;
 use Test::Mutation::Store::Key;
 
 my $root = PhysicalPath::temporary();
@@ -479,6 +480,7 @@ subtest 'input discovery validates the same directory before and after listing i
 
 subtest 'a failed directory close propagates with and without report locking' => sub {
     my $directory = File::Temp::tempdir( CLEANUP => 1 );
+    my $shown     = Test::Mutation::NativePath::text($directory);
     my $read      = Test::Mutation::Store::Key->can('_directory_files');
     local $directory_close = sub {
         $! = Errno::EIO();    ## no critic (Variables::RequireLocalizedPunctuationVars)
@@ -486,7 +488,7 @@ subtest 'a failed directory close propagates with and without report locking' =>
     };
     for my $reports ( undef, { candidates => {} } ) {
         is dies { $read->( $directory, q{}, $reports, {} ) },
-          object { call id => 'file-unclosable'; call message => match qr/\Q$directory\E/ },
+          object { call id => 'file-unclosable'; call message => match qr/\Q$shown\E/ },
           'a failed close retains the original directory and typed error';
     }
 };

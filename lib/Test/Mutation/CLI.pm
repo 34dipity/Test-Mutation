@@ -1,6 +1,6 @@
 package Test::Mutation::CLI;
 use v5.36;
-use Cwd          ();
+use Encode       ();
 use Errno        ();
 use File::Spec   ();
 use File::Temp   ();
@@ -25,6 +25,7 @@ use Test::Mutation::Interrupted;
 use Test::Mutation::Outcome;
 use Test::Mutation::Message;
 use Test::Mutation::Mutator::Catalog;
+use Test::Mutation::NativePath;
 use Test::Mutation::Report::GitHub;
 use Test::Mutation::Report::Patch;
 use Test::Mutation::Report::Results;
@@ -146,7 +147,7 @@ sub _main ( $hints, $observe, $list ) {
         $stream->autoflush(1);
     }
     my $world = {
-        cwd        => Cwd::getcwd(),
+        cwd        => Test::Mutation::Tree::working_directory(),
         env        => \%ENV,
         out        => \*STDOUT,
         err        => \*STDERR,
@@ -239,7 +240,8 @@ sub plan ($arg) {
 }
 
 sub _planned ( $argv, $world ) {
-    my $parsed  = Test::Mutation::CLI::Arguments::parse( argv => $argv );
+    my @native  = map { utf8::is_utf8($_) ? Encode::encode_utf8($_) : $_ } @$argv;
+    my $parsed  = Test::Mutation::CLI::Arguments::parse( argv => \@native );
     my $command = $parsed->{command};
     my %plan    = (
         command    => $command,
@@ -380,7 +382,7 @@ sub _baseline ( $invocation, $world ) {
     my $config = $invocation->{config};
     my $result = Test::Mutation::Runner::run( $config, _progress( $invocation, $world ), { baseline_only => 1 } );
     say { $world->{out} } 'Baseline: ', Test::Mutation::Report::Results::counted( scalar $result->tests->@*, 'test' );
-    say { $world->{err} } $_->{test} for $result->baseline_failures->@*;
+    say { $world->{err} } Test::Mutation::NativePath::text( $_->{test} ) for $result->baseline_failures->@*;
     return _concluded( $result, undef, $world );
 }
 
@@ -442,7 +444,7 @@ sub _report ( $result, $config, $world, $listener = sub { return } ) {
     if (@formats) {
         my @written = _file_reports( $result, $config, \@formats );
         $listener->( 'report_written', { path => $_ } ) for @written;
-        print { $world->{out} } 'Reports: ', join( ', ', @written ), "\n";
+        print { $world->{out} } 'Reports: ', Test::Mutation::NativePath::text( join ', ', @written ), "\n";
     }
     _report_to_github( $result, $world, $config ) if $config->github;
     return;
@@ -586,14 +588,13 @@ sub _report_to_github ( $result, $world, $config ) {
     my $path = $world->{env}{GITHUB_STEP_SUMMARY};
     if ( defined $path && length $path ) {
         require Encode;
-        my $directory = $config->report_dir;
+        my $directory = Test::Mutation::NativePath::text( $config->report_dir );
+        my @reports   = map { File::Spec->catfile( $directory, $FILE_REPORT{$_} ) }
+          grep { exists $FILE_REPORT{$_} } $config->format->@*;
         if ( $^O eq 'MSWin32' ) {
             require Test::Mutation::Windows::Path;
-            $directory = Test::Mutation::Windows::Path::characters($directory);
+            @reports = map { Test::Mutation::Windows::Path::forward_slashes($_) } @reports;
         }
-        my @reports = map { File::Spec->catfile( $directory, $FILE_REPORT{$_} ) }
-          grep { exists $FILE_REPORT{$_} } $config->format->@*;
-        @reports = map { Test::Mutation::Windows::Path::forward_slashes($_) } @reports if $^O eq 'MSWin32';
         my $target   = Test::Mutation::Tree::absolute( $path, $config->root );
         my $readable = IO::File->new( $target, '+>>:raw' );
         my $file     = $readable || IO::File->new( $target, '>>:raw' )
@@ -891,6 +892,7 @@ The remaining arguments use the same command syntax as C<main>.
     my $invocation = Test::Mutation::CLI::plan( argv => \@ARGV, world => $world );
 
 Returns what the command would do, and changes nothing: no directory, no search path, and no file.
+An argument in characters stands for its bytes in UTF-8, because Perl decodes an argument only from UTF-8.
 C<world> holds the facts that the command reads from its process.
 C<cwd> is the working directory, C<env> the environment, and C<out> and C<err> are the handles of the two streams.
 C<out_tty> and C<err_tty> state whether a stream is a terminal.

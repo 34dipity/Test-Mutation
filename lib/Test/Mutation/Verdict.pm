@@ -3,6 +3,7 @@ use v5.36;
 use Types::Standard qw(ArrayRef Bool Dict Enum Int Maybe Optional Str);
 use Type::Params    qw(signature_for);
 use Test::Mutation::Message;
+use Test::Mutation::NativePath;
 use Test::Mutation::Status;
 use Test::Mutation::Types qw(Entry Reason StatusName TestObservation);
 
@@ -55,7 +56,8 @@ sub step ( $state, $outcome ) {
     return $state if defined $state->{status};
     my $test   = $outcome->{test};
     my %next   = ( $state->%*, tests => $state->{tests} + 1 );
-    my $decide = sub ( $status, $reason, $detail ) {
+    my $decide = sub ( $status, $reason, $sentence ) {
+        my $detail = Test::Mutation::NativePath::text($sentence);
         return { %next, status => $status, reason => $reason, by => $test, detail => $detail, waiting => undef };
     };
 
@@ -94,15 +96,16 @@ sub step ( $state, $outcome ) {
 # A timeout after the load says more than one before it, and the second timeout ends the work on the mutant.
 # A timeout before the load changed the result of a test that never met the mutant, so the test is unstable.
 sub _timed_out ( $next, $test, $served, $limit ) {
-    my $words = $limit =~ tr/-/ /r;
+    my $words  = $limit =~ tr/-/ /r;
+    my $detail = Test::Mutation::NativePath::text("$test exceeded its $words");
     my $result =
       $served
-      ? { status => 'Timeout', reason => $limit, by => $test, detail => "$test exceeded its $words" }
+      ? { status => 'Timeout', reason => $limit, by => $test, detail => $detail }
       : {
         status => 'NoVerdict',
         reason => 'unstable-test',
         by     => $test,
-        detail => "$test exceeded its $words before it loaded the mutant"
+        detail => "$detail before it loaded the mutant"
       };
     my $waiting = $next->{waiting};
     $waiting = $result if !$waiting || ( $served && $waiting->{status} ne 'Timeout' );
@@ -244,6 +247,7 @@ An outcome with C<load_failed> set needs a defined C<syntax>: C<ok>, or the kind
 Returns the state as the end of the tests leaves it.
 A state without a decision takes the status of its timeout, C<Survived> when a test loaded the mutant, or C<NoCoverage>.
 The state holds the status, its reason, the deciding test, and a sentence about the case in C<detail>.
+The test keeps its native bytes, and the sentence holds characters.
 
 =head2 confirm
 

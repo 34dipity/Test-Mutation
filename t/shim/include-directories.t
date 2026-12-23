@@ -2,7 +2,7 @@ use strict;
 use warnings;
 use Test::More;
 use lib 't/shim/lib';
-use ShimHarness qw(all_records lib_dir project run_perl write_file);
+use ShimHarness qw(all_records lib_dir project record_files run_bare run_perl write_file);
 
 my $root   = project();
 my $source = write_file( "$root/lib/Listed.pm", "package Listed; sub value { return 1 } 1;\n" );
@@ -48,6 +48,70 @@ like $ran->{stdout}, qr/^new=\Q$root\/extra,$root\/after-duplicate\E$/m,
 like $ran->{stdout}, qr/^lib=1 extra=1 empty=0$/m, 'paths are absolute and unique across loads and coderefs';
 like $ran->{stdout}, qr/^result=3$/m,              'both modules ran';
 is_deeply [ grep { $_->[0] eq 'error' } @{ all_records($root) } ], [], 'recording includes completed successfully';
+
+subtest 'the decoder of a Windows path loads through the hook without starting another conversion' => sub {
+    my $area = project();
+    write_file( "$area/convert.pl", <<'PERL' );
+use strict;
+use warnings;
+use Cwd ();
+use File::Spec::Win32 ();
+use lib ();
+use Test::Mutation::Shim ();
+use Test::Mutation::Windows::LexicalPath ();
+my @library = @INC;
+my $convert = \&Test::Mutation::Shim::_windows_include_path;
+my $started = 0;
+no warnings qw(once redefine);
+local $^O = 'MSWin32';
+local $INC{'Win32.pm'} = __FILE__;
+local *Win32::GetACP = sub { return 1252 };
+local *Cwd::getcwd = sub { return 'Q:\project' };
+local *Cwd::getdcwd = sub { return };
+local *Test::Mutation::Shim::_windows_include_path = sub {
+    die "a conversion started inside another one\n" if $started++;
+    my $path = $convert->(@_);
+    $started = 0;
+    return $path;
+};
+@INC = ('Q:/plain');
+Test::Mutation::Shim::activate({ includes => 1, targets => [] }, 'records');
+push @INC, "Q:\\caf\xe9", @library;
+require Text::Tabs;
+PERL
+    my $converted = run_bare( root => $area, args => [ '-I' . lib_dir(), 'convert.pl' ] );
+    is_deeply [ @{$converted}{qw(status stderr)} ], [ 0, q{} ], 'the program loads its module';
+    my ($list) = record_files( "$area/records", qr/\.inc\z/ );
+    open my $in, '<:raw', $list or die "read include list: $!";
+    chomp( my @names = <$in> );
+    close $in or die "close include list: $!";
+    is scalar( grep { $_ eq unpack 'H*', "Q:/caf\xe9" } @names ), 1, 'the list names the directory once';
+};
+
+subtest 'the list holds the bytes of a directory that the program names in characters' => sub {
+    my $area = project();
+    write_file( "$area/record.pl", <<'PERL' );
+use strict;
+use warnings;
+use Cwd ();
+use lib ();
+use Test::Mutation::Shim ();
+require Win32 if $^O eq 'MSWin32';
+local $^O = 'linux';
+utf8::upgrade( my $letters = "caf\x{e9}" );
+@INC = ( $letters, "\x{65e5}", "caf\xe9" );
+Test::Mutation::Shim::activate({ includes => 1, targets => [] }, 'records');
+print unpack 'H*', Cwd::getcwd() . '/';
+PERL
+    my $recorded = run_bare( root => $area, args => [ '-I' . lib_dir(), 'record.pl' ] );
+    is $recorded->{stderr}, q{}, 'no warning reaches the program';
+    my ($list) = record_files( "$area/records", qr/\.inc\z/ );
+    open my $in, '<:raw', $list or die "read include list: $!";
+    chomp( my @names = <$in> );
+    close $in or die "close include list: $!";
+    my @expected = map { "$recorded->{stdout}$_" } qw(636166c3a9 e697a5 636166e9);
+    is_deeply \@names, \@expected, 'Perl opens each directory by the listed bytes';
+};
 
 my $failing = project();
 write_file( "$failing/fail.pl", <<'PERL' );

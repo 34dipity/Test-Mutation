@@ -4,6 +4,7 @@ use DBI;
 use DBD::SQLite::Constants qw(SQLITE_DENY);
 
 use Cwd        ();
+use Encode     ();
 use Errno      qw(EACCES EBUSY EPERM);
 use File::Temp ();
 use JSON::PP   ();
@@ -12,6 +13,8 @@ use lib 't/lib';
 use BoundedWorkerProtocol qw(await_worker_start run_bounded_workers);
 use Capability;
 use ManualClock;
+use Raised;
+use Test::Mutation::NativePath;
 use Test::Mutation::Settings;
 use Test::Mutation::Source;
 use Test::Mutation::Store;
@@ -37,6 +40,12 @@ if ( @ARGV && $ARGV[0] eq 'verification' ) {
 
 my $directory = File::Temp::tempdir( CLEANUP => 1 );
 my $database  = "$directory/measurement.sqlite";
+
+sub directly ($path) {
+    my $name = Encode::encode_utf8( Test::Mutation::NativePath::text($path) );
+    return DBI->connect( "dbi:SQLite:dbname=$name", undef, undef, { RaiseError => 1, PrintError => 0 } );
+}
+
 subtest 'only a valid private cache owner can release its directory' => sub {
     my $class = 'Test::Mutation::Store::PrivateDirectory';
     my $path  = "$directory/private-cache";
@@ -101,8 +110,7 @@ subtest 'reusable records can be read before an interrupted migration resumes' =
       { earlier => $record }, 'selection from the JSON fallback requires both a requested identifier and known source';
 };
 
-my $db = DBI->connect( "dbi:SQLite:dbname=$database", undef, undef, { RaiseError => 1, PrintError => 0 } );
-is $db->selectcol_arrayref('SELECT id FROM verdict ORDER BY id'), [qw(first second)],
+is directly($database)->selectcol_arrayref('SELECT id FROM verdict ORDER BY id'), [qw(first second)],
   'the driver persists a separately addressable row for each verdict';
 subtest 'cache paths preserve filename punctuation' => sub {
     my $query   = $^O eq 'MSWin32' ? '&' : '?';
@@ -127,7 +135,8 @@ subtest 'a cache file in another format keeps its bytes and falls back to legacy
         is StoredVerdicts::load($path), { previous => $record }, 'verified legacy verdicts are available';
         is Test::Mutation::Store::originals($path), $baseline, 'the legacy build is available';
     }, T(), 'legacy fallback works when the SQLite path contains other bytes';
-    like dies { Test::Mutation::Store::save( $path, { later => $record } ) }, qr/\Q$path\E.*--no-cache.*--cache-dir/,
+    my $shown = Raised::printed($path);
+    like dies { Test::Mutation::Store::save( $path, { later => $record } ) }, qr/\Q$shown\E.*--no-cache.*--cache-dir/,
       'a writer names ways to finish the measurement while preserving the file';
     is Test::Mutation::Source::read_bytes($path), $data, 'both operations preserve the original bytes';
 };
@@ -147,7 +156,7 @@ subtest 'an explicit legacy cache can be named zero' => sub {
 
 subtest 'an unsupported SQLite schema remains an actionable error' => sub {
     my $path       = "$directory/future.sqlite";
-    my $connection = DBI->connect( "dbi:SQLite:dbname=$path", undef, undef, { RaiseError => 1, PrintError => 0 } );
+    my $connection = directly($path);
     $connection->do('PRAGMA user_version = 314');
     like dies { StoredVerdicts::load($path) }, qr/unsupported database schema 314/,
       'the reader reports the version of an existing SQLite database';
@@ -172,14 +181,29 @@ subtest 'a denied schema probe preserves the SQLite error for each access mode' 
       )
     {
         my ( $id, $open ) = @$case;
+        my $shown = Test::Mutation::NativePath::text($path);
         is dies { $open->() }, object {
             call id      => $id;
-            call message => match qr/\Q$path\E.*not authorized/i;
+            call message => match qr/\Q$shown\E.*not authorized/i;
         }, "$id keeps the denied schema query and database path";
     }
     local *DBI::db::selectrow_array = sub { die "schema probe stopped\n" };
     is dies { Test::Mutation::Store::read_database($path) }, "schema probe stopped\n",
       'a callback failure before SQLite assigns an error code keeps its original exception';
+};
+
+subtest 'the message of a failed connection shows one spelling of its path' => sub {
+    local $^O = 'MSWin32';
+    local $INC{'Win32.pm'} = __FILE__;
+    no warnings qw(once redefine);
+    local *Win32::GetACP = sub { return 1252 };
+    my $path  = "$directory/caf\xc3\xa9/measurement.sqlite";
+    my $shown = Test::Mutation::NativePath::text($path);
+    for my $access ( [ 0, 'write' ], [ 1, 'read' ] ) {
+        my ( $read_only, $operation ) = @$access;
+        like Raised::message( sub { Test::Mutation::Store->can('_connect')->( $path, $read_only ) } ),
+          qr/\Acannot $operation \Q$shown\E: .*\Q$shown\E.*unable to open/, "a database to $operation";
+    }
 };
 
 subtest 'an unreadable SQLite database reports the access failure' => sub {
@@ -236,6 +260,44 @@ subtest 'a damaged build setting preserves independently recorded baseline obser
       'a stale mismatch leaves the independently measured baseline intact';
 };
 
+subtest 'each saved name returns as native bytes and each sentence as characters' => sub {
+    my ( $module, $test, $tool ) = map { "$_/caf\xc3\xa9" } qw(lib t /opt);
+    my $sentence = "expected \x{3042}";
+    my %seen     = ( test => $test, result => 'fail', served => 1, load_failed => 0, bypassed => 0, syntax => undef );
+    my $verdict  = {
+        %$record,
+        status          => 'Killed',
+        path            => $module,
+        by              => $test,
+        detail          => $sentence,
+        test_facts      => { $test   => 'facts' },
+        compiler_inputs => { $module => 'digest' },
+        observations    => [ [ { invalid_call => $sentence, %seen } ], [ {%seen} ] ],
+    };
+    my $lines    = { 2 => 1 };
+    my $original = {
+        inputs    => 'input',
+        includes  => ["$tool/lib"],
+        duration  => 1,
+        files     => { $module => { traced => 1, hits => $lines } },
+        breakable => { $module => $lines },
+    };
+    my $baseline   = { build => [ $tool, 'Build' ], tests => { $test => $original } };
+    my $characters = sub ($value) {
+        return grep { defined && utf8::is_utf8($_) } $value unless ref $value;
+        return map  { __SUB__->($_) } ref $value eq 'HASH' ? %$value : @$value;
+    };
+    for my $file (qw(measurement.sqlite cache.json)) {
+        my $path = "$directory/named/$file";
+        Test::Mutation::Store::save( $path, { example => $verdict }, undef, {}, $baseline );
+        my $verdicts  = StoredVerdicts::load( $path, ['example'] );
+        my $originals = Test::Mutation::Store::originals($path);
+        is [ $verdicts, $originals ], [ { example => $verdict }, $baseline ], "$file returns equal records";
+        is [ map { $characters->($_) } $verdicts->{example}, $originals ], [ ($sentence) x 2 ],
+          "$file returns characters only in the sentences";
+    }
+};
+
 subtest 'invalidating one source takes bounded work as unrelated verdicts grow' => sub {
     my $path    = "$directory/pruning/measurement.sqlite";
     my $current = { %$record, source => 'current' };
@@ -283,8 +345,7 @@ subtest 'another writer can finish the schema after the first probe' => sub {
         $open->(
             "$directory/raced/future.sqlite",
             sub ($file) {
-                my $peer = DBI->connect( "dbi:SQLite:dbname=$file", undef, undef, { RaiseError => 1 } );
-                $peer->do('PRAGMA user_version = 314');
+                directly($file)->do('PRAGMA user_version = 314');
             }
         );
     }, qr/unsupported database schema 314/, 'a competing writer can install a schema this driver cannot open';

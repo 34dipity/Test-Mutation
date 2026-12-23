@@ -25,6 +25,7 @@ is [ clocks( 'get', "$base/copy/lib/Clock.pm" ) ], [ $access, $modified ],
   'access and write times keep their fractional seconds';
 
 subtest 'Windows snapshots bind copied bytes to the native change time' => sub {
+    require Utf8CodePage;
     my $clock     = int( time() ) + 3_600;
     my $stamp     = pack 'x16Q<x36', ( $clock + 11_644_473_600 ) * 10_000_000;
     my $available = 1;

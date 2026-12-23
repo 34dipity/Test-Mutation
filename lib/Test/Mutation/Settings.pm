@@ -10,6 +10,7 @@ use Test::Mutation::Error;
 use Test::Mutation::Host;
 use Test::Mutation::Tree;
 use Test::Mutation::Launch;
+use Test::Mutation::NativePath;
 use Test::Mutation::Project;
 use Test::Mutation::Setting;
 use Test::Mutation::Suppression;
@@ -47,6 +48,7 @@ my $SUPPRESSED = _type( 'Suppressed', Str, sub { defined Test::Mutation::Suppres
 
 # A type of numbers gives the number of the text, and the configuration file writes each type with the kinds of TOML here.
 my %NUMBER = map { $_ => 1 } qw(Count Memory Positive Percent);
+my %NATIVE = map { $_ => 1 } qw(Directory File Program Path Glob Switch Revision);
 my %TOML   = (
     ( map { $_ => ['integer'] } qw(Count Memory) ),
     ( map { $_ => [qw(integer float)] } qw(Positive Percent) ),
@@ -437,7 +439,8 @@ sub _refuse ( $setting, $spelled, $shown ) {
 # One value of the type of a setting, or the refusal that names the setting as the user spelled it and the value as written.
 sub _checked ( $setting, $value, $spelled, $shown ) {
     my $type = $setting->type;
-    _refuse( $setting, $spelled, $shown ) if !$type->check($value);
+    _refuse( $setting, $spelled, $shown )                    if !$type->check($value);
+    return Test::Mutation::NativePath::bytes_or_text($value) if $NATIVE{ $type->name };
     return $NUMBER{ $type->name } ? 0 + $value : $value;
 }
 
@@ -458,7 +461,9 @@ my %KIND = ( q{} => 'string', ARRAY => 'array', HASH => 'table' );
 
 # The kind and the text of a value of the file.
 sub _toml_kind ($value) {
-    return ref $value eq 'SCALAR' ? $value->$* =~ /\A(\w+) (.*)\z/s : ( $KIND{ ref $value }, $value );
+    return $value->$* =~ /\A(\w+) (.*)\z/s if ref $value eq 'SCALAR';
+    utf8::upgrade($value)                  if !ref $value;
+    return ( $KIND{ ref $value }, $value );
 }
 
 # A value of the file as the file writes it.
@@ -494,8 +499,11 @@ sub _file_layer ( $root, $name ) {
     Test::Mutation::Error::raise( 'input-malformed', path => $name, reason => ( split /\n/, "$error" )[0] )
       if !defined $data;
     my %entries;
+    my $shown = Test::Mutation::NativePath::text($name);
+
     for my $key ( sort keys $data->%* ) {
-        my ( $value, $setting, $spelled ) = ( $data->{$key}, $BY_NAME{$key}, "$name: $key" );
+        utf8::upgrade($key);
+        my ( $value, $setting, $spelled ) = ( $data->{$key}, $BY_NAME{$key}, "$shown: $key" );
         Test::Mutation::Error::raise( 'config-section',  file    => $name,    section => $key ) if ref $value eq 'HASH';
         Test::Mutation::Error::raise( 'setting-unknown', setting => $spelled, nearest => nearest( $key, \@FILE_KEYS ) )
           if !$setting;

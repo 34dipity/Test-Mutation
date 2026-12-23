@@ -12,6 +12,7 @@ use Bounded;
 use Capability;
 use FixtureProcess qw(deliver_signal);
 use Raised;
+use Test::Mutation::NativePath;
 use Test::Mutation::Signals;
 use Test::Mutation::Tree;
 
@@ -470,7 +471,10 @@ subtest 'make creates a directory with every parent that it lacks' => sub {
         ok -d $leaf, 'the concurrently created leaf is available to the caller';
     }
     is Raised::error( sub { Test::Mutation::Tree::make("$root/plain.txt/below") } ),
-      [ 'environment', 'directory-uncreatable', "cannot create $root/plain.txt: File exists" ],
+      [
+        'environment', 'directory-uncreatable',
+        Test::Mutation::NativePath::text("cannot create $root/plain.txt: File exists")
+      ],
       'a file in the way is named with the reason of the system';
 };
 
@@ -502,7 +506,8 @@ subtest 'temporary creates a new directory for its caller alone' => sub {
             push @reasons, "$^E";
         }
     }
-    is $error, [ 'environment', 'directory-uncreatable', in_set( map { "cannot create $last_path: $_" } @reasons ) ],
+    my @sentences = map { Test::Mutation::NativePath::text("cannot create $last_path: $_") } @reasons;
+    is $error, [ 'environment', 'directory-uncreatable', in_set(@sentences) ],
       'the error names the directory whose creation produced the reported system error';
 };
 
@@ -512,22 +517,23 @@ subtest 'a failure of the system is an error of the environment with the path' =
         return Raised::error(
             sub { Test::Mutation::Tree::copy( from => "$root/from", skip => [], link => [], %arg ) } );
     };
+    my $shown = Test::Mutation::NativePath::text($root);
     is $error->( from => '/nonexistent/at/all', to => "$root/x" ),
       [ 'environment', 'directory-missing', 'cannot read /nonexistent/at/all: no such directory' ],
       'copy names a tree that it cannot read';
     is $error->( to => "$root/in-the-way/copy" ),
-      [ 'environment', 'directory-uncreatable', "cannot create $root/in-the-way: File exists" ],
+      [ 'environment', 'directory-uncreatable', "cannot create $shown/in-the-way: File exists" ],
       'copy names a target that it cannot create';
 
     File::Path::make_path("$root/taken/dir");
     is $error->( to => "$root/taken" ),
-      [ 'environment', 'directory-uncreatable', "cannot create $root/taken/dir: File exists" ],
+      [ 'environment', 'directory-uncreatable', "cannot create $shown/taken/dir: File exists" ],
       'copy names a directory that stands in the target';
     File::Path::make_path("$root/held/linked");
     symlink "$root/from/linked", "$root/held/linked" and die "the occupied link destination was replaced\n";
     my $reason = "$!";
     is $error->( to => "$root/held", link => ['linked'] ),
-      [ 'environment', 'file-unlinkable', "cannot link $root/held/linked: $reason" ],
+      [ 'environment', 'file-unlinkable', "cannot link $shown/held/linked: $reason" ],
       'copy names a link that it cannot make';
 };
 
@@ -552,17 +558,18 @@ subtest 'a path that the system refuses to change is named' => sub {
     chmod 0, "$root/from/sealed.txt" or die "chmod: $!";
     like snapshot("$root/from")->{'sealed.txt'}, qr/\Afile 0000 [^\0]+\z/,
       'a recent unreadable file still has its metadata identity';
+    my $shown = Test::Mutation::NativePath::text($root);
     like Raised::error(
         sub { Test::Mutation::Tree::copy( from => "$root/from", to => "$root/to", skip => [], link => [] ) } ),
       [
         'environment', 'file-uncopyable',
-        qr{\Acannot copy \Q$root\E/from/sealed[.]txt to \Q$root\E/to/sealed[.]txt: Permission denied\z}
+        qr{\Acannot copy \Q$shown\E/from/sealed[.]txt to \Q$shown\E/to/sealed[.]txt: Permission denied\z}
       ],
       'a file without the right to read';
 
     chmod oct '500', "$root/closed" or die "chmod: $!";
     is Raised::error( sub { Test::Mutation::Tree::remove("$root/closed/inner") } ),
-      [ 'environment', 'file-unremovable', "cannot remove $root/closed/inner: Permission denied" ],
+      [ 'environment', 'file-unremovable', "cannot remove $shown/closed/inner: Permission denied" ],
       'a directory whose parent keeps its entries';
     chmod oct '700', "$root/closed" or die "chmod: $!";
 };

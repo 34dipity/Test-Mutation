@@ -1,11 +1,12 @@
 package Test::Mutation::Error;
 use v5.36;
 use Moo;
+use Encode          ();
 use Types::Standard qw(Enum HashRef Slurpy Str Undef);
 use Type::Params    qw(signature_for);
 use Test::Mutation::Message;
 
-use overload q{""} => sub ( $self, @ ) { return $self->message . "\n" }, fallback => 1;
+use overload q{""} => sub ( $self, @ ) { return Encode::encode( 'UTF-8', $self->message . "\n" ) }, fallback => 1;
 
 our $VERSION = '0.001';
 
@@ -41,7 +42,8 @@ An error is an immutable value that the library dies with.
 Its words come from L<Test::Mutation::Message>, so the code that raises it names a message and gives its values.
 The command ends an error of the kind C<usage> with status 2 and one of the kind C<environment> with status 5.
 Every other exception is a defect of the tool, which the command ends with status 6.
-An error reads as its message on a line of its own where a text is asked for.
+Where a string is asked for, an error reads as its message on a line of its own, in the bytes of UTF-8.
+An uncaught error therefore prints its letters on a stream without an encoding.
 
 =head1 FUNCTIONS
 
@@ -64,6 +66,6 @@ The identifier of the message in the catalog.
 
 =head2 message
 
-The text for the user, on one line and without a newline at its end.
+The text for the user, in characters, on one line, and without a newline at its end.
 
 =cut

@@ -165,6 +165,7 @@ subtest 'native witnesses load the resolver from a CP932 workspace' => sub {
 };
 
 subtest 'a native witness can find its task when the direct environment record is absent' => sub {
+    require Utf8CodePage;
     my $project      = File::Temp::tempdir( CLEANUP => 1 );
     my $task_records = "$project/records";
     mkdir $task_records or die "create record directory: $!";
