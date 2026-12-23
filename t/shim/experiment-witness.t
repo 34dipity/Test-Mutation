@@ -72,8 +72,8 @@ sub summary {
 sub target {
     my (%case)    = @_;
     my $root      = project();
-    my $statement = statement( $case{template}, "$root/fallback" );
-    my $pragmas   = join q{}, map { "$_\n" } @{ $case{pragmas} || [] };
+    my $statement = statement( $case{template}, 'fallback' );
+    my $pragmas  = join q{}, map { "$_\n" } @{ $case{pragmas} || [] };
     mkdir "$root/fallback" or die "mkdir: $!";
 
     # A replacement of open for every package, which a mock of the file system installs.
@@ -138,22 +138,24 @@ my @settings = (
     [ 'the newest feature bundle', ["use $];"], [],        $RECORDED, $RECORDED ],
 );
 
-for my $setting (@settings) {
-    my ( $name, $pragmas, $switches, $in_module, $in_program ) = @{$setting};
-    my %planned = ( module => $in_module, program => $in_program );
-    for my $form (qw(module program)) {
-        my %case = ( form => $form, pragmas => $pragmas, switches => $switches );
-        my $does =
-            $planned{$form} eq $RECORDED   ? 'records'
-          : $planned{$form} =~ /\Aexit=0 / ? 'records and warns'
-          :                                  'stops the program';
-        my $when = $name =~ /handles|-C/ ? " $utf8_range" : q{};
-        is observed( %case, template => $PLANNED ), $planned{$form},
-          "E9: the planned statement in a $form under $name $does$when";
-        is observed( %case, template => $AMENDED ), $RECORDED,
-          "E9: the amended statement in a $form under $name records";
+subtest 'each statement under the settings of a target file and of its process' => sub {
+    for my $setting (@settings) {
+        my ( $name, $pragmas, $switches, $in_module, $in_program ) = @{$setting};
+        my %planned = ( module => $in_module, program => $in_program );
+        for my $form (qw(module program)) {
+            my %case = ( form => $form, pragmas => $pragmas, switches => $switches );
+            my $does =
+                $planned{$form} eq $RECORDED   ? 'records'
+              : $planned{$form} =~ /\Aexit=0 / ? 'records and warns'
+              :                                  'stops the program';
+            my $when = $name =~ /handles|-C/ ? " $utf8_range" : q{};
+            is observed( %case, template => $PLANNED ), $planned{$form},
+              "E9: the planned statement in a $form under $name $does$when";
+            is observed( %case, template => $AMENDED ), $RECORDED,
+              "E9: the amended statement in a $form under $name records";
+        }
     }
-}
+};
 
 sub shim_stub {
     return <<"PERL";
