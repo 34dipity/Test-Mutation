@@ -87,28 +87,30 @@ subtest 'a file, a directory, or a lock that does not close supplies no key' => 
     }, refusal( 'cannot close', $command ), 'script selection refuses a prefix whose handle failed to close';
 };
 
-my $record = {
-    inputs    => 'k',
-    status    => 'Killed',
-    reason    => undef,
-    detail    => undef,
-    by        => 't/a.t',
-    tests_run => 1,
-    duration  => 0.1,
-    code      => undef
+subtest 'a cache that does not close is no cache and cannot be written' => sub {
+    my $record = {
+        inputs    => 'k',
+        status    => 'Killed',
+        reason    => undef,
+        detail    => undef,
+        by        => 't/a.t',
+        tests_run => 1,
+        duration  => 0.1,
+        code      => undef
+    };
+    my $cache = "$directory/cache.json";
+    my $shown = Raised::printed($cache);
+    is Test::Mutation::Store::save( $cache, { abc => $record } ), 1,       'the cache is written';
+    is [ keys StoredVerdicts::load($cache)->%* ],                 ['abc'], 'and read back';
+    is failing_in( qr/::Store::_read\z/, sub { StoredVerdicts::load($cache) } ), {},
+      'a cache that does not close counts as no cache';
+    like dies {
+        failing_in( qr/::Store::_merge_records\z/, sub { Test::Mutation::Store::save( $cache, { abc => $record } ) } )
+    }, qr/\Acannot close \Q$shown\E[.]\d+: /, 'a cache that does not close after the write stops the run';
+    like dies {
+        failing_in( qr/::Store::save\z/, sub { Test::Mutation::Store::save( $cache, { abc => $record } ) } )
+    }, refusal( 'cannot close', "$cache.lock" ), 'a failed close of the cache writer lock is reported to the caller';
 };
-my $cache = "$directory/cache.json";
-is Test::Mutation::Store::save( $cache, { abc => $record } ), 1,       'the cache is written';
-is [ keys StoredVerdicts::load($cache)->%* ],                 ['abc'], 'and read back';
-is failing_in( qr/::Store::_read\z/, sub { StoredVerdicts::load($cache) } ), {},
-  'a cache that does not close counts as no cache';
-like dies {
-    failing_in( qr/::Store::_merge_records\z/, sub { Test::Mutation::Store::save( $cache, { abc => $record } ) } )
-}, qr/\Acannot close \Q$cache\E[.]\d+: /, 'a cache that does not close after the write stops the run';
-
-like dies {
-    failing_in( qr/::Store::save\z/, sub { Test::Mutation::Store::save( $cache, { abc => $record } ) } )
-}, qr/\Acannot close \Q$cache.lock\E: /, 'a failed close of the cache writer lock is reported to the caller';
 
 write_file( 'mutation.toml', "jobs = 2\n" );
 my %plain = (
