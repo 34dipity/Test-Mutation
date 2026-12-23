@@ -215,7 +215,7 @@ sub _directory_files ( $directory, $relative, $reports, $skip ) {
     my $read = Test::Mutation::Try::attempt(
         sub {
             Test::Mutation::Report::Publication::validate_reader( $lock, $directory, $directory ) if $reports;
-            opendir my $dir, $directory
+            opendir my $dir, "$directory/"
               or Test::Mutation::Error::raise( 'directory-unopenable', path => $directory, reason => "$!" );
             my @names = sort grep { $_ ne q{.} && $_ ne q{..} } readdir $dir;
             closedir $dir or Test::Mutation::Error::raise( 'file-unclosable', path => $directory, reason => "$!" );

@@ -179,7 +179,8 @@ signature_for find_entries => ( positional => [ Str, CodeRef ], returns => Undef
 
 sub find_entries ( $root, $wanted ) {
     if ( $^O ne 'MSWin32' || index( $root, "\\" ) < 0 ) {
-        File::Find::find( { no_chdir => 1, wanted => $wanted }, $root );
+        my $entries = sub (@names) { return $File::Find::dir =~ /\\\z/ ? _names($File::Find::dir) : @names };
+        File::Find::find( { no_chdir => 1, wanted => $wanted, preprocess => $entries }, $root );
         return;
     }
 
@@ -423,7 +424,7 @@ sub restore ($arg) {
 
 # The handle of the directory closes with the call, so a deep tree holds no handle open for each level.
 sub _names ($path) {
-    opendir my $handle, $path or Test::Mutation::Error::raise( 'file-unreadable', path => $path, reason => "$!" );
+    opendir my $handle, "$path/" or Test::Mutation::Error::raise( 'file-unreadable', path => $path, reason => "$!" );
     return grep { $_ ne q{.} && $_ ne q{..} } readdir $handle;
 }
 
@@ -507,6 +508,8 @@ Returns the root with the directory separators that L<File::Find> supplies to it
 
 Visits entries below a normalized root without changing the working directory or following directory links.
 The callback receives the path and parent through L<File::Find> and can prune a directory.
+The walk names each directory with a final slash where its own name ends with the byte of a backslash.
+Without that slash, Perl on Windows lists the entries of the parent directory that start with the name.
 
 =head2 contains
 
