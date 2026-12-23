@@ -6,6 +6,7 @@ use File::Temp ();
 use lib 't/lib', 't/contract/lib', 't/e2e/lib';
 use Capability;
 use Fixture qw(write_file);
+use Raised;
 use Samples;
 use Test::Mutation::CLI;
 use Test::Mutation::Source;
@@ -102,31 +103,36 @@ is fileno($lock), undef, 'the merge reader explicitly releases its directory loc
 }
 
 our $lock_released = 0;    ## no critic (Variables::ProhibitPackageVars)
-write_file( $path, "not a report\n" );
-tie *observed_lock, 'Local::ObservedReportLock', 0;
-local *Test::Mutation::Report::Publication::blocking_directory_lock = sub (@) { return \*observed_lock };
-like dies { Test::Mutation::CLI->can('_read_report')->( $path, $directory ) },
-  qr/\Q$path\E: the text is no JSON document/,
-  'a malformed report remains the primary read failure';
-is $lock_released, 1, 'the merge reader releases its lock after a primary failure';
 
-$lock_released = 0;
-write_file( $path, Test::Mutation::Report::Json::render( $result, high => 80, low => 60 ) );
-tie *failed_lock, 'Local::ObservedReportLock', 1;
-local *Test::Mutation::Report::Publication::blocking_directory_lock = sub (@) { return \*failed_lock };
-like dies { Test::Mutation::CLI->can('_read_report')->( $path, $directory ) }, qr/cannot close \Q$directory\E:/,
-  'a failed merge-reader lock release reaches the command';
-is $lock_released, 1, 'the failed close was attempted';
+subtest 'a failed read and a failed release both reach the command' => sub {
+    my ( $file, $parent ) = map { Raised::printed($_) } $path, $directory;
+    my $malformed = qr/\Q$file\E: the text is no JSON document/;
+    my $unclosed  = qr/cannot close \Q$parent\E:/;
+    write_file( $path, "not a report\n" );
+    tie *observed_lock, 'Local::ObservedReportLock', 0;
+    local *Test::Mutation::Report::Publication::blocking_directory_lock = sub (@) { return \*observed_lock };
+    like dies { Test::Mutation::CLI->can('_read_report')->( $path, $directory ) }, $malformed,
+      'a malformed report remains the primary read failure';
+    is $lock_released, 1, 'the merge reader releases its lock after a primary failure';
 
-$lock_released = 0;
-write_file( $path, "not a report\n" );
-tie *combined_lock, 'Local::ObservedReportLock', 1;
-local *Test::Mutation::Report::Publication::blocking_directory_lock = sub (@) { return \*combined_lock };
-my $combined = dies { Test::Mutation::CLI->can('_read_report')->( $path, $directory ) };
-isa_ok $combined, ['Test::Mutation::Report::Publication::Failure'];
-is $combined->outcome, 'Unchanged', 'a failed read changes no report generation';
-like $combined->primary, qr/\Q$path\E: the text is no JSON document/, 'the read failure remains primary';
-like $combined->release, qr/cannot close \Q$directory\E:/,            'the release failure remains secondary context';
-is $lock_released, 1, 'the combined failure still attempts release';
+    $lock_released = 0;
+    write_file( $path, Test::Mutation::Report::Json::render( $result, high => 80, low => 60 ) );
+    tie *failed_lock, 'Local::ObservedReportLock', 1;
+    local *Test::Mutation::Report::Publication::blocking_directory_lock = sub (@) { return \*failed_lock };
+    like dies { Test::Mutation::CLI->can('_read_report')->( $path, $directory ) }, $unclosed,
+      'a failed merge-reader lock release reaches the command';
+    is $lock_released, 1, 'the failed close was attempted';
+
+    $lock_released = 0;
+    write_file( $path, "not a report\n" );
+    tie *combined_lock, 'Local::ObservedReportLock', 1;
+    local *Test::Mutation::Report::Publication::blocking_directory_lock = sub (@) { return \*combined_lock };
+    my $combined = dies { Test::Mutation::CLI->can('_read_report')->( $path, $directory ) };
+    isa_ok $combined, ['Test::Mutation::Report::Publication::Failure'];
+    is $combined->outcome, 'Unchanged', 'a failed read changes no report generation';
+    like $combined->primary, $malformed, 'the read failure remains primary';
+    like $combined->release, $unclosed,  'the release failure remains secondary context';
+    is $lock_released, 1, 'the combined failure still attempts release';
+};
 
 done_testing;
