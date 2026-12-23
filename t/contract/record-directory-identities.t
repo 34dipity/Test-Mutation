@@ -314,12 +314,13 @@ subtest 'an unadoptable descriptor is released before reporting the failure' => 
     open my $probe, '<', $file or die "open descriptor probe: $!";
     my $invalid = fileno $probe;
     close $probe or die "close descriptor probe: $!";
+    my $shown = Test::Mutation::NativePath::text($file);
     my @closed;
     no warnings 'redefine';    ## no critic (TestingAndDebugging::ProhibitNoWarnings)
     local *POSIX::open  = sub (@) { return $invalid };
     local *POSIX::close = sub ($number) { push @closed, $number; return 0 };
     like Raised::error( sub { Test::Mutation::Witness::reserve($file) } ),
-      [ 'environment', 'file-unreadable', qr/\Q$file\E/ ],
+      [ 'environment', 'file-unreadable', qr/\Q$shown\E/ ],
       'the driver reports the identity file that could not be opened';
     is \@closed, [$invalid], 'the failed adoption releases the descriptor exactly once';
 };
