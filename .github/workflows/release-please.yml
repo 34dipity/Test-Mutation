@@ -26,20 +26,23 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
-          fetch-depth: 2
+          fetch-depth: 0
           persist-credentials: false
       - id: find
         name: Require a merged proposal for a change of the release version
         if: ${{ github.event_name == 'push' }}
         env:
+          BEFORE_SHA: ${{ github.event.before }}
           GH_TOKEN: ${{ github.token }}
           SOURCE_SHA: ${{ github.sha }}
         run: |
           proposal=$(bash xt/bin/find-release-proposal)
+          before=$(git show "$BEFORE_SHA:.release-please-manifest.json" | jq -er '.["."]')
+          version=$(jq -er '.["."]' .release-please-manifest.json)
           if [[ "$proposal" != none ]]; then
             printf 'number=%s\n' "${proposal%% *}" >> "$GITHUB_OUTPUT"
-          elif ! git diff --quiet HEAD^ HEAD -- .release-please-manifest.json; then
-            echo "The commit changes the release version without a merged release proposal." >&2
+          elif [[ "$version" != "$before" ]]; then
+            echo "The push changes the release version without a merged release proposal." >&2
             exit 1
           fi
 
