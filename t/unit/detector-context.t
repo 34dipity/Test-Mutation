@@ -41,9 +41,9 @@ sub additions ($selected) {
 
 sub measure ( $root, @mutants ) {
     my ($result) = run_fixture( $root, cache => 0, jobs => 1, mutant => [ map { $_->id } @mutants ] );
-    my $dir    = File::Temp::tempdir( DIR => $scratch );
-    my $text   = Test::Mutation::Report::Json::render( $result, high => 80, low => 60 );
-    my $report = write_file( "$dir/mutation.json", Encode::encode_utf8($text) );
+    my $dir      = File::Temp::tempdir( DIR => $scratch );
+    my $text     = Test::Mutation::Report::Json::render( $result, high => 80, low => 60 );
+    my $report   = write_file( "$dir/mutation.json", Encode::encode_utf8($text) );
     return ( $result, $report );
 }
 

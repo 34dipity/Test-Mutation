@@ -2,10 +2,12 @@ use v5.36;
 use Test2::V0;
 use lib 't/lib';
 use PhysicalPath;
+use Utf8CodePage;
 use Cwd               ();
 use Encode            ();
 use File::Basename    ();
 use File::Spec::Win32 ();
+use Test::Mutation::NativePath;
 use Test::Mutation::Store::Key;
 use Test::Mutation::Windows::Path;
 
@@ -16,10 +18,11 @@ for my $site (qw(first second)) {
     my $root = "$base/$site";
     mkdir $root or die "create checkout: $!";
     push @projects, $root;
-    $targets{$root}          = "D:/$site/repo";
-    $targets{"$root/lib"}    = "D:/$site/repo/lib";
-    $targets{"$root/alias"}  = "D:/$site/external";
-    $targets{"$root/common"} = 'D:/shared';
+    my $shown = Test::Mutation::NativePath::text($root);
+    $targets{$shown}          = "D:/$site/repo";
+    $targets{"$shown/lib"}    = "D:/$site/repo/lib";
+    $targets{"$shown/alias"}  = "D:/$site/external";
+    $targets{"$shown/common"} = 'D:/shared';
 }
 local $^O = 'MSWin32';
 no warnings 'redefine';
@@ -42,13 +45,16 @@ isnt $key->( $first_root, 'alias' ), $key->( $other_root, 'alias' ),
   'a link into a different external directory changes the key';
 is $key->( $first_root, 'common' ), $key->( $other_root, 'common' ),
   'the same external directory is shared by both checkouts';
-is $key->( $first_root, 'missing/lib' ), $key->( $other_root, 'missing/lib' ),
-  'the last existing ancestor identifies a missing local suffix';
-isnt $key->( $first_root, 'alias/missing/lib' ), $key->( $other_root, 'alias/missing/lib' ),
-  'a missing suffix below a link retains its external ancestor';
-my $absent = $key->( $first_root, 'missing/lib' );
-$targets{"$first_root/missing/lib"} = 'D:/first/repo/missing/lib';
-is $key->( $first_root, 'missing/lib' ), $absent, 'a formerly absent project directory has the same key';
+subtest 'a missing directory is identified by its last existing ancestor' => sub {
+    is $key->( $first_root, 'missing/lib' ), $key->( $other_root, 'missing/lib' ),
+      'the last existing ancestor identifies a missing local suffix';
+    isnt $key->( $first_root, 'alias/missing/lib' ), $key->( $other_root, 'alias/missing/lib' ),
+      'a missing suffix below a link retains its external ancestor';
+    my $absent = $key->( $first_root, 'missing/lib' );
+    my $shown  = Test::Mutation::NativePath::text($first_root);
+    $targets{"$shown/missing/lib"} = 'D:/first/repo/missing/lib';
+    is $key->( $first_root, 'missing/lib' ), $absent, 'a formerly absent project directory has the same key';
+};
 
 for my $root (@projects) {
     mkdir "$root/opaque" or die "create the inaccessible target: $!";
