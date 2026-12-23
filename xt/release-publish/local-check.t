@@ -28,7 +28,6 @@ my $path = pop @ARGV;
 my $pages = $path =~ m{/statuses[?]per_page=100\z} ? 1 : 0;
 die "unexpected gh arguments: @ARGV" unless "@ARGV" eq ( $pages ? 'api --paginate --slurp' : 'api' );
 my $responses = JSON::PP::decode_json( $ENV{CHECK_RESPONSES} );
-($path) = grep { m{/pulls[?]} } keys %$responses if $path =~ m{/pulls[?]per_page=100\z} && !exists $responses->{$path};
 die "unexpected API request: $path" unless exists $responses->{$path};
 print JSON::PP::encode_json( $responses->{$path} );
 exit( $path eq ( $ENV{FAILED_REQUEST} || q{} ) ? 1 : 0 );
@@ -122,7 +121,7 @@ subtest 'the lookup of a commit rejects every pull request except its merged rel
 subtest 'the lookup finds a merged proposal before GitHub associates its commit' => sub {
     my $responses = { "repos/$repo/commits/$source/pulls?per_page=100" => [], $proposals => [$proposal] };
     is proposal_among( [], CHECK_RESPONSES => $json->encode($responses) ), "66 $head\n",
-      'the list of closed release proposals holds the merge commit';
+      'a closed release proposal names its merge commit';
 };
 
 my %push    = ( GITHUB_EVENT_NAME => 'push' );
