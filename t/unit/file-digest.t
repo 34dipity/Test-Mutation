@@ -78,6 +78,7 @@ for my $replacements ( 1, 2 ) {
 }
 
 subtest 'filesystems without native identifiers retain content checks' => sub {
+    require Utf8CodePage;
     my $folder = File::Temp::tempdir( CLEANUP => 1 );
     my $input  = "$folder/content";
     write_file( $input, 'old' );
