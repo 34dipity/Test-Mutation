@@ -149,20 +149,22 @@ like dies {
     failing_in( qr/::Publication::outputs\z/, sub { Test::Mutation::Report::Publication::outputs( $directory, q{.} ) } )
 }, qr/\Acannot close .*\.test-mutation-outputs: /, 'a read handle that fails to close cannot identify published files';
 
-my $target = write_file( 'slot-source.pm', "1;\n" );
-like dies {
-    failing_in(
-        qr/::Slot::_replace\z/,
-        sub {
-            Test::Mutation::Workspace::Slot::install( $directory, 'slot-source.pm', "2;\n", {} );
-        }
-    )
-}, qr/\Acannot close \Q$target\E: /, 'a failed close refuses to install incomplete bytes';
-is Test::Mutation::Source::read_bytes($target), "1;\n", 'a failed staging-file close keeps the source unchanged';
+subtest 'bytes that did not close are neither installed nor released' => sub {
+    my $target = write_file( 'slot-source.pm', "1;\n" );
+    like dies {
+        failing_in(
+            qr/::Slot::_replace\z/,
+            sub {
+                Test::Mutation::Workspace::Slot::install( $directory, 'slot-source.pm', "2;\n", {} );
+            }
+        )
+    }, refusal( 'cannot close', $target ), 'a failed close refuses to install incomplete bytes';
+    is Test::Mutation::Source::read_bytes($target), "1;\n", 'a failed staging-file close keeps the source unchanged';
 
-my $report = write_file( 'unclosed-report.json', '{}' );
-like dies {
-    failing_in( qr/\ASelfMeasurement::read_report\z/, sub { SelfMeasurement::read_report($report) } )
-}, qr/\Aclose \Q$report\E: /, 'the release refuses a saved report whose read handle failed to close';
+    my $report = write_file( 'unclosed-report.json', '{}' );
+    like dies {
+        failing_in( qr/\ASelfMeasurement::read_report\z/, sub { SelfMeasurement::read_report($report) } )
+    }, qr/\Aclose \Q$report\E: /, 'the release refuses a saved report whose read handle failed to close';
+};
 
 done_testing;
