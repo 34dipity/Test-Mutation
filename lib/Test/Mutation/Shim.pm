@@ -262,11 +262,17 @@ sub _include_directories {
     return;
 }
 
+sub _held_bytes {
+    my ($name) = @_;
+    utf8::encode($name) if utf8::is_utf8($name);
+    return $name;
+}
+
 sub _resolve {
     my ($file) = @_;
     for my $entry (@INC) {
         next if ref $entry;
-        my $path = "$entry/$file";
+        my $path = _held_bytes($entry) . "/$file";
         return $path if -f $path;
     }
     return;
@@ -302,7 +308,7 @@ sub _slurp {
 }
 
 sub _serve {
-    my ( undef, $file ) = @_;
+    my $file = _held_bytes( $_[1] );
     _trace_compile(0)      if $STATE{trace};
     _include_directories() if $STATE{includes};
 
