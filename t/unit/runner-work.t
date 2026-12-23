@@ -382,11 +382,13 @@ MODULE
         Test::Mutation::Runner::_compiler_inputs( $run, $area, $result );
         return $result->{module_reads};
     };
-    my $run = {};
+    my $configuration = Test::Mutation::Runner::_interpreter_configuration( $^X, $area );
+    my $run           = { interpreter_configuration => $configuration };
     is $consult->($run), { q{?} => 1 }, 'the loaded code can read an indirect path';
     is $consult->($run), { q{?} => 1 }, 'the next compilation retains the same uncertainty';
     unlink $module or die $!;
-    is $consult->( {} ), { q{?} => 1 }, 'a recorded module that disappeared cannot establish the absence of reads';
+    is $consult->( { interpreter_configuration => $configuration } ), { q{?} => 1 },
+      'a recorded module that disappeared cannot establish the absence of reads';
 };
 
 subtest 'one comparison ends when the original and the uncovered mutant have compiled' => sub {
