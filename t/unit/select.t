@@ -116,6 +116,19 @@ for my $operand ( q{}, qw(absent lib/other.txt lib:1 lib/A.pm: lib/A.pm:0 lib/A.
     like $error->[2], qr/\Q$operand\E/, 'the diagnostic names the input';
 }
 
+subtest 'each setting counts the characters of a name for a question mark' => sub {
+    my ( $project, $file ) = ( PhysicalPath::temporary(), "lib/Caf\xc3\xa9.pm" );
+    write_file( "$project/$file", "package Example;\nsub add { return \$_[0] + \$_[1] }\n1;\n" );
+    my $marks   = Test::Mutation::NativePath::text($file) =~ s/[^\x00-\x7f]/?/gr;
+    my $mutants = sub ( $setting, $value ) {
+        my $config = Test::Mutation::Settings::of_call( { root => $project, $setting => [$value] } );
+        return Test::Mutation::Select::resolve( config => $config )->mutants;
+    };
+    is $mutants->( source_exclude => $marks ), [], 'an exclusion';
+    my ($suppressed) = grep { $_->suppressed } $mutants->( suppress => "$marks (arithmetic): known" )->@*;
+    is $suppressed && $suppressed->path, $file, 'an entry of the suppressed mutants';
+};
+
 subtest 'the selection carries matching files, mutants and the bytes that produced them' => sub {
     my $project = PhysicalPath::temporary();
     my $text    = "package Example;\r\nsub add { return \$_[0] + \$_[1] }\r\n1;\r\n";
