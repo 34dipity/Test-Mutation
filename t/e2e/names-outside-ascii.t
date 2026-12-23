@@ -6,7 +6,7 @@ use lib 't/e2e/lib', 't/lib';
 use Fixture qw(ran run_fixture statuses write_file);
 use Test::Mutation::NativePath;
 
-my $name    = "caf\xc3\xa9";
+my $name    = "sm\xc3\xb8r";
 my $letters = Encode::encode_utf8( Test::Mutation::NativePath::text($name) );
 
 sub project (%files) {
@@ -31,8 +31,8 @@ subtest 'a second run reuses the results of the first one' => sub {
 subtest 'the configuration file names the directories of a project' => sub {
     my $parent = File::Temp::tempdir( CLEANUP => 1 );
     my $root   = "$parent/$name";
-    write_file( "$root/lib/$name/Cafe.pm", "package Cafe;\nsub twice { return \$_[0] * 2 }\n1;\n" );
-    write_file( "$root/t/twice.t",         "use Test::More tests => 1;\nuse Cafe;\nis Cafe::twice(3), 6, 'twice';\n" );
+    write_file( "$root/lib/$name/Menu.pm", "package Menu;\nsub twice { return \$_[0] * 2 }\n1;\n" );
+    write_file( "$root/t/twice.t",         "use Test::More tests => 1;\nuse Menu;\nis Menu::twice(3), 6, 'twice';\n" );
     write_file( "$root/mutation.toml",
         qq{lib = ["lib/$letters"]\nreport-dir = "out-$letters"\ncache-dir = "kept-$letters"\nformat = ["json"]\n} );
     ran( 0, $root, 'run' ) for 1 .. 2;
