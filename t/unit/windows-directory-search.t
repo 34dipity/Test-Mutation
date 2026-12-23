@@ -18,6 +18,7 @@ use File::Temp ();
 use PhysicalPath;
 use Test::Mutation::Store::Key;
 use Test::Mutation::Tree;
+use Test::Mutation::Workspace;
 
 skip_all 'Windows reads a backslash as a separator, so a file system there holds no such name' if $^O eq 'MSWin32';
 
@@ -78,6 +79,15 @@ subtest 'the key of a tree covers such a directory' => sub {
     my $before = Test::Mutation::Store::Key::tree( $root, [], 0 );
     write_file( "$named/Example.pm", "package Example;\nsub added { return 1 }\n1;\n" );
     isnt Test::Mutation::Store::Key::tree( $root, [], 0 ), $before, 'a changed file there gives another key';
+};
+
+subtest 'a run removes an abandoned workspace from such a temporary directory' => sub {
+    my ( $measured, $named ) = ( PhysicalPath::temporary(), ( project() )[1] );
+    local $ENV{TMPDIR} = $named;
+    my $abandoned = Test::Mutation::Workspace::acquire($measured)->directory;
+    is Test::Mutation::Tree::parent($abandoned), $named, 'the workspace is in the temporary directory';
+    Test::Mutation::Workspace::acquire($measured)->release(0);
+    ok !-e $abandoned, 'the next run finds the workspace without a process';
 };
 
 done_testing;
