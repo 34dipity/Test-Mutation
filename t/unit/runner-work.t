@@ -103,12 +103,14 @@ subtest 'a POSIX trace package retains native path bytes' => sub {
 subtest 'generated Windows probes load the same private path module' => sub {
     my $workspace = Test::Mutation::Workspace::acquire($root);
     my $run       = { workspace => $workspace };
+    my $package;
     {
         no warnings qw(once redefine);    ## no critic (TestingAndDebugging::ProhibitNoWarnings)
         local $^O              = 'MSWin32';
         local $INC{'Win32.pm'} = 'fixture';
         local *Win32::GetACP   = sub { return 932 };
         Test::Mutation::Runner::_prepare_work($run);
+        $package = Test::Mutation::Witness::trace_package( $run->{work} );
     }
 
     my $work       = $run->{work};
@@ -163,8 +165,7 @@ BEGIN {
     print join "\n", $convert->("C:\\source\\$native.pm"), $INC{$helper};
 }
 PERL
-    my $package = Test::Mutation::Witness::trace_package($work);
-    my $native  = pack( 'H*', '835c' );
+    my $native = pack( 'H*', '835c' );
     for my $kind (qw(trace compiler)) {
         my $result = run_bare( root => $root, args => [ '-e', $probe, $kind, $work, $generation, $package, $helper ] );
         is $result->{status}, 0, "the standalone $kind probe loads its own path module" or diag $result->{stderr};
