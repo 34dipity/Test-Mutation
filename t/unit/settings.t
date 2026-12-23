@@ -366,6 +366,11 @@ subtest 'the configuration file holds one key for each setting and no section' =
     is configured( qq{jobs = 2\n}, entry( 'config', 'ci.toml' ) )->jobs, 7, 'a named file in place of mutation.toml';
     is refused( sub { configured( undef, entry( 'config', 'absent.toml' ) ) } )->[0], 'input-unreadable',
       'a named file that is absent';
+    my $native = "caf\xc3\xa9.toml";
+    write_file( $native, qq{jobz = 2\n} );
+    is refused( sub { configured( undef, entry( 'config', $native ) ) } ),
+      [ 'setting-unknown', Test::Mutation::NativePath::text($native) . ': jobz names no setting; the nearest is jobs' ],
+      'a refusal shows the letters of a named file';
 };
 
 subtest 'a call of the library' => sub {

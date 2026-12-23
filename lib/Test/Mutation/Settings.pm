@@ -497,8 +497,9 @@ sub _file_layer ( $root, $name ) {
     Test::Mutation::Error::raise( 'input-malformed', path => $name, reason => ( split /\n/, "$error" )[0] )
       if !defined $data;
     my %entries;
+    my $shown = Test::Mutation::NativePath::text($name);
     for my $key ( sort keys $data->%* ) {
-        my ( $value, $setting, $spelled ) = ( $data->{$key}, $BY_NAME{$key}, "$name: $key" );
+        my ( $value, $setting, $spelled ) = ( $data->{$key}, $BY_NAME{$key}, "$shown: $key" );
         Test::Mutation::Error::raise( 'config-section',  file    => $name,    section => $key ) if ref $value eq 'HASH';
         Test::Mutation::Error::raise( 'setting-unknown', setting => $spelled, nearest => nearest( $key, \@FILE_KEYS ) )
           if !$setting;
