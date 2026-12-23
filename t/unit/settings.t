@@ -236,6 +236,22 @@ subtest 'one value of each type' => sub {
       [ 'setting-invalid', '-j takes a whole number above zero, not 0' ], 'a refusal names the spelling';
 };
 
+subtest 'a name becomes the bytes of the file system' => sub {
+    local $^O = 'MSWin32';
+    local $INC{'Win32.pm'} = __FILE__;
+    no warnings qw(once redefine);
+    local *Win32::GetACP = sub { return 1252 };
+    my $decoded = sub ( $name, $text ) {
+        return Test::Mutation::Settings::decode( setting => $row{$name}, given => $text, spelled => 'x' );
+    };
+    my @names = qw(report-dir config perl link source switch since);
+    is [ map { $decoded->( $_, "caf\x{e9} \x{20ac}" ) } @names ], [ ("caf\xe9 \x80") x @names ],
+      'in the active code page';
+    is $decoded->( 'source', "\x{65e5}" ), "\x{65e5}", 'but for a letter outside the code page';
+    is $decoded->( 'suppress', "lib/A.pm (negate): \x{20ac}" ), "lib/A.pm (negate): \x{20ac}",
+      'and a reason stays text';
+};
+
 subtest 'the nearest layer gives the whole value' => sub {
     my $default = resolved();
     is [ $default->jobs, $default->source, $default->min_score, $default->config, $default->root ],
