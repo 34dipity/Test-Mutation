@@ -224,7 +224,8 @@ subtest 'account lookups by name return a record or a user ID' => sub {
     my $census = census_of( $account_lookups . 'sub names { my %h = (getpwnam => 1); $obj->getpwnam() }' );
     is $census->{observed}{'word getpwnam'},     2, 'the two calls count under the built-in name';
     is $census->{claimed}{'word getpwnam'} || 0, 0, 'neither lookup has a replacement function';
-    like Census::declined()->{'word getpwnam'}, qr/account/, 'the reason identifies the account lookup';
+    is census_of('sub account { getpwnam $_[0] }')->{claimed}{'word getpwnam'}, 1,
+      'statement removal covers a lookup at the head of a statement';
 };
 
 subtest 'a range opens an author section and an ellipsis raises an exception' => sub {
