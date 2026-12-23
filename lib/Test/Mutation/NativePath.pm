@@ -18,6 +18,13 @@ sub bytes ($value) {
     return Encode::encode_utf8($value);
 }
 
+signature_for bytes_or_text => ( positional => [Str], returns => Str );
+
+sub bytes_or_text ($value) {
+    my $name = Test::Mutation::Try::attempt( sub { return bytes($value) } );
+    return exists $name->{value} ? $name->{value} : $value;
+}
+
 signature_for literal => ( positional => [Str], returns => Str );
 
 sub literal ($value) {
@@ -65,9 +72,8 @@ signature_for from_report => ( positional => [Str], returns => Str );
 
 sub from_report ($text) {
     utf8::upgrade($text);
-    return join q{}, map { /\A\\x(..)\z/ ? chr hex $1 : bytes($_) } split /(\\x[0-9A-F]{2})/, $text if $^O ne 'MSWin32';
-    my $name = Test::Mutation::Try::attempt( sub { return bytes($text) } );
-    return exists $name->{value} ? $name->{value} : $text;
+    return bytes_or_text($text) if $^O eq 'MSWin32';
+    return join q{}, map { /\A\\x(..)\z/ ? chr hex $1 : bytes($_) } split /(\\x[0-9A-F]{2})/, $text;
 }
 
 signature_for restore => ( positional => [ HashRef, Slurpy [ ArrayRef [Str] ] ], returns => HashRef );
