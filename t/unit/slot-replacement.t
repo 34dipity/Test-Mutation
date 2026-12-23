@@ -19,7 +19,9 @@ BEGIN {
 
 use lib 't/e2e/lib', 't/lib';
 use PhysicalPath;
+use Utf8CodePage;
 use Fixture qw(write_file);
+use Test::Mutation::NativePath;
 use Test::Mutation::Source;
 use Test::Mutation::Windows::Path;
 use Test::Mutation::Workspace::Slot;
@@ -27,8 +29,8 @@ use Test::Mutation::Workspace::Slot;
 my $slot = PhysicalPath::temporary();
 my $path = write_file( "$slot/input.pm", "original\n" );
 $denied = $path;
-my ( @native, $error );
-{
+subtest 'a Windows slot replaces a file whose directory has letters outside ASCII' => sub {
+    my ( @native, $error );
     local $^O = 'MSWin32';
     no warnings qw(once redefine);
     local *Test::Mutation::Tree::physical                     = sub ($name) { return Cwd::abs_path($name) };
@@ -43,7 +45,8 @@ my ( @native, $error );
     $error = 50;
     like dies { $install->() }, qr/cannot rename .*Windows error 50/,
       'an unsupported native operation preserves its error';
-    is $native[0][1], "$path\0", 'the destination is the complete terminated wide filename';
+    is $native[0][1], Test::Mutation::NativePath::text($path) . "\0",
+      'the destination is the complete terminated wide filename';
     like $native[0][0], qr{[.]mutation-[^/\\]+\0\z}, 'the prepared sibling is the native rename source';
     is Test::Mutation::Source::read_bytes($path), "original\n", 'the failed request preserves the original bytes';
     ok !( ( stat $path )[2] & oct '200' ), 'the failed request leaves the original read-only';
@@ -59,5 +62,5 @@ my ( @native, $error );
         is \@loaded, [ 'Test::Mutation', $Test::Mutation::Workspace::Slot::VERSION ],
           'the placement extension matches the driver version';
     }
-}
+};
 done_testing;
