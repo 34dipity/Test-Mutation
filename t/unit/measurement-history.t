@@ -145,9 +145,8 @@ subtest 'a name that a merge holds in characters returns with its letters' => su
     my ( $path, $test ) = ( "lib/caf\x{e9}.pm", "t/caf\x{e9}.t" );
     utf8::upgrade($_) for $path, $test;
     my %seen   = ( test => $test, result => 'fail', served => 1, load_failed => 0, bypassed => 0, syntax => undef );
-    my $first  = $whole->entries->[0];
-    my $mutant = Test::Mutation::Mutant->new( $first->{mutant}->%*, path => $path );
-    my %entry  = ( %$first, mutant => $mutant, by => $test, covered_by => [$test], observations => [ [ \%seen ] ] );
+    my %entry  = ( $whole->entries->[0]->%*, by => $test, covered_by => [$test], observations => [ [ \%seen ] ] );
+    my $mutant = $entry{mutant} = Test::Mutation::Mutant->new( $entry{mutant}->%*, path => $path );
     my %named  = ( sources => { $path => $whole->sources->{$file} }, entries => [ \%entry ] );
     Test::Mutation::Store::History::record( $other, Test::Mutation::Result->new( $whole->%*, %named ), 1 );
     my $shown  = \&Test::Mutation::NativePath::text;
