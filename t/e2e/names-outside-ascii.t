@@ -41,4 +41,25 @@ subtest 'the configuration file names the directories of a project' => sub {
     is [ grep { !/\A[.]+\z/ } readdir $entries ], [$name], 'and nothing is beside it';
 };
 
+subtest 'every command finds the file of a survivor and shows its letters' => sub {
+    my $weak = "use Test::More tests => 1;\nrequire '$name.pm';\nok Cafe::twice(2), 'true';\n";
+    my $root = project( "t/$name.t" => $weak );
+    my $file = qr{lib/\Q$letters\E[.]pm};
+    my ($id) = ran( 0, $root, 'run' )->{stdout} =~ /^  ([0-9a-f]{12})  $file:2:26  .*\[Survived\]$/m;
+    ok defined $id, 'the first report shows the survivor' or return;
+    my $saved = 'mutation-report/mutation.json';
+    for my $words (
+        [ 'report', $saved, '--compare', $saved ],
+        [ 'run',    '--undetected' ],
+        [ 'run',    '--mutant', $id ],
+        [ 'run',    "lib/$name.pm" ],
+        [ 'list',   "lib/$name.pm" ],
+        [ 'show',   $id ],
+      )
+    {
+        like ran( 0, $root, @$words )->{stdout}, qr/$id [| ]+$file:2:26 /, "$words->[0] shows the survivor";
+    }
+    ran( 0, $root, 'exec', $id, '--', $^X, '-Ilib', "t/$name.t" );
+};
+
 done_testing;
