@@ -69,7 +69,7 @@ signature_for from_report => ( positional => [Str], returns => Str );
 sub from_report ($text) {
     utf8::upgrade($text);
     return bytes_or_text($text) if $^O eq 'MSWin32';
-    return join q{}, map { /\A\\x(..)\z/ ? chr hex $1 : bytes($_) } split /(\\x[0-9A-F]{2})/, $text;
+    return bytes($text) =~ s/\\x([0-9A-F]{2})/chr hex $1/gre;
 }
 
 signature_for remembered => ( positional => [CodeRef], returns => CodeRef );

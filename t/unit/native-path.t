@@ -128,6 +128,8 @@ subtest 'a name in a report leads back to its native bytes' => sub {
         [ 0,    'caf%c3%a9',  "caf\x{e9}",   'an accented letter in UTF-8' ],
         [ 0,    'a%ff.pm',    'a\xFF.pm',    'a byte outside UTF-8' ],
         [ 0,    '%5cx41%5cx', '\x5Cx41\x',   'a backslash that would read as such a byte' ],
+        [ 0,    '%5cx.t',     '\x.t',        'a short name that starts like such a byte' ],
+        [ 0,    '%ff%5cxe9',  '\xFF\xe9',    'lower-case digits after such a byte' ],
         [ 1252, 'caf%e9',     "caf\x{e9}",   'an accented letter in code page 1252' ],
         [ 932,  '%83%5c.pm',  "\x{30bd}.pm", 'a character that ends in the byte of a backslash' ],
         [ 1252, 'C:%5cx64',   'C:\x64',      'a separator before a directory named x64' ],
