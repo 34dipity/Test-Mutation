@@ -243,10 +243,11 @@ subtest 'evidence separates a missing observer from an untested target' => sub {
 subtest 'an anomaly names its file in characters' => sub {
     require Test::Mutation::Evidence;
     my $path   = "/p/caf\xc3\xa9.pm";
+    my $shown  = Test::Mutation::NativePath::text($path);
     my %detail = (
-        "error\t$path\tfailed" => "/p/caf\x{e9}.pm: failed",
-        "outside\t$path"       => "/p/caf\x{e9}.pm was loaded from outside the copy",
-        "around\t$path"        => "/p/caf\x{e9}.pm was loaded without the hook",
+        "error\t$path\tfailed" => "$shown: failed",
+        "outside\t$path"       => "$shown was loaded from outside the copy",
+        "around\t$path"        => "$shown was loaded without the hook",
     );
     for my $line ( sort keys %detail ) {
         my $record  = Test::Mutation::Record::parse( ["begin\t0\n$line\n"] );
