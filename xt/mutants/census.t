@@ -13,9 +13,10 @@ use Test::Mutation::Host;
 
 my $workers = Test::Mutation::Host::processors()->{count};
 
-sub census_of (@paths) {
-    return Census::summary(
-        Oracle::each_file( \@paths, $workers, sub ($path) { return Census::records( Oracle::file_source($path) ) } ) );
+sub census_of ( $paths, @records ) {
+    my $read =
+      Oracle::each_file( $paths, $workers, sub ($path) { return Census::records( Oracle::file_source($path) ) } );
+    return Census::summary( [ $read->@*, @records ] );
 }
 
 subtest 'the census rejects a construct of real code that the fast gate never reads' => sub {
@@ -29,8 +30,8 @@ subtest 'the census rejects a construct of real code that the fast gate never re
 };
 
 my @files = Library::modules('local/lib/perl5')->@*;
-my $near  = census_of( map { Library::modules($_)->@* } 't/corpus', 't/fixtures', 'lib' );
-my $far   = census_of(@files);
+my $near  = census_of( [ map { Library::modules($_)->@* } 't/corpus', 't/fixtures', 'lib' ], Census::leading_calls() );
+my $far   = census_of( \@files );
 
 note sprintf '%-28s %8d observed, %8d claimed', $_, $far->{observed}{$_}, $far->{claimed}{$_} || 0
   for sort keys $far->{observed}->%*;
@@ -42,8 +43,10 @@ note "$far->{unplaced} tokens stand where PPI does not place them";
 note
   "PPIx::Regexp read $far->{patterns} patterns and fails on $far->{unparsed}, and the analysis counts $far->{dropped} as left out";
 
-is Census::installed_gaps( $far, $near, Census::declined() ), [],
-  'every new construct has a decision and each installed mutant agrees with the declined table';
+subtest 'every construct of the installed modules has a mutant or a reason' => sub {
+    is Census::installed_gaps( $far, $near, Census::declined() ), [],
+      'every new construct has a decision and each installed mutant agrees with the declined table';
+};
 Gate::findings( 'mutants-statements-installed',
     [ map { "no mutant touches a statement of the class $_" } Census::bare_classes($far)->@* ] );
 Gate::findings(
