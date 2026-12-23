@@ -506,7 +506,8 @@ subtest 'temporary creates a new directory for its caller alone' => sub {
             push @reasons, "$^E";
         }
     }
-    is $error, [ 'environment', 'directory-uncreatable', in_set( map { "cannot create $last_path: $_" } @reasons ) ],
+    my @sentences = map { Test::Mutation::NativePath::text("cannot create $last_path: $_") } @reasons;
+    is $error, [ 'environment', 'directory-uncreatable', in_set(@sentences) ],
       'the error names the directory whose creation produced the reported system error';
 };
 
