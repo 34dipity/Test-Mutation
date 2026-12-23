@@ -235,6 +235,7 @@ sub _keep_hook_first {
 sub _include_directories {
     my $dir = $STATE{record_dir};
     return unless defined $dir;
+    local $STATE{includes} = 0;
     my @new;
     for my $entry (@INC) {
         next if ref $entry;
