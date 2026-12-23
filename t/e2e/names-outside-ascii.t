@@ -1,10 +1,13 @@
 use v5.36;
 use Test2::V0;
+use Encode     ();
 use File::Temp ();
 use lib 't/e2e/lib', 't/lib';
 use Fixture qw(ran run_fixture statuses write_file);
+use Test::Mutation::NativePath;
 
-my $name = "caf\xc3\xa9";
+my $name    = "caf\xc3\xa9";
+my $letters = Encode::encode_utf8( Test::Mutation::NativePath::text($name) );
 
 sub project (%files) {
     my $root = File::Temp::tempdir( CLEANUP => 1 );
@@ -31,7 +34,7 @@ subtest 'the configuration file names the directories of a project' => sub {
     write_file( "$root/lib/$name/Cafe.pm", "package Cafe;\nsub twice { return \$_[0] * 2 }\n1;\n" );
     write_file( "$root/t/twice.t",         "use Test::More tests => 1;\nuse Cafe;\nis Cafe::twice(3), 6, 'twice';\n" );
     write_file( "$root/mutation.toml",
-        qq{lib = ["lib/$name"]\nreport-dir = "out-$name"\ncache-dir = "kept-$name"\nformat = ["json"]\n} );
+        qq{lib = ["lib/$letters"]\nreport-dir = "out-$letters"\ncache-dir = "kept-$letters"\nformat = ["json"]\n} );
     ran( 0, $root, 'run' ) for 1 .. 2;
     is [ map { -d "$root/$_-$name" ? 1 : 0 } qw(out kept) ], [ 1, 1 ], 'the reports and the cache are in the project';
     opendir my $entries, $parent or die "open $parent: $!";
