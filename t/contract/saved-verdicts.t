@@ -26,13 +26,15 @@ sub saved_report ( $status, @mutants ) {
 
 my $full   = saved_report( 'Killed',   $selected->mutants->@* );
 my $narrow = saved_report( 'Survived', $recent );
-my $json   = Test::Mutation::Report::Json::render( $full, high => 80, low => 60 );
-write_file( "$directory/mutation.json", $json );
+subtest 'the earlier report records the full source selection' => sub {
+    my $json = Test::Mutation::Report::Json::render( $full, high => 80, low => 60 );
+    write_file( "$directory/mutation.json", Encode::encode( 'UTF-8', $json ) );
+    utime 1, 1, "$directory/mutation.json" or die "date the earlier report: $!";
+    is scalar Test::Mutation::Report::Json::parse($json)->entries->@*, scalar $selected->mutants->@*,
+      'each selected mutant has an entry';
+};
 write_file( "$directory/mutation.html",
     Encode::encode( 'UTF-8', Test::Mutation::Report::Html::render( $narrow, high => 80, low => 60 ) ) );
-utime 1, 1, "$directory/mutation.json" or die "date the earlier report: $!";
-is scalar Test::Mutation::Report::Json::parse($json)->entries->@*, scalar $selected->mutants->@*,
-  'the earlier report records the full source selection';
 my $parse = \&Test::Mutation::Report::Json::parse;
 
 sub observed (@arguments) {
