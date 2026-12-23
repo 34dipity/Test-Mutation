@@ -18,6 +18,7 @@ Revision history for Test-Mutation
     - List the mutants and the reasons for refused changes with `mutation list`, without running a test.
     - With `mutation show`, read a mutant's diff, the reason for its last verdict, the tests that reach it, and the command that measures it again.
     - With `mutation exec`, run a command such as a single test while one mutant is active.
+    - Measure from Perl with `Test::Mutation::run`, and assert a score in a test with `mutation_score_ok`.
     - Apply the same score threshold to runs, merged shards, and Perl assertions, and pass it only when the score meets it with every timeout counted as undetected.
     - After adding a test, use `mutation run --undetected` to recheck surviving and uncovered mutants.
     - Cover the lines changed since a Git revision with `--since`, whatever the diff settings and file names.
@@ -31,4 +32,5 @@ Revision history for Test-Mutation
     - Print a saved report as Markdown or SARIF with `mutation report`, and compare it with an earlier one through `--compare`.
     - Write the events of a run as JSON Lines with `--events`.
     - Measure a project on GitHub Actions with the action of the repository P4suta/Test-Mutation.
+    - Print every mutator with `mutation mutators`, and every setting and its default with `mutation settings`.
     - Read the command, configuration, diagnostic, and mutator reference with perldoc mutation.
