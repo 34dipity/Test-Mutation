@@ -1,6 +1,7 @@
 use v5.36;
 use Test2::V0;
 use Cwd                   ();
+use Encode                ();
 use Errno                 ();
 use Fcntl                 ();
 use File::Path            ();
@@ -84,6 +85,7 @@ use Test::Mutation::Git;
 use Test::Mutation::Merge;
 use Test::Mutation::Message;
 use Test::Mutation::Mutator::Catalog;
+use Test::Mutation::NativePath;
 use Test::Mutation::Pool;
 use Test::Mutation::Record;
 use Test::Mutation::Report::Json;
@@ -752,7 +754,7 @@ subtest 'run and exec report the workspace retained after an unverified lease' =
               : ( [ 'exec', $exec_id, '--keep-work', '--', $^X, '-e', 'exit 0' ], 125 );
             my $result = World::observe( $arguments, cwd => $project );
             is $result->{exit}, $exit, "$command returns its status for a tool failure";
-            $diagnostic = $result->{stderr};
+            $diagnostic = Encode::decode_utf8( $result->{stderr} );
         }
         opendir my $entries, $temporary or die "read temporary directory: $!";
         my @retained = grep { /\Amutation-/ } readdir $entries;
@@ -760,8 +762,9 @@ subtest 'run and exec report the workspace retained after an unverified lease' =
         is scalar @retained, 1, "$command preserves exactly one workspace";
         next if @retained != 1;
         my $retained = "$temporary/$retained[0]";
+        my $shown    = Test::Mutation::NativePath::text($retained);
         is \@checked, ["$retained/processes"], 'the release decision uses the original lease check once';
-        like $diagnostic, qr/\Q$retained\E/, "$command identifies the retained directory";
+        like $diagnostic, qr/\Q$shown\E/, "$command identifies the retained directory";
         my $marker = $command eq 'exec' ? 'kept' : 'owner';
         ok -f "$retained/$marker", "$command preserves the requested retention policy";
     }
