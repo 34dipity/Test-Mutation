@@ -227,7 +227,8 @@ subtest 'a timeout waits for a later test to decide' => sub {
 };
 
 subtest 'a sentence about a test shows the letters of its name' => sub {
-    my $test = "t/caf\xc3\xa9.t";
+    my $test  = "t/caf\xc3\xa9.t";
+    my $shown = Test::Mutation::NativePath::text($test);
     for my $case (
         [ 'failed',                             result   => 'fail' ],
         [ 'loaded the target without the hook', bypassed => 1 ],
@@ -237,7 +238,7 @@ subtest 'a sentence about a test shows the letters of its name' => sub {
     {
         my ( $words, %fields ) = @$case;
         my $state = Test::Mutation::Verdict::conclude( folded( outcome( test => $test, %fields ) ) );
-        is [ $state->@{qw(by detail)} ], [ $test, "t/caf\x{e9}.t $words" ], $words;
+        is [ $state->@{qw(by detail)} ], [ $test, "$shown $words" ], $words;
     }
 };
 
