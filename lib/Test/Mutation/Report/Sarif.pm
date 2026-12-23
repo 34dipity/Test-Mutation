@@ -3,7 +3,7 @@ use v5.36;
 use Cpanel::JSON::XS ();
 use Encode           ();
 use JSON::PP         ();
-use List::Util      qw(uniqstr);
+use List::Util       qw(uniqstr);
 use Types::Standard  qw(ArrayRef InstanceOf Maybe Str);
 use Type::Params     qw(signature_for);
 use Test::Mutation::Mutant::Fingerprint;

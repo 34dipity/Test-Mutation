@@ -79,7 +79,7 @@ my @DECLINED = (
     [
         'a function of a value has no counterpart that takes the same operands, and the mutants of its operands measure it'
           => map { "word $_" }
-          qw(each fc glob gmtime localtime log lstat ord prototype quotemeta rand readdir readlink sqrt stat tell telldir)
+          qw(chr each fc glob gmtime hex localtime log lstat ord prototype quotemeta rand readdir readlink sqrt stat tell telldir)
     ],
 
     # The profile slice of the plan brings the mutators of these constructs, and the census then refuses each reason here.

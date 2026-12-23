@@ -498,6 +498,7 @@ sub _file_layer ( $root, $name ) {
       if !defined $data;
     my %entries;
     my $shown = Test::Mutation::NativePath::text($name);
+
     for my $key ( sort keys $data->%* ) {
         my ( $value, $setting, $spelled ) = ( $data->{$key}, $BY_NAME{$key}, "$shown: $key" );
         Test::Mutation::Error::raise( 'config-section',  file    => $name,    section => $key ) if ref $value eq 'HASH';
