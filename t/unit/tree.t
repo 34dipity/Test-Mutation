@@ -12,6 +12,7 @@ use Bounded;
 use Capability;
 use FixtureProcess qw(deliver_signal);
 use Raised;
+use Test::Mutation::NativePath;
 use Test::Mutation::Signals;
 use Test::Mutation::Tree;
 
@@ -470,7 +471,10 @@ subtest 'make creates a directory with every parent that it lacks' => sub {
         ok -d $leaf, 'the concurrently created leaf is available to the caller';
     }
     is Raised::error( sub { Test::Mutation::Tree::make("$root/plain.txt/below") } ),
-      [ 'environment', 'directory-uncreatable', "cannot create $root/plain.txt: File exists" ],
+      [
+        'environment', 'directory-uncreatable',
+        Test::Mutation::NativePath::text("cannot create $root/plain.txt: File exists")
+      ],
       'a file in the way is named with the reason of the system';
 };
 
