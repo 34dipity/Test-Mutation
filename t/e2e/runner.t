@@ -626,8 +626,9 @@ subtest 'a comparison with the version of Perl follows the interpreter of the te
       )
     {
         my $error = dies { $boundary->( perl => $bad ) };
+        my $shown = Test::Mutation::NativePath::text($bad);
         is $error->id, 'interpreter-invalid', 'a missing, failing, or unrecognized interpreter stops selection';
-        like $error->message, qr/\Q$bad\E/, 'the diagnostic names the interpreter';
+        like $error->message, qr/\Q$shown\E/, 'the diagnostic names the interpreter';
     }
 };
 
