@@ -1,14 +1,20 @@
 use v5.36;
+use Encode ();
 use Test2::V0;
-use lib 't/contract/lib';
+use lib 't/contract/lib', 't/lib';
+use PhysicalPath;
 use Samples;
+use World;
 use Test::Mutation::NativePath;
 use Test::Mutation::Report::GitHub;
 use Test::Mutation::Report::Html;
 use Test::Mutation::Report::Json;
 use Test::Mutation::Report::Markdown;
+use Test::Mutation::Report::Patch;
 use Test::Mutation::Report::Results;
 use Test::Mutation::Report::Terminal;
+use Test::Mutation::Runner;
+use Test::Mutation::Source;
 
 my $ascii   = 'cafe';
 my $native  = "caf\xc3\xa9";
@@ -80,6 +86,31 @@ subtest 'the report files' => sub {
         shows_the_letters( "the $form report of a measurement",         \&measured, $render{$form} );
         shows_the_letters( "the $form report of a failed original run", \&failed,   $render{$form} );
     }
+};
+
+sub printed ( $result, @words ) {
+    my $directory = PhysicalPath::temporary();
+    my $summary   = "$directory/summary.md";
+    no warnings 'redefine';
+    local *Test::Mutation::Runner::run = sub { return $result };
+    my $run     = World::observe( \@words, cwd => $directory, env => { GITHUB_STEP_SUMMARY => $summary } );
+    my $written = -e $summary ? Test::Mutation::Source::read_bytes($summary) : q{};
+    return Encode::decode( 'UTF-8', $run->{stdout} . $run->{stderr} . $written );
+}
+
+subtest 'the lines of a command' => sub {
+    my $run = sub ($result) {
+        my $reports = 'reports-' . $result->root =~ s{\A/project/}{}r;
+        return printed( $result, 'run', '--github', '--format', 'json', '--report-dir', $reports );
+    };
+    my $baseline = sub ($result) { return printed( $result, 'baseline' ) };
+    my $patch    = sub ($result) {
+        my $mutant = $result->entries->[0]{mutant};
+        return Test::Mutation::Report::Patch::render( text => $result->sources->{ $mutant->path }, mutant => $mutant );
+    };
+    shows_the_letters( 'a measurement',         \&measured, $run );
+    shows_the_letters( 'a failed original run', \&failed,   $baseline );
+    shows_the_letters( 'a patch',               \&measured, $patch );
 };
 
 sub names ($result) {
