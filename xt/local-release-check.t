@@ -446,14 +446,14 @@ SH
       'a failure still reports the output of every interpreter';
 };
 
-subtest 'the quoted temporary directory holds a space and an apostrophe' => sub {
+subtest 'the quoted temporary directory holds a space, an apostrophe, and a letter outside ASCII' => sub {
     my $wrapper = Cwd::abs_path('xt/bin') . '/run-in-quoted-temporary-directory';
     my $base    = PhysicalPath::temporary();
     local $ENV{TMPDIR} = $base;
     open my $child, q{-|}, 'sh', $wrapper, $^X, '-e', 'print $ENV{TMPDIR}' or die "run the wrapper: $!";
     my $named = do { local $/ = undef; readline $child };
     close $child or die "the wrapper failed: $?";
-    is $named, "$base/a space and an apostrophe's",
+    is $named, "$base/the caf\xc3\xa9's directory",
       'the command gets the quoted directory below the temporary directory';
     ok -d $named, 'and the directory exists before the command starts';
     is system( 'sh', $wrapper ) >> 8, 2, 'the wrapper refuses to run without a command';

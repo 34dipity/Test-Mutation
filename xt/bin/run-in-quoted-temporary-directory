@@ -7,7 +7,7 @@ if [ "$#" -eq 0 ]; then
 fi
 
 # A user profile can hold a space and an apostrophe, so a test that splits or quotes its temporary directory fails here.
-TMPDIR="${TMPDIR:-/tmp}/a space and an apostrophe's"
+TMPDIR="${TMPDIR:-/tmp}/the café's directory"
 mkdir -p "${TMPDIR}"
 export TMPDIR
 exec "$@"

@@ -73,7 +73,7 @@ sub target {
     my (%case)    = @_;
     my $root      = project();
     my $statement = statement( $case{template}, 'fallback' );
-    my $pragmas  = join q{}, map { "$_\n" } @{ $case{pragmas} || [] };
+    my $pragmas   = join q{}, map { "$_\n" } @{ $case{pragmas} || [] };
     mkdir "$root/fallback" or die "mkdir: $!";
 
     # A replacement of open for every package, which a mock of the file system installs.
