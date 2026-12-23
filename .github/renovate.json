@@ -27,6 +27,15 @@
       "groupSlug": "perl-prerequisites"
     },
     {
+      "description": "GitHub starts no release job while the repository refuses the commit of this action.",
+      "matchManagers": ["github-actions"],
+      "matchDepNames": ["DopplerHQ/secrets-fetch-action"],
+      "automerge": false,
+      "groupName": "Doppler action",
+      "groupSlug": "doppler-action",
+      "prBodyNotes": ["Allow the new commit in the Actions settings of the repository before the merge."]
+    },
+    {
       "description": "Compatibility images track the digest of each tested Perl series.",
       "matchManagers": ["dockerfile"],
       "matchFileNames": ["xt/realworld/Dockerfile"],
