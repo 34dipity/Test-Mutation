@@ -37,7 +37,8 @@ subtest 'a module of the configuration counts once the target loads it' => sub {
         ok $entries{q{.}}, 'the compiler finished recording its inputs';
       SKIP: {
             skip 'the decoder of such a path loads the configuration itself', 1 if $decoded && !$expected;
-            is !!$entries{ 'm' . unpack( 'H*', $module ) }, !!$expected, 'only modules loaded by the target are measured';
+            is !!$entries{ 'm' . unpack( 'H*', $module ) }, !!$expected,
+              'only modules loaded by the target are measured';
         }
     }
 };

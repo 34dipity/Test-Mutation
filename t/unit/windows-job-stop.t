@@ -10,7 +10,15 @@ use Capability;
 Capability::need( 'windows-native', $^O eq 'MSWin32', 'Windows job objects require native Windows' );
 
 my $directory = File::Temp::tempdir( CLEANUP => 1 );
-my $source    = "$directory/job-stop.c";
+my $builder   = ExtUtils::CBuilder->new( quiet => 1 );
+my $empty     = "$directory/empty.c";
+open my $trial, '>', $empty or die "create $empty: $!";
+print {$trial} "int main(void) { return 0; }\n" or die "write $empty: $!";
+close $trial                                    or die "close $empty: $!";
+my $compiled = eval { $builder->compile( source => $empty ) };
+Capability::need( 'toolchain', $compiled, 'the platform compiles no program in its temporary directory' );
+
+my $source = "$directory/job-stop.c";
 open my $file, '>', $source or die "create native stop policy: $!";
 print {$file} <<'C' or die "write native stop policy: $!";
 #define WIN32_LEAN_AND_MEAN
@@ -445,7 +453,6 @@ main(void)
 C
 close $file or die "close native stop policy: $!";
 
-my $builder = ExtUtils::CBuilder->new( quiet => 1 );
 my $object  = $builder->compile( source => $source, include_dirs => [ Cwd::getcwd() ] );
 my $program = $builder->link_executable( objects => $object );
 my $status  = system $program;
