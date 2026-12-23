@@ -4,6 +4,7 @@ use DBI;
 use DBD::SQLite::Constants qw(SQLITE_DENY);
 
 use Cwd        ();
+use Encode     ();
 use Errno      qw(EACCES EBUSY EPERM);
 use File::Temp ();
 use JSON::PP   ();
@@ -12,6 +13,7 @@ use lib 't/lib';
 use BoundedWorkerProtocol qw(await_worker_start run_bounded_workers);
 use Capability;
 use ManualClock;
+use Raised;
 use Test::Mutation::NativePath;
 use Test::Mutation::Settings;
 use Test::Mutation::Source;
@@ -38,6 +40,12 @@ if ( @ARGV && $ARGV[0] eq 'verification' ) {
 
 my $directory = File::Temp::tempdir( CLEANUP => 1 );
 my $database  = "$directory/measurement.sqlite";
+
+sub directly ($path) {
+    my $name = Encode::encode_utf8( Test::Mutation::NativePath::text($path) );
+    return DBI->connect( "dbi:SQLite:dbname=$name", undef, undef, { RaiseError => 1, PrintError => 0 } );
+}
+
 subtest 'only a valid private cache owner can release its directory' => sub {
     my $class = 'Test::Mutation::Store::PrivateDirectory';
     my $path  = "$directory/private-cache";
@@ -102,8 +110,7 @@ subtest 'reusable records can be read before an interrupted migration resumes' =
       { earlier => $record }, 'selection from the JSON fallback requires both a requested identifier and known source';
 };
 
-my $db = DBI->connect( "dbi:SQLite:dbname=$database", undef, undef, { RaiseError => 1, PrintError => 0 } );
-is $db->selectcol_arrayref('SELECT id FROM verdict ORDER BY id'), [qw(first second)],
+is directly($database)->selectcol_arrayref('SELECT id FROM verdict ORDER BY id'), [qw(first second)],
   'the driver persists a separately addressable row for each verdict';
 subtest 'cache paths preserve filename punctuation' => sub {
     my $query   = $^O eq 'MSWin32' ? '&' : '?';
@@ -148,7 +155,7 @@ subtest 'an explicit legacy cache can be named zero' => sub {
 
 subtest 'an unsupported SQLite schema remains an actionable error' => sub {
     my $path       = "$directory/future.sqlite";
-    my $connection = DBI->connect( "dbi:SQLite:dbname=$path", undef, undef, { RaiseError => 1, PrintError => 0 } );
+    my $connection = directly($path);
     $connection->do('PRAGMA user_version = 314');
     like dies { StoredVerdicts::load($path) }, qr/unsupported database schema 314/,
       'the reader reports the version of an existing SQLite database';
