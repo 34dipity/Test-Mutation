@@ -395,7 +395,7 @@ sub _release ( $run, $job ) {
     if ( $changes->@* ) {
         my $restored = Test::Mutation::Try::attempt($restore);
         if ( exists $restored->{error} ) {
-            $job->{restore_error} = "$restored->{error}";
+            $job->{restore_error} = Test::Mutation::NativePath::output("$restored->{error}");
             return;
         }
     }
@@ -1975,7 +1975,8 @@ sub _prepare_in_place_test ( $run, $job, $test ) {
     my $outcome = _unmodified( $run, 'setup-' . ++$run->{sequence}, 0, 1, \@earlier, 'verifications' );
     my ($failed) = grep { !$outcome->{$_}{result}{passed} } @earlier;
     return unless defined $failed;
-    return { reason => 'unstable-test', detail => "$failed failed while preparing the original state for $test" };
+    my $detail = "$failed failed while preparing the original state for $test";
+    return { reason => 'unstable-test', detail => Test::Mutation::NativePath::text($detail) };
 }
 
 sub _confirm_after_restore ( $run, $job, $guard ) {
@@ -1986,8 +1987,9 @@ sub _confirm_after_restore ( $run, $job, $guard ) {
     my $changes  = Test::Mutation::Tree::changes( $guard->{state}, _tree( $run, $guard->{state} ) );
     _restore_changes( $run, $guard, $changes );
     return if $observed->{$test}{result}{passed};
+    my $detail = "$test still fails without a mutant after restoring the project";
     $verdict->@{qw(status reason detail)} =
-      ( 'NoVerdict', 'project-changed', "$test still fails without a mutant after restoring the project" );
+      ( 'NoVerdict', 'project-changed', Test::Mutation::NativePath::text($detail) );
     return;
 }
 
@@ -2413,10 +2415,12 @@ sub _after_test ( $run, $baseline, $task, $result ) {
         syntax       => $job->{syntax},
         invalid_call => $evidence->{unresolved} ? $job->{mutant}->introduced_call->[0] : undef,
     };
+    my $shown = Test::Mutation::NativePath::text( $payload->{test} );
+
     if ( $payload->{conflict} && ( !$evidence->{coverage} || $evidence->{load_failed} ) ) {
         $job->{outcome}{anomaly} = {
             reason => 'conflicting-test',
-            detail => "$payload->{test} passed alone without a confirmed target load after an overlapping failure"
+            detail => "$shown passed alone without a confirmed target load after an overlapping failure"
         };
         return;
     }
@@ -2432,7 +2436,7 @@ sub _after_test ( $run, $baseline, $task, $result ) {
         my $test  = $payload->{test};
         my $proof = $run->{controls}{$test} ||= _verified_reference( $run, $baseline, $test );
         if ( $proof->{unstable} ) {
-            $job->{outcome}{anomaly} = { reason => 'unstable-test', detail => "$test failed without the mutant" };
+            $job->{outcome}{anomaly} = { reason => 'unstable-test', detail => "$shown failed without the mutant" };
         }
         elsif ( defined $proof->{root}
             && ( !defined $job->{starting_tree} || $job->{starting_tree} ne $proof->{root} ) )
@@ -2791,6 +2795,7 @@ sub _finish ( $run, $job ) {
     elsif ( defined $job->{stale} ) {
         ( $status, $reason, $detail ) =
           ( 'NoVerdict', 'build-copy-not-updated', "the build did not update $job->{stale}" );
+        $detail = Test::Mutation::NativePath::text($detail);
     }
     elsif ( length $code ) {
         $run->{code_of_mutant}{ $mutant->id } = $code;

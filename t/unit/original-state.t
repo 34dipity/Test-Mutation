@@ -587,6 +587,48 @@ subtest 'the next test reports a failed setup before an anomaly found in its bas
     }
 };
 
+subtest 'the runner describes a test and a file in characters' => sub {
+    my ( $earlier, $test ) = map { "t/$_-caf\xc3\xa9.t" } qw(a b);
+    my $file = "lib/caf\xc3\xa9.pm";
+    my %job  = ( mutant => $fixture_mutant, tests => [], duration => 0, verdict => Test::Mutation::Verdict::start() );
+    no warnings 'redefine';
+    local *Test::Mutation::Runner::_unmodified = sub {
+        return { map { $_ => { result => { passed => 0 } } } $_[4]->@* };
+    };
+    my $run   = { root => 'working', baseline_changed => 1, setup_tests => [ $earlier, $test ] };
+    my $setup = Test::Mutation::Runner::_prepare_in_place_test( $run, {}, $test );
+    is $setup->{detail}, "t/a-caf\x{e9}.t failed while preparing the original state for t/b-caf\x{e9}.t",
+      'a preparation that failed';
+
+    local *Test::Mutation::Runner::_walk            = sub { return {} };
+    local *Test::Mutation::Runner::_tree            = sub { return {} };
+    local *Test::Mutation::Runner::_restore_changes = sub { return };
+    my $verdict = { status => 'Killed', by => $test };
+    Test::Mutation::Runner::_confirm_after_restore( $run, { verdict => $verdict }, { state => {} } );
+    is $verdict->{detail}, "t/b-caf\x{e9}.t still fails without a mutant after restoring the project",
+      'a failure that the restored project keeps';
+
+    local *Test::Mutation::Runner::_collect = sub { return Test::Mutation::Record::parse( ["begin\t1\n"] ) };
+    my $observed = sub (%payload) {
+        my $job  = {%job};
+        my $task = { payload => { test => $test, job => $job, %payload } };
+        Test::Mutation::Runner::_after_test( $run, {}, $task, { passed => 0, duration => 0 } );
+        return $job->{outcome}{anomaly}{detail};
+    };
+    is $observed->( conflict => 1 ),
+      "t/b-caf\x{e9}.t passed alone without a confirmed target load after an overlapping failure", 'an isolated pass';
+    $run->{controls}{$test} = { unstable => 1 };
+    is $observed->(), "t/b-caf\x{e9}.t failed without the mutant", 'a failure of the original';
+
+    is Test::Mutation::Runner::_finish( {}, { %job, stale => $file } )->{detail},
+      "the build did not update lib/caf\x{e9}.pm", 'a file that the build kept';
+    local *Test::Mutation::Tree::changes = sub { return ["changed $file"] };
+    local *Test::Mutation::Tree::restore = sub { die "no $file\n" };
+    my $job = { copy => { root => 'slot', state => {}, reference => 'original' } };
+    Test::Mutation::Runner::_release( {}, $job );
+    is $job->{restore_error}, "no lib/caf\x{e9}.pm\n", 'a copy that did not return to its state';
+};
+
 subtest 'reusing and finishing a specification removes its disk observation and preserves other jobs' => sub {
     my $work = File::Temp::tempdir( CLEANUP => 1 );
     my $run =
