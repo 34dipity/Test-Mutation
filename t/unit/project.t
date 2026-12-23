@@ -95,7 +95,7 @@ subtest 'a question mark stands for one character of a name' => sub {
     File::Path::make_path("$root/$directory");
     open my $handle, '>', "$root/$directory/Menu.pm" or die "open Menu.pm: $!";
     close $handle or die "close Menu.pm: $!";
-    my $marks =Test::Mutation::NativePath::text($directory) =~ s/[^\x00-\x7f]/?/gr;
+    my $marks = Test::Mutation::NativePath::text($directory) =~ s/[^\x00-\x7f]/?/gr;
     is Test::Mutation::Project::files( $root, ["$marks/*.pm"], [] ), ["$directory/Menu.pm"], 'the files of a project';
     is Test::Mutation::Project::files( $root, ['lib/**'], ["$marks/*"] ), [], 'the files that an exclusion removes';
 };
