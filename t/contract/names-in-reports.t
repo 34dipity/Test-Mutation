@@ -23,8 +23,8 @@ my $native  = "caf\xc3\xa9";
 my $letters = Test::Mutation::NativePath::text($native);
 
 sub measured ($stem) {
-    my %observed = ( test => "t/$stem.t", served => 1, load_failed => 0, bypassed => 0, syntax => undef );
-    my $result   = Samples::result(
+    my %seen = ( test => "t/$stem.t", result => 'fail', served => 1, load_failed => 0, bypassed => 0, syntax => undef );
+    my $result = Samples::result(
         path                    => "lib/$stem.pm",
         test                    => "t/$stem.t",
         statuses                => [qw(Killed Survived NoCoverage Timeout)],
@@ -33,8 +33,8 @@ sub measured ($stem) {
         selection               => { since => "$stem-branch", paths => { "lib/$stem.pm" => [ [ 1, 4 ] ] } },
         unknown_compiler_inputs => ["lib/$stem.pm"],
     );
-    $_->{observations} = [ [ { %observed, result => 'fail' } ] ] for $result->entries->@*;
-    $_->{by}           = $observed{test} for grep { $_->{status} eq 'Timeout' } $result->entries->@*;
+    $_->{observations} = [ [ {%seen} ] ] for $result->entries->@*;
+    $_->{by}           = $seen{test}     for grep { $_->{status} eq 'Timeout' } $result->entries->@*;
     return $result;
 }
 
@@ -51,12 +51,14 @@ sub shows_the_letters ( $name, $make, $render ) {
 }
 
 subtest 'the rows that several reports share' => sub {
+    my $of_entry = sub ($entry) {
+        return Test::Mutation::Report::Results::heading( $entry->{mutant} ),
+          Test::Mutation::Report::Results::explanation($entry)->@*;
+    };
     my $rows = sub ($result) {
-        my @entries = $result->entries->@*;
         return join "\n", Test::Mutation::Report::Results::overview($result)->@*,
           ( map { $_->{cells}->@* } Test::Mutation::Report::Results::files($result)->@* ),
-          ( map { Test::Mutation::Report::Results::heading( $_->{mutant} ) } @entries ),
-          ( map { Test::Mutation::Report::Results::explanation($_)->@* } @entries ),
+          ( map { $of_entry->($_) } $result->entries->@* ),
           Test::Mutation::Report::Results::caveats($result)->@*;
     };
     shows_the_letters( 'a measurement',         \&measured, $rows );
