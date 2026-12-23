@@ -2,6 +2,7 @@ use v5.36;
 use Test2::V0;
 use Config;
 use Cwd              ();
+use Encode           ();
 use File::Copy       ();
 use File::Temp       ();
 use IO::Socket::UNIX ();
@@ -53,7 +54,8 @@ subtest 'inspection skips pending entries without hiding later measurements' => 
     {
         my ( $label, $entries ) = @$case;
         my $prior = Test::Mutation::Result->new( $whole->%*, entries => $entries, finished => 123 );
-        write_file( "$history/mutation.json", Test::Mutation::Report::Json::render( $prior, high => 80, low => 60 ) );
+        my $text  = Test::Mutation::Report::Json::render( $prior, high => 80, low => 60 );
+        write_file( "$history/mutation.json", Encode::encode_utf8($text) );
         my $listed = ran( 0, $project, 'list', '--no-cache', '--report-dir', $history );
         like $listed->{stdout}, qr/^\Q$id\E .* \[Survived\] 1970-01-01T00:02:03Z$/m,
           "list retains a usable result $label";
