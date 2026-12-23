@@ -35,13 +35,16 @@ subtest 'only a protected main dispatch can read the independent credentials' =>
 };
 
 subtest 'the publishing credential is limited to the read-only adapter' => sub {
-    my @steps = $called->{jobs}{cpan}{steps}->@*;
-    my ($compile) = grep { ( $_->{run} || q{} ) =~ /rustc/ } @steps;
-    like $compile->{run}, qr{xt/release-publish/pause[.]rs}, 'compile the trusted adapter';
+    my @steps       = $called->{jobs}{cpan}{steps}->@*;
+    my @publication = $yaml->load_file('.github/workflows/publish-cpan.yml')->{jobs}{publish}{steps}->@*;
+    my ( $compile, $published ) = grep { ( $_->{run} || q{} ) =~ /rustc/ } @steps, @publication;
+    is $compile->{run}, $published->{run}, 'the rehearsal compiles every command of the publication';
     ok !exists $compile->{env}, 'the compiler does not receive a publishing credential';
+    my ( $fetch, $delivery ) = grep { ( $_->{uses} || q{} ) =~ /secrets-fetch-action/ } @steps, @publication;
+    is $fetch->{with}, $delivery->{with}, 'the rehearsal reads the token as the publication does';
     my $check = $steps[-1];
     is $check->{env}{PAUSE_TOKEN}, q{${{ steps.doppler.outputs.PAUSE_TOKEN }}}, 'the last step receives the token';
-    like $check->{run}, qr{\A"?\$RUNNER_TEMP/pause"? preflight\s*\z}, 'the credential command has no archive operand';
+    is $check->{run},              'pause preflight', 'the credential command has no archive operand';
 };
 
 subtest 'the installation check rejects another repository or a broader token' => sub {
