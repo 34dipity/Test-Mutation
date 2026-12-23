@@ -26,6 +26,9 @@ mise run mutation -- --since origin/main
 Name a file, or a file with lines such as `lib/Test/Mutation/Pool.pm:100-140`, to measure its mutants instead.
 The release check rejects the report of such a selection.
 
+Run `mise run discover-mutants` after a change to a mutator, the reasons in `Test::Mutation::Mutator::Declined`, or the corpus.
+The task reads the installed modules, which `mise run check-ci` leaves out.
+
 Set `TEST_MUTATION_WINDOWS_COMMAND` to a shell command that copies the current Git checkout to a new directory on a Windows machine and runs its arguments there.
 Then run `mise run check-on-windows`, which tests the committed source and installs its archive on that machine.
 The check runs the code of the branch with the rights of the account on that machine, so review the branch first.

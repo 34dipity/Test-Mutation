@@ -5,6 +5,7 @@ use PPI::Singletons ();
 use PPIx::Regexp;
 use Oracle;
 use Test::Mutation::Mutator::Declined;
+use Test::Mutation::Syntax::Precedence;
 
 # The census of the constructs of a corpus.
 # PPI reads each file apart from the analysis of the tool, and every significant token gets the key of its construct.
@@ -27,6 +28,16 @@ my %PATTERN = map { ( "PPI::Token::$_" => 1 ) } qw(Regexp::Match Regexp::Substit
 # The constructs that no mutator changes, each with its reason, as the product declares them beside its catalog.
 sub declined () {
     return Test::Mutation::Mutator::Declined::reasons();
+}
+
+sub leading_calls () {
+    my @prefixes = map { $_->{prefix}->@* } Test::Mutation::Syntax::Precedence::levels()->@*;
+    my @calls    = (
+        ( map { "$_ \$_[0]" } grep { /\A[a-z]/ } @prefixes ),
+        ( grep { /\A[a-z]/ } Test::Mutation::Syntax::Precedence::terms()->@* ),
+    );
+    my $source = Oracle::text_source( 'calls', join q{}, map { "sub f { $_ }\n" } @calls );
+    return map { [ 'calls', $_->@* ] } records($source);
 }
 
 sub _is ( $element, $class, @contents ) {
