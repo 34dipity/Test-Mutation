@@ -303,8 +303,7 @@ sub _files ( $config, $root, $name, $matches ) {
                 $paths = Test::Mutation::Project::files( $root, [$pattern], [] );
             }
             else {
-                my $exclude_pattern = Test::Mutation::Project::pattern_regex($pattern);
-                $paths = [ sort grep { /$exclude_pattern/ } keys %found ];
+                $paths = Test::Mutation::Project::matching( $pattern, [ sort keys %found ] );
             }
             if ( exists $config->specified->{$setting} ) {
                 Test::Mutation::Error::raise(
@@ -429,8 +428,7 @@ sub _entries ( $config, $root, $files ) {
     Test::Mutation::Error::raise( 'mutator-unknown', names => join q{, }, @unknown ) if @unknown;
     for my $entry (@entries) {
         my $pattern = $entry->{pattern};
-        my $regex   = Test::Mutation::Project::pattern_regex($pattern);
-        my @named   = grep { /$regex/ } @$files;
+        my @named   = Test::Mutation::Project::matching( $pattern, $files )->@*;
         push @named, Test::Mutation::Project::files( $root, [$pattern], [] )->@*
           if _files_chosen_after_entries($config);
         Test::Mutation::Error::raise(
