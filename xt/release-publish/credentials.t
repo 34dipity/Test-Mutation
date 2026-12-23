@@ -1,41 +1,50 @@
 use v5.36;
 use Test2::V0;
-use File::Glob       ();
-use CPAN::Meta::YAML ();
-use File::Temp       ();
-use YAML::PP         ();
+use File::Glob ();
+use File::Temp ();
+use YAML::PP   ();
 use lib 't/lib', 't/e2e/lib';
 use Fixture qw(write_file);
 use Gate;
 
-my $workflow = CPAN::Meta::YAML->read('.github/workflows/release-credentials.yml')->[0];
+my $yaml     = YAML::PP->new( schema => ['Failsafe'] );
+my $workflow = $yaml->load_file('.github/workflows/release-credentials.yml');
 my $jobs     = $workflow->{jobs};
+my $called   = $yaml->load_file('.github/workflows/check-cpan-credential.yml');
 
 subtest 'only a protected main dispatch can read the independent credentials' => sub {
     is $workflow->{concurrency}{group}, 'release-credentials',  'concurrent credential checks share a queue';
     is $workflow->{concurrency}{'cancel-in-progress'}, 'false', 'a later dispatch allows the running checks to finish';
-    is [ sort keys %{ $workflow->{on} } ],             ['workflow_dispatch'],     'only a manual dispatch';
-    is [ sort keys %$jobs ],                           [qw(cpan release-please)], 'one job per credential';
+    is [ sort keys %{ $workflow->{on} } ], ['workflow_dispatch'],     'only a manual dispatch';
+    is [ sort keys %$jobs ],               [qw(cpan release-please)], 'one job per credential';
+    is [ sort keys %{ $called->{on} } ],   ['workflow_call'],         'the called check has no trigger of its own';
+    is $jobs->{cpan}{uses}, './.github/workflows/check-cpan-credential.yml',
+      'the rehearsal passes the token to a called workflow, as the publication does';
+    my %reader = ( 'release-please' => $jobs->{'release-please'}, cpan => $called->{jobs}{cpan} );
     for my $name ( sort keys %$jobs ) {
         my $job = $jobs->{$name};
-        is $job->{environment}, $name, 'the credential belongs to its environment';
         ok !exists $job->{needs}, 'a missing credential leaves the other check available';
         like $job->{if}, qr/github[.]ref == 'refs\/heads\/main'/, 'only main';
         like $job->{if}, qr/github[.]ref_protected/,              'the ref must have protection';
-        my ($fetch) = grep { ( $_->{uses} || q{} ) =~ m{\ADopplerHQ/secrets-fetch-action\@}i } @{ $job->{steps} };
+        is $reader{$name}{environment}, $name, 'the credential belongs to its environment';
+        my ($fetch) =
+          grep { ( $_->{uses} || q{} ) =~ m{\ADopplerHQ/secrets-fetch-action\@}i } @{ $reader{$name}{steps} };
         is $fetch->{with}{'doppler-token'},   q{${{ secrets.DOPPLER_TOKEN }}}, 'only the config service token';
         is $fetch->{with}{'inject-env-vars'}, 'false', 'secrets are limited to their consuming step';
     }
 };
 
 subtest 'the publishing credential is limited to the read-only adapter' => sub {
-    my @steps = $jobs->{cpan}{steps}->@*;
-    my ($compile) = grep { ( $_->{run} || q{} ) =~ /rustc/ } @steps;
-    like $compile->{run}, qr{xt/release-publish/pause[.]rs}, 'compile the trusted adapter';
+    my @steps       = $called->{jobs}{cpan}{steps}->@*;
+    my @publication = $yaml->load_file('.github/workflows/publish-cpan.yml')->{jobs}{publish}{steps}->@*;
+    my ( $compile, $published ) = grep { ( $_->{run} || q{} ) =~ /rustc/ } @steps, @publication;
+    is $compile->{run}, $published->{run}, 'the rehearsal compiles every command of the publication';
     ok !exists $compile->{env}, 'the compiler does not receive a publishing credential';
+    my ( $fetch, $delivery ) = grep { ( $_->{uses} || q{} ) =~ /secrets-fetch-action/ } @steps, @publication;
+    is $fetch->{with}, $delivery->{with}, 'the rehearsal reads the token as the publication does';
     my $check = $steps[-1];
     is $check->{env}{PAUSE_TOKEN}, q{${{ steps.doppler.outputs.PAUSE_TOKEN }}}, 'the last step receives the token';
-    like $check->{run}, qr{\A"?\$RUNNER_TEMP/pause"? preflight\s*\z}, 'the credential command has no archive operand';
+    is $check->{run},              'pause preflight', 'the credential command has no archive operand';
 };
 
 subtest 'the installation check rejects another repository or a broader token' => sub {

@@ -2,6 +2,7 @@ use v5.36;
 use Test2::V0;
 use YAML::PP   ();
 use File::Temp ();
+use JSON::PP   ();
 use lib 't/lib';
 use Gate;
 
@@ -73,11 +74,9 @@ subtest 'the release call verifies the selected source without a publication cre
     is $gate->{uses}, './.github/workflows/release-gate.yml', 'the full repository release gate checks the candidate';
     is $gate->{with}{source_sha}, '${{ inputs.source_sha }}', 'verification checks the requested commit';
     is $gate->{with}{version},    '${{ inputs.version }}',    'verification checks the selected Perl version';
-    is $gate->{permissions}, { actions => 'read', contents => 'read', statuses => 'read' },
-      'the publication caller grants read access to artifacts, commits and local statuses';
-    my $proposal = YAML::PP->new( schema => ['Failsafe'] )->load_file('.github/workflows/release-please.yml');
-    is $proposal->{jobs}{publish}{permissions}{statuses}, 'read',
-      'the upstream reusable workflow grants access to local statuses';
+    is $gate->{permissions},
+      { actions => 'read', contents => 'read', 'pull-requests' => 'read', statuses => 'read' },
+      'the publication caller grants read access to artifacts, commits, proposals and local statuses';
     ok !exists $gate->{secrets}, 'candidate execution receives no environment credential';
     like $gate->{if}, qr{github[.]ref == 'refs/heads/main'}, 'the trusted workflow runs from main';
     like $gate->{if}, qr{github[.]ref_protected},            'publication requires branch protection';
@@ -91,13 +90,30 @@ subtest 'a merged release proposal passes the pull request checks before its tag
     my $checks = $jobs->{checks} || {};
     is $checks->{uses},      './.github/workflows/check.yml', 'the proposal workflow calls the pull request checks';
     is $checks->{with}{ref}, '${{ github.sha }}',             'the checks read the merged release commit';
-    like $checks->{if}, qr{github[.]event[.]pull_request[.]merged}, 'only a merged proposal runs the checks';
+    is $checks->{if},        q{needs.proposal.outputs.number != ''}, 'only a merged proposal runs the checks';
     my $prepare = $jobs->{prepare};
-    is $prepare->{needs}, 'checks', 'the tag and draft wait for the checks';
-    like $prepare->{if}, qr{!cancelled[(][)]}, 'a skipped check leaves the proposal update to its condition';
-    like $prepare->{if}, qr{needs[.]checks[.]result == 'success' &&}, 'a merged proposal needs passing checks';
-    like $prepare->{if}, qr{github[.]event_name != 'pull_request' && needs[.]checks[.]result == 'skipped'},
-      'a push to main updates the proposal without the checks';
+    is $prepare->{needs}, [qw(proposal checks)], 'the tag and draft wait for the checks';
+    like $prepare->{if}, qr{needs[.]proposal[.]outputs[.]number == '' [|][|] needs[.]checks[.]result == 'success'},
+      'a merged proposal needs passing checks, and any other push only updates the proposal';
+};
+
+subtest 'an update of the secret provider waits until the repository admits its commit' => sub {
+    my ($action) = $steps{credential}{uses} =~ m{\A([^@]+)@};
+    my $updates  = JSON::PP::decode_json( read_text('.github/renovate.json') );
+    my @rules    = grep { join( q{,}, @{ $_->{matchDepNames} || [] } ) eq $action } $updates->{packageRules}->@*;
+    is \@rules, [
+        hash {
+            field description   => T();
+            field matchManagers => ['github-actions'];
+            field matchDepNames => [$action];
+            field automerge     => F();
+            field groupName     => T();
+            field groupSlug     => T();
+            field prBodyNotes   => [ match qr/commit/ ];
+            end;
+        },
+      ],
+      'every update waits for a person, apart from the updates that merge by themselves';
 };
 
 subtest 'publication rejects a mismatched source or distribution artifact' => sub {

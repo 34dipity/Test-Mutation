@@ -5,26 +5,31 @@ const { prepare, githubService } = require("./run.cjs");
 const good = "a".repeat(40);
 test("an ordinary push and a manual request on main only prepare proposals", async () => {
 	let proposals = 0,
-		releases = 0;
+		waiting = [];
+	const calls = [];
 	const manifest = {
 		createPullRequests: async () => {
+			calls.push("update the proposals");
 			proposals++;
 		},
 		buildReleases: async () => {
-			releases++;
+			calls.push("read the waiting releases");
+			return waiting;
 		},
 	};
-	for (const kind of ["push", "workflow_dispatch"]) {
-		assert.equal(
-			await prepare(
-				{ name: kind, ref: "refs/heads/main", source: good },
-				manifest,
-			),
-			undefined,
-		);
+	const main = { ref: "refs/heads/main", source: good };
+	for (const name of ["push", "workflow_dispatch"]) {
+		calls.length = 0;
+		waiting = [];
+		assert.equal(await prepare({ name, ...main }, manifest), undefined);
+		assert.deepEqual(calls, [
+			"read the waiting releases",
+			"update the proposals",
+		]);
+		waiting = [{ tag: "v0.1.0" }];
+		assert.equal(await prepare({ name, ...main }, manifest), undefined);
 	}
-	assert.equal(proposals, 2);
-	assert.equal(releases, 0);
+	assert.equal(proposals, 2, "a merged proposal waits for its release");
 	for (const ref of ["refs/heads/work", "refs/tags/v0.1.0"]) {
 		await assert.rejects(
 			prepare({ name: "workflow_dispatch", ref, source: good }, manifest),
@@ -39,6 +44,81 @@ test("an ordinary push and a manual request on main only prepare proposals", asy
 		/event/,
 	);
 	assert.equal(proposals, 2);
+});
+const pull = {
+	number: 66,
+	merged: true,
+	state: "closed",
+	merge_commit_sha: good,
+	user: { id: 1234, type: "Bot", login: "release-please[bot]" },
+	head: {
+		ref: "release-please--branches--main",
+		repo: { full_name: "home/distribution" },
+	},
+	base: { ref: "main", repo: { full_name: "home/distribution" } },
+};
+test("the number of a merged proposal selects the pull request whose release the push prepares", async () => {
+	const event = {
+		name: "push",
+		ref: "refs/heads/main",
+		source: good,
+		slug: "release-please",
+		repository: "home/distribution",
+		proposal: "66",
+	};
+	const manifest = {
+		createPullRequests: async () =>
+			assert.fail("a release push prepares no other proposal"),
+	};
+	const service = {
+		pull: async (number) => {
+			assert.equal(number, "66");
+			return pull;
+		},
+		botId: async () => 1234,
+		versions: async () => ["0.1.0", "0.1.1"],
+		tagSha: async () => good,
+		findRelease: async () => ({
+			id: 9,
+			author: { id: 1234, type: "Bot" },
+			tag_name: "v0.1.1",
+			draft: true,
+			prerelease: false,
+			target_commitish: good,
+		}),
+		tagged: async () => {},
+	};
+	assert.deepEqual(await prepare(event, manifest, service), {
+		source_sha: good,
+		tag: "v0.1.1",
+		release_id: "9",
+		version: "0.001001",
+	});
+	const open = { ...service, pull: async () => ({ ...pull, merged: false }) };
+	await assert.rejects(prepare(event, manifest, open), /merged release/);
+});
+test("the GitHub adapter loads the pull request with the number of the proposal", async () => {
+	const octokit = {
+		pulls: {
+			get: async (request) => {
+				assert.deepEqual(request, {
+					owner: "home",
+					repo: "distribution",
+					pull_number: "66",
+				});
+				return { data: pull };
+			},
+		},
+	};
+	const service = githubService(
+		{
+			repository: { owner: "home", repo: "distribution" },
+			getGitHubApi: () => ({ octokit }),
+		},
+		{},
+	);
+	assert.equal(typeof service.pull, "function");
+	assert.equal(await service.pull("66"), pull);
 });
 test("the GitHub adapter reads exact parent and candidate manifests, release pages, and lightweight tags", async () => {
 	const old = "b".repeat(40);

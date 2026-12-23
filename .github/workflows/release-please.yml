@@ -3,48 +3,71 @@ name: Release proposal
 on:
   push:
     branches: [main]
-  pull_request:
-    branches: [main]
-    types: [closed]
   workflow_dispatch:
+
+concurrency:
+  group: release-proposal-${{ github.sha }}
+  cancel-in-progress: false
 
 permissions:
   contents: read  # Read the protected proposal controller.
+  pull-requests: read  # SAFETY: The lookup only reads the proposal of a pushed commit.
   statuses: read  # Verify the local release result before creating a tag.
 
 jobs:
+  proposal:
+    name: Find the merged release proposal
+    if: github.ref == 'refs/heads/main' && github.ref_protected == true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      number: ${{ steps.find.outputs.number }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - id: find
+        name: Require a merged proposal for a change of the release version
+        if: ${{ github.event_name == 'push' }}
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ github.sha }}
+        run: |
+          proposal=$(bash xt/bin/find-release-proposal)
+          before=$(git show "$BEFORE_SHA:.release-please-manifest.json" | jq -er '.["."]')
+          version=$(jq -er '.["."]' .release-please-manifest.json)
+          if [[ "$proposal" != none ]]; then
+            printf 'number=%s\n' "${proposal%% *}" >> "$GITHUB_OUTPUT"
+          elif [[ "$version" != "$before" ]]; then
+            echo "The push changes the release version without a merged release proposal." >&2
+            exit 1
+          fi
+
   checks:
     name: Run the pull request checks on the merged proposal
-    if: >-
-      github.event_name == 'pull_request' &&
-      github.ref == 'refs/heads/main' &&
-      github.ref_protected == true &&
-      github.event.pull_request.merged &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.head.ref == 'release-please--branches--main' &&
-      github.event.pull_request.user.type == 'Bot'
+    needs: proposal
+    if: needs.proposal.outputs.number != ''
     uses: './.github/workflows/check.yml'  # zizmor: ignore[self-repository]
     with:
       ref: ${{ github.sha }}
 
   prepare:
     name: Prepare the distribution release
-    needs: checks
+    needs: [proposal, checks]
     if: >-
       !cancelled() &&
       github.ref == 'refs/heads/main' &&
       github.ref_protected == true &&
-      (github.event_name != 'pull_request' && needs.checks.result == 'skipped' ||
-      (needs.checks.result == 'success' &&
-      github.event.pull_request.merged &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.head.ref == 'release-please--branches--main' &&
-      github.event.pull_request.user.type == 'Bot'))
+      needs.proposal.result == 'success' &&
+      (needs.proposal.outputs.number == '' || needs.checks.result == 'success')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: release-please
     concurrency:
-      group: release-please-${{ github.event_name == 'pull_request' && github.sha || 'proposals' }}
+      group: release-please-${{ needs.proposal.outputs.number || 'proposals' }}
       cancel-in-progress: false
     outputs:
       source_sha: ${{ steps.prepare.outputs.source_sha }}
@@ -58,7 +81,7 @@ jobs:
           persist-credentials: false
       - id: local
         name: Require the approved release proposal before creating its tag
-        if: ${{ github.event_name == 'pull_request' }}
+        if: ${{ needs.proposal.outputs.number != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_SHA: ${{ github.sha }}
@@ -87,15 +110,17 @@ jobs:
         run: node xt/release-please/run.cjs
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
+          PROPOSAL_NUMBER: ${{ needs.proposal.outputs.number }}
           RELEASE_APP_SLUG: ${{ steps.app.outputs.app-slug }}
 
   publish:
     name: Publish the verified distribution
     needs: prepare
-    if: github.event_name == 'pull_request' && needs.prepare.outputs.release_id != ''
+    if: needs.prepare.outputs.release_id != ''
     permissions:
       contents: write  # Attach verified assets and publish the draft.
       actions: read  # Read the verified distribution artifact.
+      pull-requests: read  # SAFETY: The release gate only reads the merged proposal.
       statuses: read  # Let the release gate verify local checks.
     # GitHub resolves local reusable workflows at the caller's commit.
     uses: ./.github/workflows/publish-cpan.yml  # zizmor: ignore[self-repository]
@@ -104,3 +129,5 @@ jobs:
       tag: ${{ needs.prepare.outputs.tag }}
       release_id: ${{ needs.prepare.outputs.release_id }}
       version: ${{ needs.prepare.outputs.version }}
+    secrets:
+      DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}

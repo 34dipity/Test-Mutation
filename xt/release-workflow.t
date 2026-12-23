@@ -1,8 +1,8 @@
 use v5.36;
 use Test2::V0;
-use CPAN::Meta::YAML ();
-use ExtUtils::MM     ();
-use JSON::PP         ();
+use ExtUtils::MM ();
+use JSON::PP     ();
+use YAML::PP     ();
 use lib 't/lib', 't/e2e/lib';
 use PhysicalPath;
 use Fixture qw(write_file);
@@ -10,7 +10,7 @@ use Gate;
 use Test::Mutation::Mutator::Catalog ();
 use Test::Mutation::Settings         ();
 
-my $workflow = CPAN::Meta::YAML->read('.github/workflows/release-gate.yml')->[0];
+my $workflow = YAML::PP->new( schema => ['Failsafe'] )->load_file('.github/workflows/release-gate.yml');
 my $jobs     = $workflow->{jobs};
 my $scratch  = PhysicalPath::temporary();
 
@@ -50,8 +50,8 @@ subtest 'the release rejects mutable sources and controllers outside main' => su
 
 subtest 'protected controller code verifies the local status before reading candidate files' => sub {
     my $candidate = $jobs->{candidate};
-    is $candidate->{permissions}, { contents => 'read', statuses => 'read' },
-      'the identity job only reads commits and their statuses';
+    is $candidate->{permissions}, { contents => 'read', 'pull-requests' => 'read', statuses => 'read' },
+      'the identity job only reads commits, their statuses and their proposals';
     my @steps = $candidate->{steps}->@*;
     my ($control) = grep { ( $steps[$_]{with}{path} || q{} ) eq 'controller' } keys @steps;
     my ($check) =
@@ -133,7 +133,7 @@ subtest 'the hosted gate builds and installs the selected distribution' => sub {
 subtest 'the hosted gate leaves every other check to the local release gate' => sub {
     is [ sort keys %$jobs ], [qw(candidate release verified)],
       'three jobs read the local result, build the archive and verify it';
-    is $jobs->{verified}{needs}, '[candidate, release]', 'the local result and the installed archive gate the artifact';
+    is $jobs->{verified}{needs}, [qw(candidate release)], 'the local result and the installation gate the artifact';
     cmp_ok $jobs->{release}{'timeout-minutes'}, '<=', 30, 'a stuck build ends within half an hour';
 };
 
@@ -158,7 +158,9 @@ subtest 'the verified output names one immutable artifact' => sub {
     my $recheck = $verified->{steps}[-1];
     is $recheck->{run}, 'bash controller/xt/bin/verify-local-release-check',
       'a status change during the build can still stop publication';
-    is $verified->{permissions}{statuses}, 'read', 'the artifact verifier reads commit statuses';
+    is $verified->{permissions},
+      { actions => 'read', contents => 'read', 'pull-requests' => 'read', statuses => 'read' },
+      'the artifact verifier only reads artifacts, commits, their statuses and their proposals';
     is $recheck->{env}{REPOSITORY_OWNER_ID}, q{${{ github.repository_owner_id }}},
       'the artifact verifier uses the same account identity';
     is $recheck->{env}{GH_TOKEN}, q{${{ github.token }}}, 'the final check receives a read token';

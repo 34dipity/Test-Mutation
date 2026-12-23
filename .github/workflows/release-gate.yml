@@ -53,6 +53,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read  # Read the protected controller and both Git trees.
+      pull-requests: read  # SAFETY: The verifier only reads the merged proposal.
       statuses: read  # Read the local release result for the selected commit.
     outputs:
       source_sha: ${{ steps.identity.outputs.source_sha }}
@@ -69,7 +70,9 @@ jobs:
         with:
           ref: ${{ github.workflow_sha }}
           path: controller
-          sparse-checkout: xt/bin/verify-local-release-check
+          sparse-checkout: |
+            xt/bin/find-release-proposal
+            xt/bin/verify-local-release-check
           sparse-checkout-cone-mode: false
           persist-credentials: false
       - name: Require local release checks before building
@@ -142,6 +145,7 @@ jobs:
     permissions:
       actions: read # Read the artifact's build run and immutable ID.
       contents: read # Read the controller and candidate commits separately.
+      pull-requests: read  # SAFETY: The verifier only reads the merged proposal.
       statuses: read # Check that the local approval still applies to the artifact.
     outputs:
       source_sha: ${{ needs.candidate.outputs.source_sha }}
