@@ -3,8 +3,9 @@ use Test2::V0;
 use Errno      ();
 use Fcntl      qw(LOCK_SH);
 use File::Temp ();
-use lib 't/contract/lib', 't/e2e/lib';
+use lib 't/contract/lib', 't/e2e/lib', 't/lib';
 use Fixture qw(write_file);
+use Raised;
 use Samples;
 use Test::Mutation::CLI;
 use Test::Mutation::Report::Json;
@@ -52,23 +53,28 @@ is fileno($lock), undef, 'the reader explicitly releases its directory lock';
     }
 }
 
-tie *failed_lock, 'Local::FailingReportLock';
-local *Test::Mutation::Report::Publication::blocking_directory_lock = sub (@) { return \*failed_lock };
-like dies {
-    Test::Mutation::CLI->can('_previous_report')->( $directory, sub ($prior) { return $prior->entries->[0]{status} } );
-}, qr/cannot close \Q$directory\E:/, 'a failed reader lock release reaches the command';
+subtest 'a failed release reaches the command alone and beside another failure' => sub {
+    my $shown    = Raised::printed($directory);
+    my $unclosed = qr/cannot close \Q$shown\E:/;
+    tie *failed_lock, 'Local::FailingReportLock';
+    local *Test::Mutation::Report::Publication::blocking_directory_lock = sub (@) { return \*failed_lock };
+    like dies {
+        Test::Mutation::CLI->can('_previous_report')
+          ->( $directory, sub ($prior) { return $prior->entries->[0]{status} } );
+    }, $unclosed, 'a failed reader lock release reaches the command';
 
-my $primary = dies {
-    Test::Mutation::Error::raise( 'input-malformed', path => 'prior report', reason => 'injected primary' );
+    my $primary = dies {
+        Test::Mutation::Error::raise( 'input-malformed', path => 'prior report', reason => 'injected primary' );
+    };
+    tie *combined_lock, 'Local::FailingReportLock';
+    local *Test::Mutation::Report::Publication::blocking_directory_lock = sub (@) { return \*combined_lock };
+    my $combined = dies {
+        Test::Mutation::CLI->can('_previous_report')->( $directory, sub ($prior) { die $primary } );
+    };
+    isa_ok $combined, ['Test::Mutation::Report::Publication::Failure'];
+    is $combined->outcome, 'Unchanged', 'a failed prior-report read changes no report generation';
+    is $combined->primary, $primary,    'the selector failure remains primary';
+    like $combined->release, $unclosed, 'the release failure remains secondary context';
 };
-tie *combined_lock, 'Local::FailingReportLock';
-local *Test::Mutation::Report::Publication::blocking_directory_lock = sub (@) { return \*combined_lock };
-my $combined = dies {
-    Test::Mutation::CLI->can('_previous_report')->( $directory, sub ($prior) { die $primary } );
-};
-isa_ok $combined, ['Test::Mutation::Report::Publication::Failure'];
-is $combined->outcome, 'Unchanged', 'a failed prior-report read changes no report generation';
-is $combined->primary, $primary,    'the selector failure remains primary';
-like $combined->release, qr/cannot close \Q$directory\E:/, 'the release failure remains secondary context';
 
 done_testing;
