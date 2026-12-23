@@ -1,5 +1,6 @@
 use v5.36;
 use Test2::V0;
+use Cwd               ();
 use DBI               ();
 use File::Spec::Win32 ();
 use File::Temp        ();
@@ -35,14 +36,19 @@ ok !exists $command->{env}{PERL_DL_NONLAZY}, 'a directory whose name ends in bli
 is Test::Mutation::Store::path( $config, 0 ), "Q:\\project\\$name\\measurement.sqlite",
   'the SQLite file is a child of the requested cache directory';
 
-my $version;
-is dies {
-    Test::Mutation::Store::database("$folder/cache-$name.sqlite")->disconnect;
-    my $db = DBI->connect( "dbi:SQLite:uri=file:$folder/cache-\xe3\x82\xbd.sqlite?mode=ro",
-        undef, undef, { RaiseError => 1, PrintError => 0 } );
-    $version = $db->selectrow_array('PRAGMA user_version');
-}, undef, 'SQLite can reopen the cache by its UTF-8 filename';
-is $version, 1, 'the reopened database contains the measurement schema';
+subtest 'SQLite opens a cache with a relative CP932 name by its UTF-8 name' => sub {
+    my $caller = Cwd::getcwd();
+    chdir $folder or die "enter $folder: $!";
+    my $version;
+    is dies {
+        Test::Mutation::Store::database("cache-$name.sqlite")->disconnect;
+        my $db = DBI->connect( "dbi:SQLite:uri=file:cache-\xe3\x82\xbd.sqlite?mode=ro",
+            undef, undef, { RaiseError => 1, PrintError => 0 } );
+        $version = $db->selectrow_array('PRAGMA user_version');
+    }, undef, 'SQLite can reopen the cache by its UTF-8 filename';
+    is $version, 1, 'the reopened database contains the measurement schema';
+    chdir $caller or die "leave $folder: $!";
+};
 
 subtest 'placement stages the mutation beside a source in a CP932 directory' => sub {
     my $slot = "$folder/\xc2$name";
