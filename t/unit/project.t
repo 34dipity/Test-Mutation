@@ -36,6 +36,11 @@ subtest 'patterns' => sub {
     }
 };
 
+subtest 'a pattern keeps the names of a list that it matches' => sub {
+    my $matching = Test::Mutation::Project->can('matching') || sub { return [] };
+    is $matching->( 'lib/*.pm', [qw(lib/B.pm t/a.t lib/A.pm)] ), [qw(lib/B.pm lib/A.pm)], 'in the order of the list';
+};
+
 subtest 'a pattern in characters selects the names that the platform writes in bytes' => sub {
     my ( $letter, $yen ) = ( "lib/Caf\x{e9}/*.pm", "lib/\x{a5}.pm" );
     utf8::upgrade($_) for $letter, $yen;

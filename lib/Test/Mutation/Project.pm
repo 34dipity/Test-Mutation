@@ -29,6 +29,13 @@ sub pattern_regex ($pattern) {
     return qr/\A$regex\z/;
 }
 
+signature_for matching => ( positional => [ Str, ArrayRef [Str] ], returns => ArrayRef [Str] );
+
+sub matching ( $pattern, $names ) {
+    my $regex = pattern_regex($pattern);
+    return [ grep { $_ =~ $regex } @$names ];
+}
+
 sub _native ($pattern) {
     my $name = Test::Mutation::Try::attempt( sub { return Test::Mutation::NativePath::bytes($pattern) } );
     return exists $name->{value} ? $name->{value} : q{};
@@ -119,6 +126,12 @@ Compiles a glob pattern to a regular expression that matches a whole relative pa
 C<*> matches within one path segment, C<?> matches one character, and C<**> matches across segments.
 A path holds native bytes, so a pattern in characters takes the bytes that the platform writes for them.
 A pattern that the code page of Windows can't write matches no file.
+
+=head2 matching
+
+    my $tests = Test::Mutation::Project::matching( 't/*.t', $names );
+
+Returns the names that a glob pattern matches, in the order of the list.
 
 =head2 files
 
