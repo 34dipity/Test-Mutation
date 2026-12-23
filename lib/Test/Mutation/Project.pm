@@ -10,7 +10,6 @@ use Test::Mutation::Tree;
 
 our $VERSION = '0.001';
 
-my $BEYOND_UNICODE  = 0x110000;
 my %SKIPPED_AT_ROOT = map { $_ => 1 } qw(local blib _build node_modules);
 
 signature_for matching => ( positional => [ Str, ArrayRef [Str] ], returns => ArrayRef [Str] );
@@ -29,7 +28,8 @@ sub matching ( $pattern, $names ) {
 }
 
 sub _characters ($name) {
-    return Test::Mutation::NativePath::to_report($name) =~ s/\\x([0-9A-F]{2})/chr( $BEYOND_UNICODE + hex $1 )/gre;
+    $name =~ s/\\/\\x5C/g if $^O ne 'MSWin32';
+    return Test::Mutation::NativePath::text($name) =~ s/\\x([0-9A-F]{2})/chr hex "1100$1"/gre;
 }
 
 sub _static_directory ($pattern) {

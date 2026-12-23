@@ -143,7 +143,7 @@ Conditions that weaken the measurement without stopping it, each once and in the
 
 =head2 baseline_failures
 
-The tests that fail in the unmodified run, with their output.
+The tests that fail in the unmodified run, each with the characters of its output and of its errors.
 A test that a limit of the pool ended carries the reason of a timeout for that limit, C<time-limit> or C<output-limit>.
 A run with baseline failures has no entries.
 

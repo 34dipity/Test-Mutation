@@ -133,7 +133,7 @@ The run recorded the lines of its tests.
 
 =item C<baseline_finished>
 
-The unmodified tests ended, and C<failures> lists the ones that failed.
+The unmodified tests ended, and C<failures> lists the names of the ones that failed.
 
 =item C<cache_verification_started>
 

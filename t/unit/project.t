@@ -80,6 +80,8 @@ subtest 'a question mark stands for one character of a name' => sub {
         is matches( 'lib/*??.pm',   "lib/\xe9.pm" ),         0, 'such a byte is one character';
         is matches( 'lib/?x41.pm',  'lib/\x41.pm' ),         1, 'a backslash';
         is matches( "lib/\xe9?.pm", "lib/\xe9\xc3\xa9.pm" ), 1, 'a pattern in bytes names them';
+        is matches( 'lib/\x*.pm',   'lib/\xE9.pm' ),         1, 'a wildcard in a name that spells a byte';
+        is matches( 'lib/\xE9.pm',  "lib/\xe9.pm" ),         0, 'the spelling of a byte is another name';
     }
     {
         local $^O = 'MSWin32';
