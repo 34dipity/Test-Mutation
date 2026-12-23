@@ -102,7 +102,7 @@ SQL
     my %entries;
     for my $row (@$rows) {
         my ( $id, $data, $finished ) = @$row;
-        my $facts = $JSON->decode($data);
+        my $facts = Test::Mutation::Store::with_native_names( $JSON->decode($data) );
         delete $facts->@{qw(lines measured)};
         $entries{$id} = { $facts->%*, mutant => $mutants{$id}, finished => $finished };
     }
@@ -163,7 +163,7 @@ SQL
             my $ranges = $_->{ $row->{path} };
             !$ranges || ( @$ranges && $span && !Test::Mutation::Diff::touches( $ranges, @$span ) )
         } @$filters;
-        push $scope->{selected}->@*, $row;
+        push $scope->{selected}->@*, Test::Mutation::Store::with_native_names($row);
     }
     return $scope;
 }

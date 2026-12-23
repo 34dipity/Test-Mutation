@@ -119,6 +119,28 @@ subtest 'a saved result keeps each fact of its entry' => sub {
       'the reason, the detail and both attempts are there beside the finish time';
 };
 
+subtest 'each saved name returns as native bytes and each sentence as characters' => sub {
+    my $other = Test::Mutation::Settings::of_call( { root => File::Temp::tempdir( CLEANUP => 1 ) } );
+    my ( $path, $test, $sentence ) = ( "lib/caf\xc3\xa9.pm", "t/caf\xc3\xa9.t", "expected \x{3042}" );
+    my $module  = Test::Mutation::Source->from_bytes( path => $path, bytes => $whole->sources->{$file} );
+    my %seen    = ( test => $test, result => 'fail', served => 1, load_failed => 0, bypassed => 0, syntax => undef );
+    my %facts   = ( by => $test, covered_by => [$test], detail => $sentence, observations => [ [ {%seen} ] ] );
+    my @entries = map {
+        { $_->%*, %facts, mutant => Test::Mutation::Mutant->new( $_->{mutant}->%*, path => $path ) }
+    } $whole->entries->@[ 0, 2 ];
+    my %named = ( sources => { $path => $module->text }, entries => \@entries );
+    Test::Mutation::Store::History::record( $other, Test::Mutation::Result->new( $whole->%*, %named ), 1 );
+    my ($gap) = Test::Mutation::Store::History::undetected($other)->@*;
+    is [ $gap->{path}, utf8::is_utf8( $gap->{path} ) ], [ $path, F() ], 'the gap names the file on the disk';
+    my @mutants = map { $_->{mutant} } @entries;
+    my $saved   = Test::Mutation::Store::History::entries( $other, { $path => $module }, \@mutants );
+    my $entry   = $saved->{ $mutants[1]->id };
+    is $entry, { $entries[1]->%*, finished => $whole->finished }, 'the entry keeps each fact';
+    my @names = ( $entry->{by}, $entry->{covered_by}[0], $entry->{observations}[0][0]{test} );
+    is [ map { utf8::is_utf8($_) } $entry->{detail}, @names ], [ T(), F(), F(), F() ],
+      'only the sentence holds characters';
+};
+
 subtest 'each merged mutant uses the latest eligible observation of its own source' => sub {
     my $other   = Test::Mutation::Settings::of_call( { root => File::Temp::tempdir( CLEANUP => 1 ) } );
     my $checked = Samples::result( statuses => [qw(Killed Survived Killed)], finished => 120 );
