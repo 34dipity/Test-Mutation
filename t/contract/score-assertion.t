@@ -74,4 +74,13 @@ subtest 'a root without a physical path is no active project' => sub {
     is \@calls, [$project], 'the assertion measures the project';
 };
 
+subtest 'the assertion stands at the place of its call' => sub {
+    no warnings 'redefine';
+    local *Test::Mutation::Runner::run = sub { return $sample };
+    my $events   = Test2::API::intercept { mutation_score_ok( root => $project ) };
+    my $line     = __LINE__ - 1;
+    my ($failed) = grep { $_->isa('Test2::Event::Ok') } @$events;
+    is $failed->trace->debug, "at $0 line $line", 'a failure names the test file';
+};
+
 done_testing;

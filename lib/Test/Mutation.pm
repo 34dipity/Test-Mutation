@@ -40,6 +40,7 @@ sub mutation_score_ok ($settings) {
     # The command and the library run without the modules of a test file.
     require Test::Builder;
     require Test::Mutation::Report::Terminal;
+    local $Test::Builder::Level = $Test::Builder::Level + 1;
     my $builder = Test::Builder->new;
     my $outer   = defined $ENV{TEST_MUTATION_ROOT} ? Test::Mutation::Tree::physical( $ENV{TEST_MUTATION_ROOT} ) : undef;
     my $own     = Test::Mutation::Tree::physical( $settings{root} );
