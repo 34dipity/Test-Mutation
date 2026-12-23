@@ -101,7 +101,8 @@ async function prepare(event, manifest, service) {
 	if (!["push", "workflow_dispatch"].includes(event.name))
 		throw new Error("Unexpected release workflow event");
 	if (!event.proposal) {
-		await manifest.createPullRequests();
+		const waiting = await manifest.buildReleases();
+		if (waiting.length === 0) await manifest.createPullRequests();
 		return;
 	}
 	const pull = await service.pull(event.proposal);

@@ -5,26 +5,31 @@ const { prepare, githubService } = require("./run.cjs");
 const good = "a".repeat(40);
 test("an ordinary push and a manual request on main only prepare proposals", async () => {
 	let proposals = 0,
-		releases = 0;
+		waiting = [];
+	const calls = [];
 	const manifest = {
 		createPullRequests: async () => {
+			calls.push("update the proposals");
 			proposals++;
 		},
 		buildReleases: async () => {
-			releases++;
+			calls.push("read the waiting releases");
+			return waiting;
 		},
 	};
-	for (const kind of ["push", "workflow_dispatch"]) {
-		assert.equal(
-			await prepare(
-				{ name: kind, ref: "refs/heads/main", source: good },
-				manifest,
-			),
-			undefined,
-		);
+	const main = { ref: "refs/heads/main", source: good };
+	for (const name of ["push", "workflow_dispatch"]) {
+		calls.length = 0;
+		waiting = [];
+		assert.equal(await prepare({ name, ...main }, manifest), undefined);
+		assert.deepEqual(calls, [
+			"read the waiting releases",
+			"update the proposals",
+		]);
+		waiting = [{ tag: "v0.1.0" }];
+		assert.equal(await prepare({ name, ...main }, manifest), undefined);
 	}
-	assert.equal(proposals, 2);
-	assert.equal(releases, 0);
+	assert.equal(proposals, 2, "a merged proposal waits for its release");
 	for (const ref of ["refs/heads/work", "refs/tags/v0.1.0"]) {
 		await assert.rejects(
 			prepare({ name: "workflow_dispatch", ref, source: good }, manifest),
