@@ -1,10 +1,12 @@
 use v5.36;
 use Config;
+use Encode   ();
 use Errno    ();
 use JSON::PP ();
 use POSIX    ();
 use Test2::V0;
 use Time::HiRes ();
+use Test::Mutation::NativePath;
 use Test::Mutation::Source;
 use lib 't/contract/lib', 't/lib';
 use Capability;
@@ -37,11 +39,13 @@ subtest 'the file holds one line of JSON for each event of the run' => sub {
     $listen->( 'phase', { name => 'baseline', time => 1 } );
     my ($first) = lines_and_times($path);
     is scalar @$first, 4, 'the earlier events come first';
+    my $written = "caf\xc3\xa9/mutation.json";
+    my $shown   = Encode::encode_utf8( Test::Mutation::NativePath::text($written) );
     $listen->( 'tick',           { time => 1 } );
     $listen->( 'phase',          { name => 'conclude', time => 1 } );
     $listen->( 'finished',       { total => 1, valid => 0, score => undef, counts => { Timeout => 1 } } );
     $listen->( 'finished',       { total => 2, valid => 1, score => 100,   counts => { Killed  => 1 } } );
-    $listen->( 'report_written', { path => "caf\x{e9}/mutation.json" } );
+    $listen->( 'report_written', { path => $written } );
     my ( $lines, $times ) = lines_and_times($path);
     is $times, [ (1_234.568) x 8 ], 'each line tells its time in seconds with three decimals';
     is $lines,
@@ -53,9 +57,9 @@ subtest 'the file holds one line of JSON for each event of the run' => sub {
         '{"event":"phase","name":"conclude","time":T}',
         '{"counts":{"Timeout":1},"event":"finished","time":T,"total":1,"valid":0}',
         '{"counts":{"Killed":1},"event":"finished","score":100,"time":T,"total":2,"valid":1}',
-        qq({"event":"report_written","path":"caf\xc3\xa9/mutation.json","time":T}),
+        qq({"event":"report_written","path":"$shown","time":T}),
       ],
-      'the lines hold the plain facts that have a value';
+      'the lines hold the plain facts that have a value, and a path in UTF-8';
 };
 
 subtest 'a line for a test or a mutant holds its verdict without its output or its source text' => sub {

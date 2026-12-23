@@ -7,6 +7,7 @@ use Time::HiRes      ();
 use Types::Standard  qw(CodeRef Str);
 use Type::Params     qw(signature_for);
 use Test::Mutation::Error;
+use Test::Mutation::NativePath;
 use Test::Mutation::Tree;
 
 our $VERSION = '0.001';
@@ -59,6 +60,7 @@ sub listener ( $path, $name ) {
     return sub ( $event, $data ) {
         my $facts = $FACTS{$event} or return;
         my %line  = ( $facts->($data), event => $event, time => 0 + sprintf '%.3f', Time::HiRes::time() );
+        Test::Mutation::NativePath::convert( \%line, \&Test::Mutation::NativePath::to_report, qw(test path failures) );
         push @lines, $JSON->encode( { map { ( $_ => $line{$_} ) } grep { defined $line{$_} } keys %line } ) . "\n";
         my $begins = $event eq 'phase' && $data->{name} =~ /\A(?:baseline|conclude)\z/;
         $file = _opened( $path, $name ) if $begins && !$file;
@@ -90,6 +92,7 @@ Test::Mutation::Report::Events - write the events of a run as JSON Lines
 Each line of the file is a JSON object.
 C<event> names the event, C<time> counts the seconds since 1970, and the other keys are the facts of the event.
 A line leaves out a fact without a value, such as the C<test> that detected a mutant when no test did.
+Each path stands in the characters that L<Test::Mutation::NativePath/to_report> returns.
 A later release may add events and facts.
 
 =head1 EVENTS
