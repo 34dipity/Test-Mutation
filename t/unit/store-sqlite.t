@@ -272,7 +272,7 @@ subtest 'each saved name returns as native bytes and each sentence as characters
         detail          => $sentence,
         test_facts      => { $test   => 'facts' },
         compiler_inputs => { $module => 'digest' },
-        observations    => [ [ { %seen, invalid_call => $sentence } ], [ {%seen} ] ],
+        observations    => [ [ { invalid_call => $sentence, %seen } ], [ {%seen} ] ],
     };
     my $lines    = { 2 => 1 };
     my $original = {
