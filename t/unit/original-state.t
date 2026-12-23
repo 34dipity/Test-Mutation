@@ -11,6 +11,7 @@ use Raised;
 use Capability;
 use POSIX ();
 use Test::Mutation::Message;
+use Test::Mutation::NativePath;
 use Test::Mutation::Record;
 use Test::Mutation::Report::Publication;
 use Receipts;
@@ -743,10 +744,11 @@ subtest 'mutation exec distinguishes a missing command from a command without ex
     for my $case ( [qw(missing command-not-found)], [qw(denied command-not-runnable)] ) {
         my ( $name, $id ) = @$case;
         my $program = "$outside/$name";
+        my $shown   = Test::Mutation::NativePath::text($program);
         my $error =
           Raised::error( sub { Test::Mutation::Runner::run_command( $config, $source, $mutant, [$program] ) } );
         is $error->[1], $id, 'a failed launch reports the reason provided by the operating system';
-        like $error->[2], qr/\Q$program\E/, 'the diagnostic identifies the user command';
+        like $error->[2], qr/\Q$shown\E/, 'the diagnostic identifies the user command';
         is Cwd::getcwd(), $caller, 'a failed launch restores the calling directory';
     }
 };
@@ -764,8 +766,9 @@ subtest 'an incomplete cleanup keeps the backup available for recovery' => sub {
         my @finishes = ( 0, 1 );
         local *Test::Mutation::Workspace::Processes::finish = sub { return shift @finishes };
         my $error = Raised::error( sub { Test::Mutation::Runner::_release_workspace($run) } );
+        my $shown = Test::Mutation::NativePath::text($backup);
         is $error->[1], 'directory-unopenable', 'a live test process prevents final restoration';
-        like $error->[2], qr/\Q$backup\E.*still hold/, 'the error identifies the backup and the live processes';
+        like $error->[2], qr/\Q$shown\E.*still hold/, 'the error identifies the backup and the live processes';
     }
     ok -f $workspace->directory . '/kept', 'a releasable backup survives the following measurement';
     is Test::Mutation::Source::read_bytes("$backup/file"), 'initial',
