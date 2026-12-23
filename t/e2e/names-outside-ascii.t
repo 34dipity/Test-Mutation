@@ -62,4 +62,12 @@ subtest 'every command finds the file of a survivor and shows its letters' => su
     ran( 0, $root, 'exec', $id, '--', $^X, '-Ilib', "t/$name.t" );
 };
 
+subtest 'a failing original test shows the letters of its name and its output' => sub {
+    my $words = "\xe6\x97\xa5\xe6\x9c\xac";
+    my $root  = project( "t/$name.t" => "use Test::More tests => 1;\nfail '$words';\n" );
+    my $run   = ran( 3, $root, 'run' );
+    like $run->{stdout}, qr{^  t/\Q$letters\E[.]t$}m, 'the name';
+    like $run->{stdout}, qr/^    not ok 1 - $words$/m, 'the output';
+};
+
 done_testing;
