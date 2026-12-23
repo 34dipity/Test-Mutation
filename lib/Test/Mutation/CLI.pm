@@ -1,6 +1,5 @@
 package Test::Mutation::CLI;
 use v5.36;
-use Cwd          ();
 use Errno        ();
 use File::Spec   ();
 use File::Temp   ();
@@ -147,7 +146,7 @@ sub _main ( $hints, $observe, $list ) {
         $stream->autoflush(1);
     }
     my $world = {
-        cwd        => Cwd::getcwd(),
+        cwd        => Test::Mutation::Tree::working_directory(),
         env        => \%ENV,
         out        => \*STDOUT,
         err        => \*STDERR,

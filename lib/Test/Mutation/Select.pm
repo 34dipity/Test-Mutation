@@ -1,6 +1,5 @@
 package Test::Mutation::Select;
 use v5.36;
-use Cwd             ();
 use File::Spec      ();
 use Types::Standard qw(ArrayRef Bool HashRef InstanceOf Maybe Optional Str Undef);
 use Type::Params    qw(signature_for);
@@ -343,10 +342,11 @@ sub _interpreter ( $root, $name ) {
     my ($program) = grep { -f $_ && -x _ } map { Test::Mutation::Tree::absolute( $_, $root ) } @locations;
     Test::Mutation::Error::raise( 'interpreter-invalid', program => $name ) if !defined $program;
     return ( $program, 0 + $] )                                             if $program eq $^X;
+    my $cwd     = Test::Mutation::Tree::working_directory();
     my $attempt = Test::Mutation::Try::attempt(
         sub {
             return Test::Mutation::Environment::scoped( { PERL5OPT => undef },
-                sub { return Test::Mutation::Pool::capture( [ $program, '-e', 'print $]' ], Cwd::getcwd() ) } );
+                sub { return Test::Mutation::Pool::capture( [ $program, '-e', 'print $]' ], $cwd ) } );
         }
     );
     my $result = $attempt->{value};

@@ -40,6 +40,12 @@ is Test::Mutation::Store::Key::interpreter_build($selected),
   'relocatable build metadata identifies the two binaries and the compiled configuration';
 isa_ok dies { Test::Mutation::Store::Key::interpreter_build( $selected, 'extra' ) }, ['Error::TypeTiny'],
   'the build metadata query requires exactly one interpreter';
+subtest 'the interpreter is found from a directory that Cwd cannot name' => sub {
+    my $resolve = Cwd->can('abs_path');
+    local *Cwd::abs_path                  = sub { die "Cannot chdir back\n" };
+    local *Test::Mutation::Tree::physical = sub ($path) { return $resolve->($path) };
+    is dies { Test::Mutation::Store::Key::interpreter($^X) }, undef, 'no function enters another directory';
+};
 
 for my $failure (
     { exit       => 1 },

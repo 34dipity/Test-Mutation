@@ -1,7 +1,6 @@
 package Test::Mutation::Store::Key;
 use v5.36;
 use Config          qw(%Config);
-use Cwd             ();
 use Digest::SHA     ();
 use Encode          ();
 use Fcntl           qw(LOCK_SH);
@@ -327,9 +326,9 @@ sub interpreter_build ($program) {
 }
 
 sub _interpreter ($program) {
-    my $path = Cwd::abs_path($program);
+    my $path = Test::Mutation::Tree::physical($program);
     my ( $actual, $configuration );
-    if ( $path eq Cwd::abs_path($^X) ) {
+    if ( $path eq Test::Mutation::Tree::physical($^X) ) {
         ( $actual, $configuration ) = ( $path, Config::config_sh() );
     }
     else {
@@ -337,10 +336,11 @@ sub _interpreter ($program) {
         require Test::Mutation::Pool;
         require Test::Mutation::Try;
         my $command = [ $path, '-MConfig', '-e', 'print $^X, "\0", Config::config_sh()' ];
+        my $cwd     = Test::Mutation::Tree::working_directory();
         my $attempt = Test::Mutation::Try::attempt(
             sub {
                 return Test::Mutation::Environment::scoped( { PERL5OPT => undef },
-                    sub { return Test::Mutation::Pool::capture( $command, Cwd::getcwd() ) } );
+                    sub { return Test::Mutation::Pool::capture( $command, $cwd ) } );
             }
         );
         my $result = $attempt->{value};
