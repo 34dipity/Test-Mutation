@@ -32,34 +32,6 @@ my $nested_file_calls = <<'CODE';
 sub read_and_rewind { my ($handle) = @_; return (getc($handle), seek($handle, 0, 0)); }
 CODE
 
-my $output_and_process_calls = <<'CODE';
-use feature 'say';
-sub write_record {
-    print $_[0];
-    printf '%s', $_[0];
-    say $_[0];
-}
-sub replace_program { exec @_ }
-sub run_program { system @_ }
-CODE
-
-my $leading_value_calls = <<'CODE';
-sub caller_package { caller }
-sub load_file { do $_[0] }
-sub evaluate_source { eval $_[0] }
-sub descriptor { fileno $_[0] }
-sub reset_iterator { my ($table) = @_; keys %$table; return each %$table; }
-sub size { length $_[0] }
-sub uppercase { map uc($_), @_ }
-sub octal { oct $_[0] }
-sub reference_type { ref $_[0] }
-sub fields { split /,/, $_[0] }
-sub formatted { sprintf '%s', $_[0] }
-sub clear { undef $_[0] }
-sub bytes { unpack 'C*', $_[0] }
-sub entries { my ($table) = @_; values %$table }
-CODE
-
 subtest 'a token has the key of its construct' => sub {
     my $code = <<'CODE';
 my $x = -$y + 3 - 1;
@@ -228,6 +200,15 @@ subtest 'account lookups by name return a record or a user ID' => sub {
       'statement removal covers a lookup at the head of a statement';
 };
 
+subtest 'the leading calls show each function that PPI knows with a mutant' => sub {
+    my $claimed   = Census::summary( [ Census::leading_calls() ] )->{claimed};
+    my @functions = grep {
+        defined eval { prototype "CORE::$_" }
+    } sort keys %PPI::Singletons::KEYWORDS;    ## no critic (Variables::ProhibitPackageVars)
+    is [ grep { !$claimed->{"word $_"} } @functions ], [qw(break continue not)],
+      'two words of a switch and a negation stay out';
+};
+
 subtest 'a range opens an author section and an ellipsis raises an exception' => sub {
     my $source = Oracle::file_source('t/corpus/findings/AuthorSection.pm');
     my $census = census_of( $source->text );
@@ -329,31 +310,15 @@ subtest 'the census rejects a pattern that the analysis leaves out without a cou
 };
 
 # The seed preserves language examples when the library stops using a particular form.
-my $SEED =
-    $account_lookups
-  . $tied_handle
-  . $leading_file_calls
-  . $nested_file_calls
-  . $output_and_process_calls
-  . $leading_value_calls
-  . <<'CODE';
+my $SEED = <<'CODE';
 my ( $x, @list ) = ( \&code, [ 1, 2 ] );
 print { $x->[0] } "@list$#list";
 LABEL: for my $item ( @{ $x }, $_ ) { next LABEL }
 sub with($) { return }
 sub attributed :lvalue { $x }
-my @records = glob '*.rec';
-my $epoch = sub { time };
 my $record_marker = v65.66.67;
-my $encode = sub { pack 'H*', $_[0] };
 my $order = $x cmp 'limit';
-my @declined = ( 0b11, 1e3, +$x, `true`, qx{true}, getpgrp($x), chown( 0, 0, $x ), ioctl( $x, 0, $x ), each %$x, gethostbyname $x );
-my @valued = ( chr $x, gmtime $x, hex $x, localtime $x, log $x, lstat $x, ord $x, prototype $x, tell $x, telldir $x, tied $x, fc $x );
-my $counter;
-bless {}, 'Sample::Object';
-tie $counter, 'Sample::Counter';
-waitpid $x, 0;
-sysseek $x, 0, 0 or die "rewind: $!";
+my @declined = ( 0b11, 1e3, +$x, `true`, qx{true} );
 foreach my $item (@list) { } continue { }
 sub counted { state $count; goto &code }
 __END__
