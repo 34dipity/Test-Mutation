@@ -11,6 +11,7 @@ use Fixture qw(run_fixture statuses write_file);
 use Raised;
 use Test::Mutation::Settings;
 use Test::Mutation::Error;
+use Test::Mutation::NativePath;
 use Test::Mutation::Pool;
 use Test::Mutation::Report::Json;
 use Test::Mutation::Runner;
@@ -468,10 +469,11 @@ subtest 'a work directory that resists removal stays, and a warning names it' =>
     local *Test::Mutation::Tree::remove = sub { die "stuck\n" };
     my ( $result, undef, $temporary ) = run_fixture( $root, jobs => 1, in_place => 1, leaves => $WORK_DIRECTORY );
     my ($work) = File::Glob::bsd_glob("$temporary/mutation-*");
+    my $shown = Test::Mutation::NativePath::text($work);
     is $result->warnings,
       [
         '--in-place uses the module hook, which can miss absolute paths and child processes',
-        "the work directory $work stays, because a file in it resists removal"
+        "the work directory $shown stays, because a file in it resists removal"
       ],
       'the observation and cleanup warnings';
     is [ sort values statuses($result)->%* ], [ ('Killed') x 3 ], 'and the mutants are measured';
