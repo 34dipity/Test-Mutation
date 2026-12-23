@@ -331,6 +331,31 @@ subtest 'a narrowed selection names the refused changes of its own lines' => sub
     is $refused->( identifiers => [$id] ), [], 'a mutant chosen by its identifier';
 };
 
+subtest 'a changed file counts under the name that the project lists' => sub {
+    my $project = PhysicalPath::temporary();
+    my @sources = map { "lib/$_.pm" } qw(Listed Other Twin);
+    write_file( "$project/$_", "package Example;\nsub one { return 2 - 1 }\n1;\n" ) for @sources[ 0, 1 ];
+    link "$project/lib/Listed.pm", "$project/$_" or die "link the source: $!" for 'spelled', $sources[2];
+    my $config = Test::Mutation::Settings::of_call( { root => $project, since => 'HEAD', source => [ $sources[0] ] } );
+    my $selected = sub ( $name, $line ) {
+        no warnings 'redefine';
+        local *Test::Mutation::Git::changed = sub (@) { return { $name => [ [ $line, $line ] ] } };
+        my $mutants = Test::Mutation::Select::resolve( config => $config )->mutants;
+        return [ map { $_->path } grep { $_->mutator eq 'arithmetic' } @$mutants ];
+    };
+    is $selected->( spelled => 2 ), [ $sources[0] ], 'another spelling of the name selects the changed line';
+    is $selected->( spelled => 3 ), [],              'a line without a mutant selects nothing';
+    my $listed  = Test::Mutation::Select->can('_listed') || sub (@) { return {} };
+    my %changed = ( gone => [ [ 1, 1 ] ], spelled => [ [ 4, 4 ] ], map { $_ => [ [ 2, 2 ] ] } @sources[ 0, 2 ] );
+    is $listed->( $project, \@sources, \%changed ),
+      { $sources[0] => [ [ 2, 2 ] ], $sources[2] => [ [ 2, 2 ], [ 4, 4 ] ] },
+      'each listed name keeps its own lines, and a name without a file selects none';
+    if ( Capability::has_file_symlinks() ) {
+        symlink $sources[0], "$project/alias" or die "link the source: $!";
+        is $selected->( alias => 2 ), [], 'a changed symbolic link selects no source';
+    }
+};
+
 subtest 'an interruption after parsing stops the file before mutant generation' => sub {
     require Test::Mutation::Syntax::PPI;
     require Test::Mutation::Mutant::Generator;

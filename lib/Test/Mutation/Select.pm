@@ -169,7 +169,8 @@ sub resolve ($arg) {
     my $files   = _files( $config, $root, 'source', \%matches );
     my $tests   = _files( $config, $root, 'test',   \%matches );
     my $changed = $arg->changed;
-    $changed = Test::Mutation::Git::changed( $root, $config->since ) if !defined $changed && defined $config->since;
+    $changed = _listed( $root, $files, Test::Mutation::Git::changed( $root, $config->since ) )
+      if !defined $changed && defined $config->since;
     my $paths    = $arg->operands->@* ? _paths( $root, $arg->operands, $files ) : $arg->paths;
     my $prefixes = $arg->identifiers || $config->mutant;
     my @pending;
@@ -226,6 +227,17 @@ sub resolve ($arg) {
         ) ? 1 : 0,
         analysis_rules_digest => $rules,
     );
+}
+
+sub _listed ( $root, $files, $changed ) {
+    my $entry = sub ($path) { return join q{:}, ( lstat "$root/$path" )[ 0, 1 ] };
+    my %named = map { ( $_ => $_, $entry->($_) => $_ ) } @$files;
+    my %listed;
+    for my $path ( sort keys %$changed ) {
+        my ($file) = grep { defined } @named{ $path, $entry->($path) };
+        push $listed{$file}->@*, $changed->{$path}->@* if defined $file;
+    }
+    return \%listed;
 }
 
 # A runner entry, a verdict, and a saved result each belong to one identifier.
@@ -617,6 +629,8 @@ Test::Mutation::Select - resolve source path and line operands against a project
 =head2 resolve
 
 Resolves the configured globs, changed lines, path operands, suppressions, mutant prefixes, and shard in order.
+A changed file counts under the name in its directory.
+Git can report another spelling of that name, such as composed letters on macOS or the case of an earlier name.
 Returns a L<Test::Mutation::Selection> before the runner acquires a workspace.
 
 =head2 operand_paths
