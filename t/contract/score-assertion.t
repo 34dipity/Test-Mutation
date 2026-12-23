@@ -147,7 +147,7 @@ subtest 'every stream shows the letters of a native name' => sub {
       'an event that never reaches the stream holds characters';
 };
 
-subtest 'the report of a TODO test has the encoding of the stream that receives it' => sub {
+subtest 'the report of a TODO test has the encoding of its stream, and other events stay unchanged' => sub {
     my $path    = "lib/caf\xc3\xa9.pm";
     my $letters = Encode::encode_utf8( Test::Mutation::NativePath::text($path) );
     my $result  = Samples::result( statuses => ['Survived'], path => $path );
@@ -180,8 +180,23 @@ subtest 'the report of a TODO test has the encoding of the stream that receives 
             like $received->( @$target, ':utf8', $call ), qr/\Q$letters\E/, "$target->[0] encodes $name once";
         }
     }
-    my $later = sub { $test->(); return Test::Builder->new->note("\xe9") };
-    like $received->( 'Test2::Formatter::TAP', 0, q{}, $later ), qr/^# \xe9$/m, 'a later note keeps its bytes';
+    my $noted = sub ( $listener, $text ) {
+        my $hub = Test2::API::test2_stack()->top;
+        $hub->listen( sub ( $, $event, @ ) { return $listener->() if $event->summary =~ /^Scope:/ } );
+        my $error = dies { $test->() };
+        return Test::Builder->new->note( $text . ( $error // q{} ) );
+    };
+    my ($report) = grep { $_->summary =~ /^Scope:/ } Test2::API::intercept { $assert->() }->@*;
+    for my $case (
+        [ sub { return },           "\xe9",           qr/^\S \xe9$/m,             'a report changes no later note' ],
+        [ sub { return },           $report->message, qr/^\S lib.caf\xe9[.]pm$/m, 'nor one with the same text' ],
+        [ sub { ok( 1, 'heard' ) }, "\xe9",           qr/^\S \xe9$/m,             'a listener can emit an assertion' ],
+        [ sub { die "stopped\n" },  "\xe9",           qr/^\S \xe9stopped$/m,      'its error changes no later note' ],
+      )
+    {
+        my ( $listener, $text, $expected, $label ) = @$case;
+        like $received->( 'Test2::Formatter::TAP', 0, q{}, sub { $noted->( $listener, $text ) } ), $expected, $label;
+    }
 };
 
 done_testing;

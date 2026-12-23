@@ -61,15 +61,16 @@ sub mutation_score_ok ($settings) {
     local $Test::Builder::Level = $Test::Builder::Level + 1;
     $builder->ok( $reached, $name );
     return 1 if $reached;
-    my $report = Test::Mutation::Report::Terminal::render( $result, color => 0, floor => $minimum );
-    my $hub    = Test2::API::test2_stack()->top;
-    my $filter = $hub->pre_filter( \&_for_the_stream );
+    my $report  = Test::Mutation::Report::Terminal::render( $result, color => 0, floor => $minimum );
+    my $encoded = sub ( $, $event ) { return $event->summary eq $report ? _for_the_stream($event) : $event };
+    my $hub     = Test2::API::test2_stack()->top;
+    $hub->pre_filter($encoded);
     $builder->diag($report);
-    $hub->pre_unfilter($filter);
+    $hub->pre_unfilter($encoded);
     return 0;
 }
 
-sub _for_the_stream ( $, $event ) {
+sub _for_the_stream ($event) {
     my ($hub) = grep { $_->format || $_->isa('Test2::Hub::Interceptor') } reverse Test2::API::test2_stack()->all;
     my $format = $hub && $hub->format;
     return $event if !$format || !$format->isa('Test2::Formatter::TAP');
