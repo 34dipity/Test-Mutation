@@ -1,6 +1,8 @@
 package Raised;
 use v5.36;
+use Encode       ();
 use Scalar::Util ();
+use Test::Mutation::NativePath;
 
 # What ends a piece of code, for a test that expects a failure.
 # A typed error gives its kind, its identifier, and its message, and any other exception gives its text.
@@ -17,6 +19,16 @@ sub error ($code) {
 sub message ($code) {
     my $error = error($code);
     return ref $error ? $error->[2] : $error;
+}
+
+=head2 printed
+
+Returns the bytes that stand for a name of the file system in an error that became a string.
+
+=cut
+
+sub printed ($name) {
+    return Encode::encode_utf8( Test::Mutation::NativePath::text($name) );
 }
 
 1;
