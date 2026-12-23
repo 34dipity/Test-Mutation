@@ -239,7 +239,8 @@ sub plan ($arg) {
 }
 
 sub _planned ( $argv, $world ) {
-    my $parsed  = Test::Mutation::CLI::Arguments::parse( argv => $argv );
+    my @native  = map { Test::Mutation::NativePath::bytes_or_text($_) } @$argv;
+    my $parsed  = Test::Mutation::CLI::Arguments::parse( argv => \@native );
     my $command = $parsed->{command};
     my %plan    = (
         command    => $command,

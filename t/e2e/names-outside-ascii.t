@@ -77,6 +77,14 @@ subtest 'each way to choose mutants knows the file' => sub {
     like ran( 0, $root, 'run', '--undetected' )->{stdout}, $survivor, 'the survivor of a merged report runs again';
 };
 
+subtest 'an argument that Perl decodes names the same file' => sub {
+    my $root = File::Temp::tempdir( CLEANUP => 1 ) . "/$name";
+    write_file( "$root/lib/$name.pm", "package Cafe;\nsub twice { return \$_[0] * 2 }\n1;\n" );
+    write_file( "$root/t/twice.t",    "use Test::More tests => 1;\nrequire '$name.pm';\nok Cafe::twice(2);\n" );
+    local $ENV{PERL_UNICODE} = 'A';
+    like ran( 0, $root, 'list', "lib/$name.pm" )->{stdout}, qr/^3 mutants$/m, 'the file has its mutants';
+};
+
 subtest 'a failing original test shows the letters of its name and its output' => sub {
     my $words = "\xe6\x97\xa5\xe6\x9c\xac";
     my $root  = project( "t/$name.t" => "use Test::More tests => 1;\nfail '$words';\n" );
