@@ -91,11 +91,11 @@ subtest 'a question mark stands for one character of a name' => sub {
         is matches( 'lib/?.pm', "lib/\x83\x5c.pm" ), 1, 'a letter that ends with the byte of a backslash';
     }
     my $root      = File::Temp::tempdir( CLEANUP => 1 );
-    my $directory = "lib/Caf\xc3\xa9";
+    my $directory = "lib/Sm\xc3\xb8r";
     File::Path::make_path("$root/$directory");
     open my $handle, '>', "$root/$directory/Menu.pm" or die "open Menu.pm: $!";
     close $handle or die "close Menu.pm: $!";
-    my $marks = Test::Mutation::NativePath::text($directory) =~ s/[^\x00-\x7f]/?/gr;
+    my $marks =Test::Mutation::NativePath::text($directory) =~ s/[^\x00-\x7f]/?/gr;
     is Test::Mutation::Project::files( $root, ["$marks/*.pm"], [] ), ["$directory/Menu.pm"], 'the files of a project';
     is Test::Mutation::Project::files( $root, ['lib/**'], ["$marks/*"] ), [], 'the files that an exclusion removes';
 };
