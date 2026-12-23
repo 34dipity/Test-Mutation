@@ -1,6 +1,8 @@
 use v5.36;
 use Test2::V0;
 use JSON::PP ();
+use lib 't/contract/lib';
+use Samples;
 use Test::Mutation::Mutant;
 use Test::Mutation::Report::Json;
 use Test::Mutation::Result;
@@ -276,6 +278,23 @@ subtest 'the document lists the sources whose compiler inputs the run left unkno
     my $known = Test::Mutation::Report::Json::render( $result, high => 80, low => 60 );
     is Test::Mutation::Report::Json::parse($known)->unknown_compiler_inputs, undef,
       'a report of known compiler inputs restores no list';
+};
+
+subtest 'a report converts each name once' => sub {
+    my %calls;
+    my $counted = sub ($convert) {
+        return sub ($name) { $calls{$name}++; return $convert->($name) };
+    };
+    my $sample = Samples::result( statuses => [qw(Killed Survived Timeout)], test => '0' );
+    my $once   = { map { $_ => 1 } '/project', 'lib/Sample.pm', '0' };
+    no warnings 'redefine';
+    local *Test::Mutation::NativePath::to_report = $counted->( \&Test::Mutation::NativePath::to_report );
+    my $text = Test::Mutation::Report::Json::render( $sample, high => 80, low => 60 );
+    is \%calls, $once, 'the writer remembers the root, the source, and the test';
+    %calls = ();
+    local *Test::Mutation::NativePath::from_report = $counted->( \&Test::Mutation::NativePath::from_report );
+    Test::Mutation::Report::Json::parse($text);
+    is \%calls, $once, 'and so does the reader';
 };
 
 subtest 'render writes canonical JSON with numbers as numbers' => sub {
