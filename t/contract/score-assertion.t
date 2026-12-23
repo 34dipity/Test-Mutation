@@ -147,7 +147,7 @@ subtest 'every stream shows the letters of a native name' => sub {
       'an event that never reaches the stream holds characters';
 };
 
-subtest 'the report of a TODO test has the encoding of its stream, and other events stay unchanged' => sub {
+subtest 'the report of a TODO test has the encoding of its stream, and no other event changes' => sub {
     my $path    = "lib/caf\xc3\xa9.pm";
     my $letters = Encode::encode_utf8( Test::Mutation::NativePath::text($path) );
     my $result  = Samples::result( statuses => ['Survived'], path => $path );
@@ -186,12 +186,13 @@ subtest 'the report of a TODO test has the encoding of its stream, and other eve
         my $error = dies { $test->() };
         return Test::Builder->new->note( $text . ( $error // q{} ) );
     };
-    my ($report) = grep { $_->summary =~ /^Scope:/ } Test2::API::intercept { $assert->() }->@*;
+    my $report = "Scope: \xe9\n";
+    local *Test::Mutation::Report::Terminal::render = sub { return $report };
     for my $case (
-        [ sub { return },           "\xe9",           qr/^\S \xe9$/m,             'a report changes no later note' ],
-        [ sub { return },           $report->message, qr/^\S lib.caf\xe9[.]pm$/m, 'nor one with the same text' ],
-        [ sub { ok( 1, 'heard' ) }, "\xe9",           qr/^\S \xe9$/m,             'a listener can emit an assertion' ],
-        [ sub { die "stopped\n" },  "\xe9",           qr/^\S \xe9stopped$/m,      'its error changes no later note' ],
+        [ sub { return },           "\xe9",  qr/^\S \xe9$/m,        'a report changes no later note' ],
+        [ sub { return },           $report, qr/^\S Scope: \xe9$/m, 'nor one with the same text' ],
+        [ sub { ok( 1, 'heard' ) }, "\xe9",  qr/^\S \xe9$/m,        'a listener can emit an assertion' ],
+        [ sub { die "stopped\n" },  "\xe9",  qr/^\S \xe9stopped$/m, 'its error changes no later note' ],
       )
     {
         my ( $listener, $text, $expected, $label ) = @$case;
