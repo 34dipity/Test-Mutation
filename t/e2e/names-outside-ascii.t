@@ -59,7 +59,8 @@ subtest 'every command finds the file of a survivor and shows its letters' => su
     {
         like ran( 0, $root, @$words )->{stdout}, qr/$id [| ]+$file:2:26 /, "$words->[0] shows the survivor";
     }
-    ran( 0, $root, 'exec', $id, '--', $^X, '-Ilib', "t/$name.t" );
+    write_file( "$root/product.pl", "require '$name.pm';\nprint Cafe::twice(6);\n" );
+    is ran( 0, $root, 'exec', $id, '--', $^X, '-Ilib', 'product.pl' )->{stdout}, 3, 'exec runs the change';
 };
 
 subtest 'a failing original test shows the letters of its name and its output' => sub {
