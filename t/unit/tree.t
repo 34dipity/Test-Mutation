@@ -558,17 +558,18 @@ subtest 'a path that the system refuses to change is named' => sub {
     chmod 0, "$root/from/sealed.txt" or die "chmod: $!";
     like snapshot("$root/from")->{'sealed.txt'}, qr/\Afile 0000 [^\0]+\z/,
       'a recent unreadable file still has its metadata identity';
+    my $shown = Test::Mutation::NativePath::text($root);
     like Raised::error(
         sub { Test::Mutation::Tree::copy( from => "$root/from", to => "$root/to", skip => [], link => [] ) } ),
       [
         'environment', 'file-uncopyable',
-        qr{\Acannot copy \Q$root\E/from/sealed[.]txt to \Q$root\E/to/sealed[.]txt: Permission denied\z}
+        qr{\Acannot copy \Q$shown\E/from/sealed[.]txt to \Q$shown\E/to/sealed[.]txt: Permission denied\z}
       ],
       'a file without the right to read';
 
     chmod oct '500', "$root/closed" or die "chmod: $!";
     is Raised::error( sub { Test::Mutation::Tree::remove("$root/closed/inner") } ),
-      [ 'environment', 'file-unremovable', "cannot remove $root/closed/inner: Permission denied" ],
+      [ 'environment', 'file-unremovable', "cannot remove $shown/closed/inner: Permission denied" ],
       'a directory whose parent keeps its entries';
     chmod oct '700', "$root/closed" or die "chmod: $!";
 };
