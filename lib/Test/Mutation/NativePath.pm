@@ -41,12 +41,8 @@ sub text ($bytes) {
         require Win32;
         $encoding = 'cp' . Win32::GetACP();
     }
-    my $text = q{};
-    while ( length $bytes ) {
-        $text .= Encode::decode( $encoding, $bytes, Encode::FB_QUIET );
-        $text .= sprintf '\\x%02X', ord substr( $bytes, 0, 1, q{} ) if length $bytes;
-    }
-    return $text;
+    my $text = Encode::decode( $encoding, $bytes, Encode::PERLQQ );
+    return $text . join q{}, map { sprintf '\\x%02X', ord } split //, $bytes;
 }
 
 signature_for output => ( positional => [Str], returns => Str );

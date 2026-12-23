@@ -97,6 +97,15 @@ subtest 'the text of native bytes shows their letters' => sub {
     }
 };
 
+subtest 'one pass shows every unreadable byte' => sub {
+    local $^O = 'linux';
+    my ( $decode, $passes ) = ( \&Encode::decode, 0 );
+    no warnings qw(prototype redefine);
+    local *Encode::decode = sub { $passes++; return $decode->(@_) };
+    my $shown = Test::Mutation::NativePath::text("\xff\xfe\xfd");
+    is [ $shown, $passes ], [ '\xFF\xFE\xFD', 1 ], 'three bytes take a single call of the decoder';
+};
+
 subtest 'the output of a program is text line by line' => sub {
     local $INC{'Win32.pm'} = __FILE__;
     no warnings qw(once redefine);
