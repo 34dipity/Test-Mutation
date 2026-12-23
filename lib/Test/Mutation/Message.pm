@@ -3,6 +3,7 @@ use v5.36;
 use Moo;
 use Types::Standard qw(ArrayRef Enum HashRef InstanceOf Slurpy Str);
 use Type::Params    qw(signature_for);
+use Test::Mutation::NativePath;
 
 our $VERSION = '0.001';
 
@@ -687,7 +688,7 @@ sub row ($id) {
 }
 
 sub _filled ( $text, $values ) {
-    return $text =~ s/[{](\w+)[}]/$values->{$1}/gr;
+    return $text =~ s/[{](\w+)[}]/Test::Mutation::NativePath::text( $values->{$1} )/ger;
 }
 
 signature_for text_of => ( positional => [ $ID, Slurpy [ HashRef [Str] ] ], returns => Str );
@@ -756,6 +757,7 @@ Returns the message with the given identifier.
 
 Returns the text of a message with a value in each slot.
 The call names every slot of the text and no other one, and the function dies when it names others.
+A value may hold the native bytes of a name, and the text holds its characters.
 
 =head2 warning
 

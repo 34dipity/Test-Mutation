@@ -37,6 +37,8 @@ subtest 'the slots of a text take the values of a call' => sub {
       'no mutant has the identifier {identifier}{reason}', 'a value with braces stays as it is';
     is Test::Mutation::Message::text_of( 'file-uncopyable', source => 'a', target => 'b', reason => 'c' ),
       'cannot copy a to b: c', 'each slot takes its own value';
+    is Test::Mutation::Message::text_of( 'directory-closed', directory => "caf\xc3\xa9", reason => "\x{65e5}" ),
+      "cannot enter caf\x{e9}: \x{65e5}", 'the native bytes of a name show their letters';
 };
 
 subtest 'a call with other slots than the text is refused' => sub {
