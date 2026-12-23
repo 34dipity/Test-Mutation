@@ -4,6 +4,7 @@ use Encode                 ();
 use Types::Common::Numeric qw(PositiveOrZeroInt);
 use Types::Standard        qw(ArrayRef InstanceOf Maybe Num Str);
 use Type::Params           qw(signature_for);
+use Test::Mutation::NativePath;
 use Test::Mutation::Status;
 use Test::Mutation::Report::Markdown;
 use Test::Mutation::Report::Results;
@@ -32,8 +33,9 @@ sub annotations ( $result, $directory ) {
         next if ++$emitted{$level} > 10;
         my $title  = $status->heading;
         my $mutant = $entry->{mutant};
+        my $path   = Test::Mutation::NativePath::text( $directory . $mutant->path );
         push @lines, sprintf '::%s file=%s,line=%d,col=%d,endLine=%d,endColumn=%d,title=%s::%s (%s)',
-          $level, _property( $directory . $mutant->path ), $mutant->from->@*, $mutant->to->@*, _property($title),
+          $level, _property($path), $mutant->from->@*, $mutant->to->@*, _property($title),
           _message( $mutant->description ), $mutant->id;
     }
     return join q{}, map { "$_\n" } @lines;
@@ -79,9 +81,8 @@ sub summary ( $result, $floor, $reports, $used ) {
     for my $entry ( $result->entries->@* ) {
         next unless Test::Mutation::Status::of( $entry->{status} )->role eq 'undetected';
         my $mutant = $entry->{mutant};
-        my $row =
-          _row( $mutant->id, join( q{:}, $mutant->path, $mutant->from->@* ), $mutant->description, $entry->{status} )
-          . "\n";
+        my $place  = join q{:}, Test::Mutation::NativePath::text( $mutant->path ), $mutant->from->@*;
+        my $row    = _row( $mutant->id, $place, $mutant->description, $entry->{status} ) . "\n";
         $row =
             "\n### Undetected changes\n\n"
           . _row(qw(ID Location Change Status)) . "\n"

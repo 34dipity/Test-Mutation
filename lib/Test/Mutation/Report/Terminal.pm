@@ -2,6 +2,7 @@ package Test::Mutation::Report::Terminal;
 use v5.36;
 use Types::Standard qw(Bool InstanceOf Maybe Num Optional Str);
 use Type::Params    qw(signature_for);
+use Test::Mutation::NativePath;
 use Test::Mutation::Status;
 use Test::Mutation::Report::Results;
 
@@ -79,7 +80,7 @@ sub _section ( $result, $file ) {
     my @listed = grep { defined Test::Mutation::Status::of( $_->{status} )->heading } $file->{entries}->@*;
     return if !@listed;
     my $source = $result->sources->{ $file->{path} };
-    return join "\n", $file->{path}, map { _entry( $source, $_ ) } @listed;
+    return join "\n", Test::Mutation::NativePath::text( $file->{path} ), map { _entry( $source, $_ ) } @listed;
 }
 
 sub _entry ( $source, $entry ) {
@@ -90,7 +91,8 @@ sub _entry ( $source, $entry ) {
     my @tests = $entry->{covered_by}->@*;
     my $more  = @tests > $LISTED_TESTS ? sprintf ' and %d more', @tests - $LISTED_TESTS : q{};
     splice @tests, $LISTED_TESTS if $more;
-    push @lines, '    reached by ' . ( @tests ? join( ', ', @tests ) . $more : 'no test' );
+    push @lines,
+      '    reached by ' . ( @tests ? Test::Mutation::NativePath::text( join ', ', @tests ) . $more : 'no test' );
     push @lines, "    $entry->{reason}"                     if $entry->{status} eq 'CompileError';
     push @lines, "    $entry->{detail}"                     if defined $entry->{detail};
     push @lines, '    Exercise the mutated line in a test.' if $entry->{status} eq 'NoCoverage';
@@ -123,7 +125,8 @@ sub _line_tail ( $text, $offset ) {
 sub _baseline ($result) {
     my @lines = ('The unmodified run fails, so no mutant ran.');
     for my $failure ( $result->baseline_failures->@* ) {
-        push @lines, "  $failure->{test}" . ( defined $failure->{reason} ? " ($failure->{reason})" : q{} );
+        my $reason = defined $failure->{reason} ? " ($failure->{reason})" : q{};
+        push @lines, '  ' . Test::Mutation::NativePath::text( $failure->{test} ) . $reason;
 
         # A passing assertion and the plan of a subtest explain no failure, and a test suite has hundreds of them.
         push @lines, map { "    $_" } grep { length && !/\A\s*ok\b/ && !/\A\s+\d+[.][.]\d+/ } split /\n/,

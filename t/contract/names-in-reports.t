@@ -3,7 +3,10 @@ use Test2::V0;
 use lib 't/contract/lib';
 use Samples;
 use Test::Mutation::NativePath;
+use Test::Mutation::Report::GitHub;
+use Test::Mutation::Report::Markdown;
 use Test::Mutation::Report::Results;
+use Test::Mutation::Report::Terminal;
 
 my $ascii   = 'cafe';
 my $native  = "caf\xc3\xa9";
@@ -47,6 +50,20 @@ subtest 'the rows that several reports share' => sub {
     };
     shows_the_letters( 'a measurement',         \&measured, $rows );
     shows_the_letters( 'a failed original run', \&failed,   $rows );
+};
+
+subtest 'the reports for a reader' => sub {
+    my %render = (
+        terminal => sub ($result) { return Test::Mutation::Report::Terminal::render( $result, color => 0 ) },
+        Markdown => sub ($result) { return Test::Mutation::Report::Markdown::render($result) },
+        GitHub   => sub ($result) {
+            my $below = $result->root =~ s{\A/project/}{}r . q{/};
+            return Test::Mutation::Report::GitHub::summary($result)
+              . Test::Mutation::Report::GitHub::annotations( $result, $below );
+        },
+    );
+    shows_the_letters( "the $_ report of a measurement",         \&measured, $render{$_} ) for sort keys %render;
+    shows_the_letters( "the $_ report of a failed original run", \&failed,   $render{$_} ) for qw(terminal Markdown);
 };
 
 done_testing;
