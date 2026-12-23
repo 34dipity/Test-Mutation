@@ -1,5 +1,6 @@
 package Test::Mutation;
 use v5.36;
+use Encode          ();
 use Exporter        qw(import);
 use Types::Standard qw(ArrayRef Bool CodeRef HashRef InstanceOf Maybe Slurpy Str);
 use Type::Params    qw(signature_for);
@@ -57,8 +58,15 @@ sub mutation_score_ok ($settings) {
     my $outcome = Test::Mutation::Outcome::of( $result, $minimum );
     my $reached = $outcome->{exit}->code == Test::Mutation::Exit::of('success') ? 1 : 0;
     $builder->ok( $reached, $name );
-    $builder->diag( Test::Mutation::Report::Terminal::render( $result, color => 0, floor => $minimum ) ) if !$reached;
-    return $reached;
+    return 1 if $reached;
+    my $report = Test::Mutation::Report::Terminal::render( $result, color => 0, floor => $minimum );
+    $builder->diag( _written_to( scalar $builder->failure_output, $report ) );
+    return 0;
+}
+
+sub _written_to ( $stream, $text ) {
+    return $text if !defined $stream || grep { $_ eq 'utf8' } PerlIO::get_layers($stream);
+    return Encode::encode( 'UTF-8', $text );
 }
 
 1;
@@ -215,6 +223,7 @@ Applies the same decision as the command.
 The threshold is C<min>, the configured C<min-score>, or 100 in that order.
 C<name> names the test, and every other setting goes to C<run>, which also reads C<mutation.toml>.
 A failing assertion prints the report with the undetected mutants as diagnostics.
+The diagnostics are UTF-8 on a stream without an encoding layer.
 A test file under C<xt/> keeps the measurement out of the tests that a run itself starts.
 Inside a run of the same project the assertion is a skip, so a copy under C<t/> does not start a run for every mutant.
 

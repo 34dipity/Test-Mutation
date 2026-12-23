@@ -1,10 +1,12 @@
 use v5.36;
 use Test::Builder ();
 use Test2::V0;
+use Encode     ();
 use File::Temp ();
 use lib 't/contract/lib';
 use Samples;
 use Test::Mutation;
+use Test::Mutation::NativePath;
 
 my $project = File::Temp::tempdir( CLEANUP => 1 );
 my $other   = File::Temp::tempdir( CLEANUP => 1 );
@@ -81,6 +83,29 @@ subtest 'the assertion stands at the place of its call' => sub {
     my $line     = __LINE__ - 1;
     my ($failed) = grep { $_->isa('Test2::Event::Ok') } @$events;
     is $failed->trace->debug, "at $0 line $line", 'a failure names the test file';
+};
+
+subtest 'every stream shows the letters of a native name' => sub {
+    my $path    = "lib/caf\xc3\xa9.pm";
+    my $letters = Test::Mutation::NativePath::text($path);
+    my $result  = Samples::result( statuses => ['Survived'], path => $path );
+    no warnings 'redefine';
+    local *Test::Mutation::Runner::run = sub { return $result };
+    my $written = sub ($layer) {
+        open my $handle, ">$layer", \( my $buffer = q{} ) or die "open a buffer: $!";
+        my $formatter = Test::Builder::Formatter->new( handles => [ $handle, $handle ] );
+        Test2::API::intercept {
+            Test2::API::test2_stack()->top->format($formatter);
+            mutation_score_ok( root => $project );
+        };
+        return Encode::decode( 'UTF-8', $buffer );
+    };
+    like $written->(q{}),     qr/\Q$letters\E/, 'a stream of bytes gets UTF-8';
+    like $written->(':utf8'), qr/\Q$letters\E/, 'a stream of characters gets characters';
+
+    my $events = Test2::API::intercept { mutation_score_ok( root => $project ) };
+    like join( q{}, map { $_->message } grep { $_->isa('Test2::Event::Diag') } @$events ), qr/\Q$letters\E/,
+      'an event without a stream holds characters';
 };
 
 done_testing;
