@@ -63,6 +63,20 @@ subtest 'every command finds the file of a survivor and shows its letters' => su
     is ran( 0, $root, 'exec', $id, '--', $^X, '-Ilib', 'product.pl' )->{stdout}, 3, 'exec runs the change';
 };
 
+subtest 'each way to choose mutants knows the file' => sub {
+    my $root = project(
+        "t/$name.t"     => "use Test::More tests => 1;\nrequire '$name.pm';\nok Cafe::twice(2), 'true';\n",
+        'mutation.toml' => qq{suppress = ["lib/$letters.pm (return-value): fixed"]\n},
+    );
+    my $survivor = qr{^  [0-9a-f]{12}  lib/\Q$letters\E[.]pm:2:26  .*\[Survived\]$}m;
+    my $placed   = ran( 0, $root, 'run', '--in-place', '--no-cache' )->{stdout};
+    like $placed, $survivor,                                         'a test in the project loads the change';
+    like $placed, qr/^3 mutants: 1 killed, 1 survived, 1 ignored$/m, 'an entry of the configuration covers one mutant';
+    ran( 0, $root, 'run', '--shard', "$_/2", '--report-dir', "part-$_", '--format', 'json' ) for 1, 2;
+    ran( 0, $root, 'merge', map { "part-$_/mutation.json" } 1, 2 );
+    like ran( 0, $root, 'run', '--undetected' )->{stdout}, $survivor, 'the survivor of a merged report runs again';
+};
+
 subtest 'a failing original test shows the letters of its name and its output' => sub {
     my $words = "\xe6\x97\xa5\xe6\x9c\xac";
     my $root  = project( "t/$name.t" => "use Test::More tests => 1;\nfail '$words';\n" );
