@@ -12,6 +12,7 @@ use JSON::PP              ();
 use Types::Standard       qw(ArrayRef Bool CodeRef Defined Dict HashRef InstanceOf Int Maybe Num Optional Str);
 use Type::Params          qw(signature_for);
 use Test::Mutation::Error;
+use Test::Mutation::NativePath;
 use Test::Mutation::Store::Key;
 use Test::Mutation::Status;
 use Test::Mutation::Tree;
@@ -187,9 +188,19 @@ sub originals ($path) {
         my $db = read_database($path);
         return _originals( _read( _legacy_path($path) ) ) unless $db;
         my ($build) = $db->selectrow_array("SELECT data FROM setting WHERE id = 'build'");
-        return { build => _decoded( $build, $BUILD ) || [], tests => _stored( $db, 'original' ) };
+        return Test::Mutation::NativePath::restore(
+            { build => _decoded( $build, $BUILD ) || [], tests => _stored( $db, 'original' ) },
+            qw(build tests) );
     }
     return _originals( _read($path) );
+}
+
+signature_for with_native_names => ( positional => [HashRef], returns => HashRef );
+
+sub with_native_names ($record) {
+    Test::Mutation::NativePath::restore( $_, 'test' ) for map { @$_ } @{ $record->{observations} || [] };
+    return Test::Mutation::NativePath::restore( $record,
+        qw(path by covered_by test_facts compiler_inputs includes files breakable) );
 }
 
 sub _decoded ( $text, $type ) {
@@ -209,7 +220,7 @@ sub _stored ( $db, $table, $ids = undef, $column = 'id' ) {
     my $type = $table eq 'verdict' ? $RECORD : $ORIGINAL;
     while ( my $row = $read->fetchrow_arrayref ) {
         my $record = _decoded( $row->[1], $type );
-        $records{ $row->[0] } = $record if defined $record;
+        $records{ $row->[0] } = with_native_names($record) if defined $record;
     }
     return \%records;
 }
@@ -457,15 +468,14 @@ sub _verdicts ($data) {
 
 sub _originals ($data) {
     my $build = $data->{build};
-    return {
-        build => $BUILD->check($build) ? $build : [],
-        tests => _validated( $data->{tests}, $ORIGINAL ),
-    };
+    return Test::Mutation::NativePath::restore(
+        { build => $BUILD->check($build) ? $build : [], tests => _validated( $data->{tests}, $ORIGINAL ) },
+        qw(build tests) );
 }
 
 sub _validated ( $records, $type ) {
     return {} if ref $records ne 'HASH';
-    return { map { $_ => $records->{$_} } grep { $type->check( $records->{$_} ) } keys %$records };
+    return { map { $_ => with_native_names( $records->{$_} ) } grep { $type->check( $records->{$_} ) } keys %$records };
 }
 
 sub _read ($path) {
@@ -623,6 +633,11 @@ A missing file gives no records.
 
 Returns the build command and the passing observations indexed by test path.
 Each observation records the input digest, external include directories, covered targets, breakable lines, and duration.
+
+=head2 with_native_names
+
+Turns each name in a decoded record back into native filesystem bytes with L<Test::Mutation::NativePath/restore>.
+It covers the records of this store and the entries of L<Test::Mutation::Store::History>.
 
 =head2 save
 

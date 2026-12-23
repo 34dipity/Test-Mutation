@@ -4,6 +4,7 @@ use Cpanel::JSON::XS ();
 use Types::Standard  qw(ArrayRef Dict HashRef InstanceOf Int Maybe Optional Str Tuple Undef);
 use Type::Params     qw(signature_for);
 use Test::Mutation::Mutant;
+use Test::Mutation::NativePath;
 use Test::Mutation::Store;
 use Test::Mutation::Types qw(Refusal Rejected);
 
@@ -49,18 +50,20 @@ sub _read_group ( $db, $identities, $prefixes, $files ) {
           $db->prepare("SELECT analysis,data FROM candidate WHERE analysis IN ($slots) ORDER BY analysis,ordinal");
         $select->execute(@$identities);
         while ( my ( $id, $data ) = $select->fetchrow_array ) {
-            push $files->{$id}{mutants}->@*, Test::Mutation::Mutant->new( $JSON->decode($data) );
+            push $files->{$id}{mutants}->@*, _mutant($data);
         }
         return;
     }
     my $rows = _candidate_rows( $db, \@hits, $prefixes );
     for my $id ( keys %$rows ) {
-        $files->{$id}{mutants} = [
-            map  { Test::Mutation::Mutant->new( $JSON->decode( $rows->{$id}{$_} ) ) }
-            sort { $a <=> $b } keys $rows->{$id}->%*
-        ];
+        $files->{$id}{mutants} =
+          [ map { _mutant( $rows->{$id}{$_} ) } sort { $a <=> $b } keys $rows->{$id}->%* ];
     }
     return;
+}
+
+sub _mutant ($data) {
+    return Test::Mutation::Mutant->new( Test::Mutation::NativePath::restore( $JSON->decode($data), 'path' ) );
 }
 
 sub _candidate_rows ( $db, $analyses, $prefixes ) {
