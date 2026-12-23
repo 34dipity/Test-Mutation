@@ -66,7 +66,7 @@ subtest 'a failing original test shows the letters of its name and its output' =
     my $words = "\xe6\x97\xa5\xe6\x9c\xac";
     my $root  = project( "t/$name.t" => "use Test::More tests => 1;\nfail '$words';\n" );
     my $run   = ran( 3, $root, 'run' );
-    like $run->{stdout}, qr{^  t/\Q$letters\E[.]t$}m, 'the name';
+    like $run->{stdout}, qr{^  t/\Q$letters\E[.]t$}m,  'the name';
     like $run->{stdout}, qr/^    not ok 1 - $words$/m, 'the output';
 };
 
