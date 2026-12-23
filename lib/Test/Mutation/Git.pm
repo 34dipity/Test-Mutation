@@ -1,6 +1,5 @@
 package Test::Mutation::Git;
 use v5.36;
-use Cwd             ();
 use Encode          ();
 use File::Spec      ();
 use Scalar::Util    ();
@@ -11,6 +10,7 @@ use Test::Mutation::Environment;
 use Test::Mutation::Error;
 use Test::Mutation::NativePath;
 use Test::Mutation::Pool;
+use Test::Mutation::Tree;
 use Test::Mutation::Try;
 
 our $VERSION = '0.001';
@@ -59,7 +59,7 @@ sub _in_code_page ($changed) {
 
 sub _git ( $root, $revision, @arguments ) {
     my @command = ( 'git', '--no-optional-locks', '-C', $root, @arguments );
-    my $cwd     = Cwd::getcwd();
+    my $cwd     = Test::Mutation::Tree::working_directory();
     $cwd = File::Spec->file_name_is_absolute($root) ? $root : q{.} if !defined $cwd;
     my $attempt = Test::Mutation::Try::attempt( sub { return Test::Mutation::Pool::capture( \@command, $cwd ) } );
     if ( exists $attempt->{error} ) {
