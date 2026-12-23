@@ -356,6 +356,7 @@ subtest 'the analysis identifies both parsers when only one version is loaded' =
 };
 
 subtest 'the Windows executable suffix is resolved in search path order' => sub {
+    require Utf8CodePage;
     my $project = PhysicalPath::temporary();
     my $first   = write_file( "$project/first/task-perl.exe",  'first interpreter' );
     my $later   = write_file( "$project/second/task-perl.exe", 'second interpreter' );
