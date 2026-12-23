@@ -401,7 +401,9 @@ subtest 'one comparison ends when the original and the uncovered mutant have com
         config    => $config,
         workspace => $workspace,
         perl      => $^X,
-        sources   => $selection->sources
+        sources   => $selection->sources,
+
+        interpreter_configuration => Test::Mutation::Runner::_interpreter_configuration( $^X, $root )
     };
     Test::Mutation::Runner::_prepare_work($run);
     my $job     = { mutant => $mutant, tests => [], verdict => Test::Mutation::Verdict::start() };
