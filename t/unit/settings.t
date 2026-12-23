@@ -31,7 +31,7 @@ subtest 'a library call loads its configuration below a CP932 project root' => s
     local $INC{'Win32.pm'} = __FILE__;
     no warnings qw(once redefine);
     local *Win32::GetACP                    = sub { return 932 };
-    local *Cwd::getcwd                      = sub { return 'Q:/work' };
+    local *Win32::GetCwd                    = sub { return 'Q:\\work' };
     local *Test::Mutation::Host::processors = sub { return { count => 1, source => 'online' } };
     local *File::Spec::rel2abs              = sub ( $class, $path, $base = 'Q:/work' ) {
         my $absolute = File::Spec::Win32->rel2abs( $path, $base );
