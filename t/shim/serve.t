@@ -176,6 +176,15 @@ subtest 'a program that names its module in characters gets the mutant' => sub {
         args => [ '-I' . lib_dir(), '-MTest::Mutation::Shim', 'script.pl' ],
     );
     is_deeply [ @{$run}{qw(stdout stderr)} ], [ "2$file", q{} ], 'the hook serves the mutant and keeps the key of %INC';
+    write_file( "$root/script.pl",
+        "use lib '$library';\nrequire '$file';\n{ use utf8; print $name\::value(); }\nprint grep { /[^ -~]/ } keys %INC;\n"
+    );
+    $run = run_perl(
+        root => $root,
+        env  => { TEST_MUTATION_SPEC => "$root/spec", TEST_MUTATION_RECORD => "$root/records" },
+        args => [ '-I' . lib_dir(), '-MTest::Mutation::Shim', 'script.pl' ],
+    );
+    is_deeply [ @{$run}{qw(stdout stderr)} ], [ "2$file", q{} ], 'a program that names it in bytes gets the same';
 };
 
 subtest 'the exit status of the program is preserved' => sub {
