@@ -79,7 +79,8 @@ gh workflow run release-gate.yml --ref main -f source_sha="$candidate_sha" -f ve
 
 The credential check confirms that the release-please GitHub App can read the repository.
 For PAUSE it passes the token to a called workflow, as the publication does.
-The called workflow checks token delivery, local token format, the public `YASUNOBU` account, and indexing permissions for `Test::Mutation`.
+The called workflow compiles the release commands of the publication.
+It then checks token delivery, local token format, the public `YASUNOBU` account, and indexing permissions for `Test::Mutation`.
 PAUSE authenticates the token only during submission.
 
 ## Renew credentials
