@@ -96,6 +96,7 @@ use warnings;
 use Cwd ();
 use lib ();
 use Test::Mutation::Shim ();
+require Win32 if $^O eq 'MSWin32';
 local $^O = 'linux';
 utf8::upgrade( my $letters = "caf\x{e9}" );
 @INC = ( $letters, "\x{65e5}", "caf\xe9" );
