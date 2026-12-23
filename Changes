@@ -2,19 +2,35 @@ Revision history for Test-Mutation
 
 0.001
     - Measure Perl modules and commands in per-job copies of the distribution.
+    - Run on Linux, macOS, and Windows with Perl 5.36 or later, and run the tests on Perl 5.10 or later with `--perl`.
     - Build XS distributions in the measurement copy and trace tests through child interpreters.
+    - Measure in the original checkout with `--in-place` when the tests need it.
+    - Check the unmodified tests before a measurement with `mutation baseline`.
+    - Select the tests of a mutant by the lines that each test reaches, or by file with `--coverage file`.
+    - Limit the memory of each test process with `--memory-limit`.
     - Record the test that detected a mutant after confirming that it passes with the original source.
     - Reuse verified results and unmodified test runs when their inputs match.
     - After a change, try the test that detected a mutant before its other covering tests, unless `--no-detector-trials` is given.
     - Find the detector of a mutant that an edit on an earlier line moved, and try a new or changed test on a survivor first.
+    - Split a run with `--shard`, and report the whole run from its parts with `mutation merge`.
     - Reject shard merges when compiler inputs or the driver's parser versions differ.
     - Warn when code that runs while a source compiles or loads shows a read, as a file test does, and name the lost reuse, code comparison, and shard merge.
-    - Open a mutant's diff by identifier from the SQLite index and inspect its last measured verdict.
+    - List the mutants and the reasons for refused changes with `mutation list`, without running a test.
+    - With `mutation show`, read a mutant's diff, the reason for its last verdict, the tests that reach it, and the command that measures it again.
+    - With `mutation exec`, run a command such as a single test while one mutant is active.
+    - Measure from Perl with `Test::Mutation::run`, and assert a score in a test with `mutation_score_ok`.
     - Apply the same score threshold to runs, merged shards, and Perl assertions, and pass it only when the score meets it with every timeout counted as undetected.
     - After adding a test, use `mutation run --undetected` to recheck surviving and uncovered mutants.
     - Cover the lines changed since a Git revision with `--since`, whatever the diff settings and file names.
+    - Add mutators for literals, fixed conditions, sort order, range bounds, patterns, and `local` with `--profile extended`.
     - Pass `--enable early-exit` to include guarded exits in the default profile.
     - Skip the removal of a trailing m or s flag that no element of its pattern reads.
     - For tests on Perl 5.26 or later, skip a negation of a whole condition that compiles to the code of its swapped if or unless, so the score counts the pair once.
-    - Publish results in the terminal, schema-compatible JSON, a single HTML file, and GitHub Actions summaries.
+    - Leave an undetected mutant out of the score when the run finds that it compiles to the code of the original.
+    - Suppress mutants with a comment in the source or by file, mutator, and reason in `mutation.toml`, and reject a suppression that covers no mutant.
+    - Publish results in the terminal, schema-compatible JSON, a single HTML file, and GitHub Actions annotations and summaries.
+    - Print a saved report as Markdown or SARIF with `mutation report`, and compare it with an earlier one through `--compare`.
+    - Write the events of a run as JSON Lines with `--events`.
+    - Measure a project on GitHub Actions with the action of the repository P4suta/Test-Mutation.
+    - Print every mutator with `mutation mutators`, and every setting and its default with `mutation settings`.
     - Read the command, configuration, diagnostic, and mutator reference with perldoc mutation.

@@ -14,18 +14,19 @@ A run for a closed release proposal can't enter either environment.
 ## Decision
 
 Start the publication from the push of the merge commit.
-Find the release proposal among the pull requests that GitHub associates with the commit.
+Find the release proposal by its merge commit in the list of closed release proposals.
 Refuse a push that changes the release version without a merged proposal.
 
 ## Alternatives
 
 Admitting `refs/pull/*/merge` would open both environments to every branch of the repository.
 GitHub [blocks `pull_request_target`](https://docs.github.com/en/actions/concepts/about-actions-policies) in public repositories by default.
+A lookup of the pull requests that GitHub associates with the commit can run before the association appears.
 
 ## Consequences
 
 Every push to `main` runs the lookup.
-A late association fails the run, and a rerun recovers it.
+A lookup before GitHub lists the merge fails the run, and a rerun recovers it.
 
 ## Confirmation
 
