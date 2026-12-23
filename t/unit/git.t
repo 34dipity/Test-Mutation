@@ -1,6 +1,5 @@
 use v5.36;
 use Test2::V0;
-use Cwd            ();
 use File::Basename ();
 use File::Path     ();
 use File::Spec     ();
@@ -96,8 +95,8 @@ subtest 'all Git queries use the shared process supervisor' => sub {
 subtest 'Git can enter an explicit root when the caller directory has no name' => sub {
     my @locations;
     no warnings 'redefine';
-    local *Cwd::getcwd                   = sub { return };
-    local *Test::Mutation::Pool::capture = sub ( $command, $cwd ) {
+    local *Test::Mutation::Tree::working_directory = sub { return };
+    local *Test::Mutation::Pool::capture           = sub ( $command, $cwd ) {
         push @locations, $cwd;
         my %output = ( 'rev-parse' => "commit\n", diff => q{}, 'ls-files' => "fresh.pm\0" );
         return { exit => 0, signal => 0, output => $output{ $command->[4] }, errors => q{} };
