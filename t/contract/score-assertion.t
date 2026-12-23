@@ -147,4 +147,27 @@ subtest 'every stream shows the letters of a native name' => sub {
       'an event that never reaches the stream holds characters';
 };
 
+subtest 'the report of a TODO test has the encoding of the stream for TODO tests' => sub {
+    my $path    = "lib/caf\xc3\xa9.pm";
+    my $letters = Encode::encode_utf8( Test::Mutation::NativePath::text($path) );
+    my $result  = Samples::result( statuses => ['Survived'], path => $path );
+    no warnings 'redefine';
+    local *Test::Mutation::Runner::run = sub { return $result };
+    my $written = sub ( $class, $layer, $other_layer ) {
+        open my $output, ">$layer",       \( my $buffer = q{} ) or die "open a buffer: $!";
+        open my $errors, ">$other_layer", \( my $unused = q{} ) or die "open a buffer: $!";
+        my $formatter = $class->new( handles => [ $output, $errors ] );
+        Test2::API::intercept {
+            Test2::API::test2_stack()->top->format($formatter);
+            local our $TODO = 'a later release';
+            mutation_score_ok( root => $project );
+        };
+        return $buffer;
+    };
+    for my $class (qw(Test::Builder::Formatter Test2::Formatter::TAP)) {
+        like $written->( $class, q{},     ':utf8' ), qr/\Q$letters\E/, "$class writes bytes as UTF-8";
+        like $written->( $class, ':utf8', q{} ),     qr/\Q$letters\E/, "$class encodes characters once";
+    }
+};
+
 done_testing;
