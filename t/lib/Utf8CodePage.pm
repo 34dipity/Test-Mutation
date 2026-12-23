@@ -4,7 +4,7 @@ use warnings;
 
 if ( $^O ne 'MSWin32' ) {
     no warnings 'once';
-    $INC{'Win32.pm'} = __FILE__;
+    $INC{'Win32.pm'} = __FILE__;    ## no critic (Variables::RequireLocalizedPunctuationVars)
     *Win32::GetACP = sub { return 65001 };
 }
 

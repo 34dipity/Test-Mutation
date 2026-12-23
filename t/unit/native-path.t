@@ -116,7 +116,8 @@ subtest 'the output of a program is text line by line' => sub {
         [ MSWin32 => "caf\x{e9} \x{2713}\ncaf\x{e9}\r\nplain", 'Windows has UTF-8 beside its code page' ],
       )
     {
-        ( local $^O, my ( $text, $label ) ) = @$case;
+        my ( $system, $text, $label ) = @$case;
+        local $^O = $system;
         is Test::Mutation::NativePath::output($printed), $text, $label;
     }
 };
