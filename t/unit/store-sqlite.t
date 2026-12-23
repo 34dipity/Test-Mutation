@@ -192,6 +192,20 @@ subtest 'a denied schema probe preserves the SQLite error for each access mode' 
       'a callback failure before SQLite assigns an error code keeps its original exception';
 };
 
+subtest 'the message of a failed connection shows one spelling of its path' => sub {
+    local $^O = 'MSWin32';
+    local $INC{'Win32.pm'} = __FILE__;
+    no warnings qw(once redefine);
+    local *Win32::GetACP = sub { return 1252 };
+    my $path  = "$directory/caf\xc3\xa9/measurement.sqlite";
+    my $shown = Test::Mutation::NativePath::text($path);
+    for my $access ( [ 0, 'write' ], [ 1, 'read' ] ) {
+        my ( $read_only, $operation ) = @$access;
+        like Raised::message( sub { Test::Mutation::Store->can('_connect')->( $path, $read_only ) } ),
+          qr/\Acannot $operation \Q$shown\E: .*\Q$shown\E.*unable to open/, "a database to $operation";
+    }
+};
+
 subtest 'an unreadable SQLite database reports the access failure' => sub {
     Capability::need( 'unprivileged', $> != 0, 'the superuser can read protected files' );
     my $path = "$directory/protected/measurement.sqlite";

@@ -302,8 +302,9 @@ sub _connect ( $path, $read_only = 0 ) {
             sqlite_unicode                   => 1,
             sqlite_use_immediate_transaction => 1,
             HandleError                      => sub ( $message, @ ) {
-                Test::Mutation::Error::raise( 'file-unreadable', path => $path, reason => $message ) if $read_only;
-                Test::Mutation::Error::raise( 'file-unwritable', path => $path, reason => $message );
+                my $reason = Test::Mutation::NativePath::output($message);
+                Test::Mutation::Error::raise( 'file-unreadable', path => $path, reason => $reason ) if $read_only;
+                Test::Mutation::Error::raise( 'file-unwritable', path => $path, reason => $reason );
             }
         }
     );
