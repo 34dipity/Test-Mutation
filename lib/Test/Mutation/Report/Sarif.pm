@@ -1,12 +1,14 @@
 package Test::Mutation::Report::Sarif;
 use v5.36;
 use Cpanel::JSON::XS ();
+use Encode           ();
 use JSON::PP         ();
-use List::Util       qw(uniqstr);
+use List::Util      qw(uniqstr);
 use Types::Standard  qw(ArrayRef InstanceOf Maybe Str);
 use Type::Params     qw(signature_for);
 use Test::Mutation::Mutant::Fingerprint;
 use Test::Mutation::Mutator::Catalog;
+use Test::Mutation::NativePath;
 use Test::Mutation::Outcome;
 use Test::Mutation::Report::Results;
 use Test::Mutation::Status;
@@ -124,14 +126,8 @@ sub _reference ($path) {
 }
 
 sub _utf8_name ($path) {
-    my $name = $path;
-    if ( utf8::downgrade( $name, 1 ) ) {
-        return $name if $^O ne 'MSWin32';
-        require Test::Mutation::Windows::Path;
-        $name = Test::Mutation::Windows::Path::characters($name);
-    }
-    utf8::encode($name);
-    return $name;
+    return Test::Mutation::NativePath::bytes($path) if $^O ne 'MSWin32';
+    return Encode::encode_utf8( Test::Mutation::NativePath::text($path) );
 }
 
 sub _message ($text) {

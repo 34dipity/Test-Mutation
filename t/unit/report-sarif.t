@@ -89,20 +89,21 @@ subtest 'a path is a URI reference, and a brace in a message starts no placehold
     }
 };
 
-subtest 'a reference spells the native name of a Windows file in UTF-8' => sub {
-    my $result = Samples::result( statuses => ['Survived'] );
-    my ($entry) = $result->entries->@*;
-    my ( $native, $read ) = ("\x93\xfa") x 2;
-    utf8::upgrade($read);
-    $result->sources->{"lib/$read.pm"} = $result->sources->{'lib/Sample.pm'};
-    $entry->{mutant} = Test::Mutation::Mutant->new( $entry->{mutant}->%*, path => "lib/$read.pm" );
-    local $^O = 'MSWin32';
-    local $INC{'Win32.pm'} = __FILE__;
-    no warnings qw(once redefine);
-    local *Win32::GetACP = sub { return 932 };
-    my $log = JSON::PP->new->decode( Test::Mutation::Report::Sarif::render( $result, undef, "apps/$native/" ) );
-    is $log->{runs}[0]{results}[0]{locations}[0]{physicalLocation}{artifactLocation}{uri},
-      'apps/%E6%97%A5/lib/%E6%97%A5.pm', 'the code page gives the characters of the directory and of the saved path';
+subtest 'a reference spells the name of a Windows file in UTF-8' => sub {
+    my $reference = sub ( $page, $name ) {
+        my $result = Samples::result( statuses => ['Survived'], path => "lib/$name.pm" );
+        local $^O = 'MSWin32';
+        local $INC{'Win32.pm'} = __FILE__;
+        no warnings qw(once redefine);
+        local *Win32::GetACP = sub { return $page };
+        my $log = JSON::PP->new->decode( Test::Mutation::Report::Sarif::render( $result, undef, "apps/$name/" ) );
+        return $log->{runs}[0]{results}[0]{locations}[0]{physicalLocation}{artifactLocation}{uri};
+    };
+    is $reference->( 932, "\x93\xfa" ), 'apps/%E6%97%A5/lib/%E6%97%A5.pm',
+      'the code page gives the characters of a native name';
+    utf8::upgrade( my $foreign = "caf\x{e9}" );
+    is $reference->( 1251, $foreign ), 'apps/caf%C3%A9/lib/caf%C3%A9.pm',
+      'and a name from another system keeps its characters';
 };
 
 subtest 'the directory of the project in its checkout precedes each path' => sub {
