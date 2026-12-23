@@ -51,6 +51,7 @@ use Capability;
 use Fixture qw(write_file);
 use Raised;
 use Wrapped;
+use Test::Mutation::NativePath;
 use Test::Mutation::Witness;
 use Test::Mutation::Shim ();
 use Test::Mutation::Runner;
@@ -64,11 +65,13 @@ my $work = File::Temp::tempdir( CLEANUP => 1 );
 my $task = "$work/tmp/first";
 my $file = write_file( "$task/marker", 'one' );
 mkdir "$work/records" or die "create records: $!";
-{
+subtest 'a native directory handle identifies its task to a child process' => sub {
+    require Utf8CodePage;
     my ( @create, @flags, @closed );
     my ( $failure, $descriptor );
     local $^E = 5;
-    my $denied = "$^E";
+    my $denied = Test::Mutation::NativePath::text("$^E");
+    my $shown  = Test::Mutation::NativePath::text($task);
     no warnings 'redefine';    ## no critic (TestingAndDebugging::ProhibitNoWarnings)
     local $INC{'Win32API/File.pm'}                    = __FILE__;
     local *Win32API::File::GENERIC_READ               = sub { 1 };
@@ -140,7 +143,7 @@ mkdir "$work/records" or die "create records: $!";
 
     $failure = 'open';
     like Raised::error( sub { Test::Mutation::Witness::native_handle($task) } ),
-      [ 'environment', 'directory-unopenable', qr/\Q$task\E/ ], 'a missing directory does not create an open handle';
+      [ 'environment', 'directory-unopenable', qr/\Q$shown\E/ ], 'a missing directory does not create an open handle';
     is \@closed, [], 'a failed open yields no handle to close';
 
     $failure = 'adopt';
@@ -215,7 +218,7 @@ mkdir "$work/records" or die "create records: $!";
     Test::Mutation::Witness::release_native_handle($replacement);
     undef $replacement;
     ok !-e $hint, 'a replacement owner is not blocked by a ghost reference from failed fallback cleanup';
-}
+};
 subtest 'released marker leases cannot remove a marker acquired by another handle' => sub {
     my $class = 'Test::Mutation::Witness::MarkerLease';
     my $path  = "$work/records/reused-handle";
