@@ -1,11 +1,13 @@
 package Test::Mutation::NativePath;
 use v5.36;
 use Encode          ();
-use Types::Standard qw(ArrayRef CodeRef HashRef Slurpy Str);
+use Types::Standard qw(ArrayRef CodeRef Defined HashRef Maybe Slurpy Str);
 use Type::Params    qw(signature_for);
 use Test::Mutation::Try;
 
 our $VERSION = '0.001';
+
+my $RECORD = HashRef [ Maybe [Defined] ];
 
 signature_for bytes => ( positional => [Str], returns => Str );
 
@@ -79,7 +81,7 @@ sub remembered ($change) {
     return sub ($name) { return $made{$name} //= $change->($name) };
 }
 
-signature_for convert => ( positional => [ HashRef, CodeRef, Slurpy [ ArrayRef [Str] ] ], returns => HashRef );
+signature_for convert => ( positional => [ $RECORD, CodeRef, Slurpy [ ArrayRef [Str] ] ], returns => $RECORD );
 
 sub convert ( $record, $change, $fields ) {
     for my $field ( grep { defined $record->{$_} } @$fields ) {
@@ -92,7 +94,7 @@ sub convert ( $record, $change, $fields ) {
     return $record;
 }
 
-signature_for restore => ( positional => [ HashRef, Slurpy [ ArrayRef [Str] ] ], returns => HashRef );
+signature_for restore => ( positional => [ $RECORD, Slurpy [ ArrayRef [Str] ] ], returns => $RECORD );
 
 sub restore ( $record, $fields ) {
     return convert( $record, \&_one_byte_each, @$fields );

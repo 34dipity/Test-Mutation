@@ -195,12 +195,10 @@ sub originals ($path) {
     return _originals( _read($path) );
 }
 
-signature_for with_native_names => ( positional => [HashRef], returns => HashRef );
-
-sub with_native_names ($record) {
+sub _with_native_names ($record) {
     Test::Mutation::NativePath::restore( $_, 'test' ) for map { @$_ } @{ $record->{observations} || [] };
     return Test::Mutation::NativePath::restore( $record,
-        qw(path by covered_by test_facts compiler_inputs includes files breakable) );
+        qw(path by test_facts compiler_inputs includes files breakable) );
 }
 
 sub _decoded ( $text, $type ) {
@@ -220,7 +218,7 @@ sub _stored ( $db, $table, $ids = undef, $column = 'id' ) {
     my $type = $table eq 'verdict' ? $RECORD : $ORIGINAL;
     while ( my $row = $read->fetchrow_arrayref ) {
         my $record = _decoded( $row->[1], $type );
-        $records{ $row->[0] } = with_native_names($record) if defined $record;
+        $records{ $row->[0] } = _with_native_names($record) if defined $record;
     }
     return \%records;
 }
@@ -476,7 +474,8 @@ sub _originals ($data) {
 
 sub _validated ( $records, $type ) {
     return {} if ref $records ne 'HASH';
-    return { map { $_ => with_native_names( $records->{$_} ) } grep { $type->check( $records->{$_} ) } keys %$records };
+    my @valid = grep { $type->check( $records->{$_} ) } keys %$records;
+    return { map { $_ => _with_native_names( $records->{$_} ) } @valid };
 }
 
 sub _read ($path) {
@@ -634,11 +633,6 @@ A missing file gives no records.
 
 Returns the build command and the passing observations indexed by test path.
 Each observation records the input digest, external include directories, covered targets, breakable lines, and duration.
-
-=head2 with_native_names
-
-Turns each name in a decoded record back into native filesystem bytes with L<Test::Mutation::NativePath/restore>.
-It covers the records of this store and the entries of L<Test::Mutation::Store::History>.
 
 =head2 save
 
