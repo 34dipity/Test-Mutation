@@ -5,6 +5,7 @@ use Carton::Snapshot       ();
 use IO::Uncompress::Gunzip ();
 use Config                 qw(%Config);
 use Cwd                    ();
+use File::Glob             ();
 use File::Path             ();
 use JSON::PP               ();
 use Module::CPANfile;
@@ -203,6 +204,7 @@ write_file( "$scratch/$_", "local build data\n" ) for @private;
 my @release_tools = qw(
   release-please-config.json xt/release-please/package.json xt/release-please/node_modules/dependency/index.js
   xt/release-publish/draft.rs xt/release-workflow.t xt/publication-workflow.t xt/release-archive.t xt/bin/verify-release-archive
+  xt/called-workflows.t
   xt/local-release-check.t xt/bin/record-release-check xt/bin/verify-local-release-check
   xt/interpreters.t xt/bin/check-interpreters xt/bin/measure-shim-interpreters xt/pull-request-check.t xt/warning-check.t
   xt/windows-check.t xt/lib/WindowsCheck.pm xt/bin/check-on-windows xt/bin/check-native-windows
@@ -236,6 +238,9 @@ is [ grep { $packed{"$prefix/$_"} } @private ], [],
 subtest 'the CPAN archive leaves out the release tools' => sub {
     is [ grep { $packed{"$prefix/$_"} } @release_tools ], [],
       'the CPAN archive leaves out publication tools and their dependencies';
+    my @scripts = map { Test::Mutation::Source::read_bytes($_) =~ m{\bxt/bin/[\w-]+}g }
+      File::Glob::bsd_glob('.github/workflows/*.yml');
+    is [ grep { $packed{"$prefix/$_"} } @scripts ], [], 'the CPAN archive leaves out the scripts of the workflows';
     is [ grep { !$packed{"$prefix/$_"} } qw(xt/reach.t xt/lib/TaskGraph.pm xt/interpreters.toml) ], [],
       'the archive keeps the files that its own author tests read';
 };
