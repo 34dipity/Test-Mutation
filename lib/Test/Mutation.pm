@@ -41,11 +41,12 @@ sub mutation_score_ok ($settings) {
     # The command and the library run without the modules of a test file.
     require Test::Builder;
     require Test::Mutation::Report::Terminal;
-    local $Test::Builder::Level = $Test::Builder::Level + 1;
     my $builder = Test::Builder->new;
-    my $outer   = defined $ENV{TEST_MUTATION_ROOT} ? Test::Mutation::Tree::physical( $ENV{TEST_MUTATION_ROOT} ) : undef;
-    my $own     = Test::Mutation::Tree::physical( $settings{root} );
+    Test2::API::test2_load();
+    my $outer = defined $ENV{TEST_MUTATION_ROOT} ? Test::Mutation::Tree::physical( $ENV{TEST_MUTATION_ROOT} ) : undef;
+    my $own   = Test::Mutation::Tree::physical( $settings{root} );
     if ( defined $outer && defined $own && $outer eq $own ) {
+        local $Test::Builder::Level = $Test::Builder::Level + 1;
         $builder->skip('inside a mutation run');
         return 1;
     }
@@ -57,6 +58,7 @@ sub mutation_score_ok ($settings) {
     my $result  = Test::Mutation::Runner::run( $config, $listener || sub { return } );
     my $outcome = Test::Mutation::Outcome::of( $result, $minimum );
     my $reached = $outcome->{exit}->code == Test::Mutation::Exit::of('success') ? 1 : 0;
+    local $Test::Builder::Level = $Test::Builder::Level + 1;
     $builder->ok( $reached, $name );
     return 1 if $reached;
     my $report = Test::Mutation::Report::Terminal::render( $result, color => 0, floor => $minimum );

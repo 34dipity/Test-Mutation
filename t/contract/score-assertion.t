@@ -1,9 +1,11 @@
 use v5.36;
 use Test::Builder ();
 use Test2::V0;
+use Cwd        ();
 use Encode     ();
 use File::Temp ();
-use lib 't/contract/lib';
+use lib 't/contract/lib', 't/lib';
+use BoundedCommandCapture qw(capture_command);
 use Samples;
 use Test::Mutation;
 use Test::Mutation::NativePath;
@@ -83,6 +85,31 @@ subtest 'the assertion stands at the place of its call' => sub {
     my $line     = __LINE__ - 1;
     my ($failed) = grep { $_->isa('Test2::Event::Ok') } @$events;
     is $failed->trace->debug, "at $0 line $line", 'a failure names the test file';
+};
+
+subtest 'each assertion of a test file names its own line' => sub {
+    my $stub = 'sub { $_[1]->( phase => {} ); return Samples::result( statuses => [q{Survived}] ) }';
+    my @path = map { '-I' . Cwd::abs_path($_) } qw(lib t/contract/lib);
+    my $line = sub ( $bundle, $call ) {
+        open my $file, '>', "$other/score.t" or die "write a test file: $!";
+        say {$file} $_
+          for "use $bundle;", 'use Samples;', 'use Test::Mutation;',
+          "no warnings 'redefine'; *Test::Mutation::Runner::run = $stub;", $call, 'done_testing;';
+        close $file or die "close the test file: $!";
+        my $run = capture_command(
+            command      => [ $^X, @path, 'score.t' ],
+            cwd          => $other,
+            environment  => {%ENV},
+            output_limit => 65536,
+            timeout      => 60
+        );
+        return [ $run->{stderr} =~ /^# +(.* )?at (.*)[.]$/mg ];
+    };
+    for my $bundle (qw(Test::More Test2::V0)) {
+        is $line->( $bundle, 'mutation_score_ok();' ), [ undef, 'score.t line 5' ], "a score under $bundle";
+        is $line->( $bundle, 'mutation_score_ok( min => 0, on_event => sub { ok( 0, q{heard} ) } );' ),
+          [ undef, 'score.t line 5' ], "and an assertion of its listener";
+    }
 };
 
 subtest 'every stream shows the letters of a native name' => sub {
