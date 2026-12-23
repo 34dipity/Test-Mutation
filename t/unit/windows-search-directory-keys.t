@@ -3,7 +3,6 @@ use Test2::V0;
 use lib 't/lib';
 use PhysicalPath;
 use Utf8CodePage;
-use Cwd               ();
 use Encode            ();
 use File::Basename    ();
 use File::Spec::Win32 ();
@@ -76,9 +75,9 @@ isnt $key->( $first_root, 'opaque' ), $key->( $other_root, 'opaque' ),
       'an existing CP932 search directory without a final path stays specific to its checkout';
 }
 
-{
+subtest 'a relative root and native separators keep the key of a library' => sub {
     no warnings 'once';
-    local *Cwd::getcwd = sub { return 'Q:/work' };
+    local *Win32::GetCwd = sub { return 'Q:\\work' };
     my ( $dirname, $basename ) = ( File::Basename->can('dirname'), File::Basename->can('basename') );
     local *Test::Mutation::Store::Key::Config = { path_sep => q{;} };
     local *File::Spec::rel2abs                = sub ( $class, $path, $base = 'Q:/work' ) {
@@ -125,5 +124,5 @@ isnt $key->( $first_root, 'opaque' ), $key->( $other_root, 'opaque' ),
     $targets{"$wide_root/lib"} = "$wide_root/lib";
     is $library_key->( $raw_root, "$raw_root/lib" ), $portable,
       'the native spelling in the caller also retains the multibyte project component';
-}
+};
 done_testing;
