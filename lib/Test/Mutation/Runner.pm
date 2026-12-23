@@ -308,7 +308,8 @@ sub _build_command ( $run, $root, $command ) {
         done => sub ( $task, $outcome ) { $result = $outcome; return }
     );
     return unless $result->{exit} || $result->{signal} || $result->{timed_out} || $result->{overflowed};
-    my $detail = join q{ }, grep { length } $result->@{qw(output errors)};
+    my $detail = join q{ },
+      map { Test::Mutation::NativePath::output($_) } grep { length } $result->@{qw(output errors)};
     $detail =~ s/\s+/ /g;
     $detail =~ s/\s+\z//;
     $detail = substr $detail, -480 if length($detail) > 480;
