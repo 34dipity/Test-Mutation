@@ -38,26 +38,28 @@ sub counted ( $count, $noun ) {
 signature_for explanation => ( positional => [Entry], returns => ArrayRef [Str] );
 
 sub explanation ($entry) {
-    my ( $status, $detail, $by ) = $entry->@{qw(status detail by)};
+    my ( $status, $detail ) = $entry->@{qw(status detail)};
+    my ( $by, @reached ) =
+      map { defined $_ ? Test::Mutation::NativePath::text($_) : undef } $entry->{by}, $entry->{covered_by}->@*;
     my @lines;
     push @lines, 'Reason: ' . ( defined $detail ? $detail : Test::Mutation::Status::of($status)->description )
       if $status ne 'Killed';
-    push @lines, 'Reached by: ' . ( join( q{, }, $entry->{covered_by}->@* ) || 'no test' );
+    push @lines, 'Reached by: ' . ( join( q{, }, @reached ) || 'no test' );
     push @lines, ( $status eq 'Killed' ? 'Killed by' : 'Deciding test' ) . ": $by" if defined $by;
     my @attempts = map { _attempt($_) } @{ $entry->{observations} || [] };
     for my $name (qw(First Second)) {
         my $attempt = shift @attempts;
         push @lines, "$name attempt: $attempt" if $attempt;
     }
-    return [ map { Test::Mutation::NativePath::text($_) } @lines ];
+    return \@lines;
 }
 
 sub _attempt ($observations) {
     my ( %passed, @ended );
     for my $observed (@$observations) {
         my $ending = $ENDING{ $observed->{result} } . ( $observed->{served} ? q{} : ' without loading the mutant' );
-        if   ( $observed->{result} eq 'pass' ) { $passed{$ending}++ }
-        else                                   { push @ended, "$observed->{test} $ending" }
+        if ( $observed->{result} eq 'pass' ) { $passed{$ending}++ }
+        else { push @ended, Test::Mutation::NativePath::text( $observed->{test} ) . " $ending" }
     }
     return join q{, }, ( map { counted( $passed{$_}, 'test' ) . " $_" } sort keys %passed ), @ended;
 }
@@ -99,10 +101,12 @@ sub overview ($result) {
         my @names = $selection->{mutants}->@*;
         push @scope, @names == 1 ? "mutant $names[0]" : scalar(@names) . ' selected mutants';
     }
-    push @scope, "changes since $selection->{since}" if defined $selection->{since};
+    push @scope, 'changes since ' . Test::Mutation::NativePath::text( $selection->{since} )
+      if defined $selection->{since};
     for my $path ( sort keys %{ $selection->{paths} || {} } ) {
+        my $name  = Test::Mutation::NativePath::text($path);
         my @lines = map { $_->[0] == $_->[1] ? $_->[0] : join q{-}, @$_ } $selection->{paths}{$path}->@*;
-        push @scope, @lines ? $path . q{:} . join( q{,}, @lines ) : $path;
+        push @scope, @lines ? $name . q{:} . join( q{,}, @lines ) : $name;
     }
     my $scope = @scope ? join( ', ', @scope ) : 'configured sources';
     $scope = 'shard ' . $result->shard . " of $scope" if defined $result->shard;
@@ -112,7 +116,7 @@ sub overview ($result) {
         $result->baseline_failures->@* ? 'unknown (original tests failed)'
       : defined $result->interrupted   ? "$gaps observed before interruption"
       :                                  $gaps;
-    return [ Test::Mutation::NativePath::text("Scope: $scope"), "Undetected: $observed" ];
+    return [ "Scope: $scope", "Undetected: $observed" ];
 }
 
 signature_for decision => ( positional => [ $RESULT, Maybe [Num] ], returns => ArrayRef [Str] );

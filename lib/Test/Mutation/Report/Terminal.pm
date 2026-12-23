@@ -88,11 +88,10 @@ sub _entry ( $source, $entry ) {
     my @lines  = ( '  ' . Test::Mutation::Report::Results::heading($mutant) . "  [$entry->{status}]" );
     push @lines, map { "    $_" } _change( $source, $mutant );
 
-    my @tests = $entry->{covered_by}->@*;
+    my @tests = map { Test::Mutation::NativePath::text($_) } $entry->{covered_by}->@*;
     my $more  = @tests > $LISTED_TESTS ? sprintf ' and %d more', @tests - $LISTED_TESTS : q{};
     splice @tests, $LISTED_TESTS if $more;
-    push @lines,
-      '    reached by ' . ( @tests ? Test::Mutation::NativePath::text( join ', ', @tests ) . $more : 'no test' );
+    push @lines, '    reached by ' . ( @tests ? join( ', ', @tests ) . $more : 'no test' );
     push @lines, "    $entry->{reason}"                     if $entry->{status} eq 'CompileError';
     push @lines, "    $entry->{detail}"                     if defined $entry->{detail};
     push @lines, '    Exercise the mutated line in a test.' if $entry->{status} eq 'NoCoverage';

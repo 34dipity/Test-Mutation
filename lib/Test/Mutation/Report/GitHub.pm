@@ -33,7 +33,7 @@ sub annotations ( $result, $directory ) {
         next if ++$emitted{$level} > 10;
         my $title  = $status->heading;
         my $mutant = $entry->{mutant};
-        my $path   = Test::Mutation::NativePath::text( $directory . $mutant->path );
+        my $path   = join q{}, map { Test::Mutation::NativePath::text($_) } $directory, $mutant->path;
         push @lines, sprintf '::%s file=%s,line=%d,col=%d,endLine=%d,endColumn=%d,title=%s::%s (%s)',
           $level, _property($path), $mutant->from->@*, $mutant->to->@*, _property($title),
           _message( $mutant->description ), $mutant->id;

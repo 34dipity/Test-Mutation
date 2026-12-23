@@ -77,6 +77,28 @@ subtest 'the reports for a reader' => sub {
     shows_the_letters( "the $_ report of a failed original run", \&failed,   $render{$_} ) for qw(terminal Markdown);
 };
 
+subtest 'a name in characters beside the names of the file system' => sub {
+    my $foreign = "\x{65e5}.t";
+    my $mixed   = sub ($stem) {
+        my $result = measured($stem);
+        for my $entry ( $result->entries->@* ) {
+            push $entry->{covered_by}->@*, $foreign;
+            push $entry->{observations}[0]->@*, { $entry->{observations}[0][0]->%*, test => $foreign };
+        }
+        $result->selection->{paths}{$foreign} = [];
+        return $result;
+    };
+    my $listed = sub ($result) {
+        return join "\n", Test::Mutation::Report::Terminal::render( $result, color => 0 ),
+          map { Test::Mutation::Report::Results::explanation($_)->@* } $result->entries->@*;
+    };
+    shows_the_letters( 'a list of names', $mixed, $listed );
+
+    my $below = sub ($stem) { return Samples::result( path => $foreign, statuses => ['Survived'], root => $stem ) };
+    my $place = sub ($result) { return Test::Mutation::Report::GitHub::annotations( $result, $result->root . q{/} ) };
+    shows_the_letters( 'a file below a directory', $below, $place );
+};
+
 subtest 'the report files' => sub {
     my @thresholds = ( high => 80, low => 60 );
     my %render     = (
