@@ -330,8 +330,7 @@ subtest 'another writer can finish the schema after the first probe' => sub {
         $open->(
             "$directory/raced/future.sqlite",
             sub ($file) {
-                my $peer = DBI->connect( "dbi:SQLite:dbname=$file", undef, undef, { RaiseError => 1 } );
-                $peer->do('PRAGMA user_version = 314');
+                directly($file)->do('PRAGMA user_version = 314');
             }
         );
     }, qr/unsupported database schema 314/, 'a competing writer can install a schema this driver cannot open';
