@@ -1,6 +1,7 @@
 use v5.36;
 use Test2::V0;
 use Cwd      ();
+use Encode   ();
 use JSON::PP ();
 use lib 't/e2e/lib';
 use Fixture        qw(copy_of ran run_fixture statuses write_file);
@@ -78,7 +79,8 @@ subtest 'refusing an interrupted shard preserves the last report and its measure
     my $before  = slurp($file);
     my $source  = Test::Mutation::Report::Json::parse( slurp("$root/part1/mutation.json") );
     my $stopped = Test::Mutation::Result->new( $source->%*, interrupted => 'TERM' );
-    write_file( "$root/interrupted.json", Test::Mutation::Report::Json::render( $stopped, high => 80, low => 60 ) );
+    my $report  = Test::Mutation::Report::Json::render( $stopped, high => 80, low => 60 );
+    write_file( "$root/interrupted.json", Encode::encode_utf8($report) );
     my $db     = Test::Mutation::Store::read_database("$root/.mutation/measurement.sqlite");
     my ($last) = $db->selectrow_array('SELECT MAX(run) FROM measurement');
     my $merge  = ran( 2, $root, 'merge', $reports[0], 'interrupted.json', '--report-dir', 'whole', @options );
