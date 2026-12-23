@@ -236,6 +236,44 @@ subtest 'a damaged build setting preserves independently recorded baseline obser
       'a stale mismatch leaves the independently measured baseline intact';
 };
 
+subtest 'each saved name returns as native bytes and each sentence as characters' => sub {
+    my ( $module, $test, $tool ) = map { "$_/caf\xc3\xa9" } qw(lib t /opt);
+    my $sentence = "expected \x{3042}";
+    my %seen     = ( test => $test, result => 'fail', served => 1, load_failed => 0, bypassed => 0, syntax => undef );
+    my $verdict  = {
+        %$record,
+        status          => 'Killed',
+        path            => $module,
+        by              => $test,
+        detail          => $sentence,
+        test_facts      => { $test   => 'facts' },
+        compiler_inputs => { $module => 'digest' },
+        observations    => [ [ { %seen, invalid_call => $sentence } ], [ {%seen} ] ],
+    };
+    my $lines    = { 2 => 1 };
+    my $original = {
+        inputs    => 'input',
+        includes  => ["$tool/lib"],
+        duration  => 1,
+        files     => { $module => { traced => 1, hits => $lines } },
+        breakable => { $module => $lines },
+    };
+    my $baseline   = { build => [ $tool, 'Build' ], tests => { $test => $original } };
+    my $characters = sub ($value) {
+        return grep { defined && utf8::is_utf8($_) } $value unless ref $value;
+        return map  { __SUB__->($_) } ref $value eq 'HASH' ? %$value : @$value;
+    };
+    for my $file (qw(measurement.sqlite cache.json)) {
+        my $path = "$directory/named/$file";
+        Test::Mutation::Store::save( $path, { example => $verdict }, undef, {}, $baseline );
+        my $verdicts  = StoredVerdicts::load( $path, ['example'] );
+        my $originals = Test::Mutation::Store::originals($path);
+        is [ $verdicts, $originals ], [ { example => $verdict }, $baseline ], "$file returns equal records";
+        is [ map { $characters->($_) } $verdicts->{example}, $originals ], [ ($sentence) x 2 ],
+          "$file returns characters only in the sentences";
+    }
+};
+
 subtest 'invalidating one source takes bounded work as unrelated verdicts grow' => sub {
     my $path    = "$directory/pruning/measurement.sqlite";
     my $current = { %$record, source => 'current' };
