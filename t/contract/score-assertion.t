@@ -47,10 +47,12 @@ subtest 'the active project is identified by its resolved path' => sub {
     local *Test::Mutation::Runner::run = sub { die "the assertion started a nested measurement\n" };
     my $answer;
     my $events = Test2::API::intercept { $answer = mutation_score_ok( root => $project ) };
+    my $line   = __LINE__ - 1;
     is $answer, 1, 'the skip returns true';
     my @checks = grep { $_->isa('Test2::Event::Skip') } @$events;
-    is scalar @checks,     1,                       'the alias selects the active project';
-    is $checks[0]->reason, 'inside a mutation run', 'the test explains the skip';
+    is scalar @checks,           1,                       'the alias selects the active project';
+    is $checks[0]->reason,       'inside a mutation run', 'the test explains the skip';
+    is $checks[0]->trace->debug, "at $0 line $line",      'and the skip names the test file';
 };
 
 # Cwd::abs_path leaves a link unresolved on Windows, where the physical path of the tree resolves it.
