@@ -123,15 +123,17 @@ like dies {
     failing_in( qr/::Settings::_file_layer\z/, sub { Test::Mutation::Settings::configure(%plain) } )
 }, qr/\Acannot close mutation[.]toml: /, 'a configuration file that does not close is an error';
 
-my $records = write_file( 'one.rec', "begin\t0\naround\t/p/A.pm\n" );
-is Test::Mutation::Record::read_directory($directory)->{bypassed}, { '/p/A.pm' => 1 }, 'the record file is read';
-like dies {
-    failing_in( qr/::Record::read_directory\z/, sub { Test::Mutation::Record::read_directory($directory) } )
-}, qr/\Acannot close \Q$records\E: /, 'a record file that does not close is an error';
-$fail_directory_close = 1;
-like dies { Test::Mutation::Record::read_directory($directory) }, qr/\Acannot close \Q$directory\E: /,
-  'a record directory that does not close is an error';
-$fail_directory_close = 0;
+subtest 'a record that does not close is an error' => sub {
+    my $records = write_file( 'one.rec', "begin\t0\naround\t/p/A.pm\n" );
+    is Test::Mutation::Record::read_directory($directory)->{bypassed}, { '/p/A.pm' => 1 }, 'the record file is read';
+    like dies {
+        failing_in( qr/::Record::read_directory\z/, sub { Test::Mutation::Record::read_directory($directory) } )
+    }, refusal( 'cannot close', $records ), 'a record file that does not close is an error';
+    $fail_directory_close = 1;
+    like dies { Test::Mutation::Record::read_directory($directory) }, refusal( 'cannot close', $directory ),
+      'a record directory that does not close is an error';
+    $fail_directory_close = 0;
+};
 
 is failing_in( qr/::Host::_read\z/, sub { Test::Mutation::Host::processors() } ), { count => 1, source => 'none' },
   'a processor count that does not close counts as no answer';
