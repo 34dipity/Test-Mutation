@@ -125,13 +125,12 @@ subtest 'each saved name returns as native bytes and each sentence as characters
     my $module  = Test::Mutation::Source->from_bytes( path => $path, bytes => $whole->sources->{$file} );
     my %seen    = ( test => $test, result => 'fail', served => 1, load_failed => 0, bypassed => 0, syntax => undef );
     my %facts   = ( by => $test, covered_by => [$test], detail => $sentence, observations => [ [ {%seen} ] ] );
-    my @entries = map {
-        { $_->%*, %facts, mutant => Test::Mutation::Mutant->new( $_->{mutant}->%*, path => $path ) }
-    } $whole->entries->@[ 0, 2 ];
-    my %named = ( sources => { $path => $module->text }, entries => \@entries );
+    my $moved   = sub ($mutant) { return Test::Mutation::Mutant->new( %$mutant, path => $path ) };
+    my @entries = map { +{ %$_, %facts, mutant => $moved->( $_->{mutant} ) } } $whole->entries->@[ 0, 2 ];
+    my %named   = ( sources => { $path => $module->text }, entries => \@entries );
     Test::Mutation::Store::History::record( $other, Test::Mutation::Result->new( $whole->%*, %named ), 1 );
-    my ($gap) = Test::Mutation::Store::History::undetected($other)->@*;
-    is [ $gap->{path}, utf8::is_utf8( $gap->{path} ) ], [ $path, F() ], 'the gap names the file on the disk';
+    my ($survivor) = Test::Mutation::Store::History::undetected($other)->@*;
+    is [ $survivor->{path}, utf8::is_utf8( $survivor->{path} ) ], [ $path, F() ], 'the gap names the file on the disk';
     my @mutants = map { $_->{mutant} } @entries;
     my $saved   = Test::Mutation::Store::History::entries( $other, { $path => $module }, \@mutants );
     my $entry   = $saved->{ $mutants[1]->id };
