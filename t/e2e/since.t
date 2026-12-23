@@ -88,7 +88,7 @@ subtest 'a change selects the mutants whose lines it touches' => sub {
 
 subtest 'a changed file and a new file can have letters outside ASCII' => sub {
     my $own = File::Temp::tempdir( CLEANUP => 1 );
-    my ( $composed, $decomposed ) = ( "caf\xc3\xa9", "re\xcc\x81sume" );
+    my ( $composed, $decomposed ) = ( "caf\xc3\xa9", "fac\xcc\xa7ade" );
     my $made = sub ( $name, $number ) {
         write_file( "$own/lib/$name.pm", "package Cafe;\nsub one { return $number - 1 }\n1;\n" );
     };
@@ -99,8 +99,8 @@ subtest 'a changed file and a new file can have letters outside ASCII' => sub {
     my @changed = ( $composed, "new-$composed", "new-$decomposed", $decomposed );
     $made->( $_, 3 ) for @changed;
     my %files    = map { s/:.*//sr => 1 } listed( $own, '--since', 'HEAD' )->@*;
-    my @expected = map { Encode::encode_utf8( Test::Mutation::NativePath::text("lib/$_.pm") ) } @changed;
-    is [ sort keys %files ], \@expected, 'the unchanged files have no mutant';
+    my %expected = map { Encode::encode_utf8( Test::Mutation::NativePath::text("lib/$_.pm") ) => 1 } @changed;
+    is \%files, \%expected, 'the unchanged files have no mutant';
 };
 
 done_testing;
