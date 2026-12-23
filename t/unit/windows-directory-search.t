@@ -15,12 +15,13 @@ BEGIN {
 
 use File::Find ();
 use File::Temp ();
+use Capability;
 use PhysicalPath;
 use Test::Mutation::Store::Key;
 use Test::Mutation::Tree;
 use Test::Mutation::Workspace;
 
-skip_all 'Windows reads a backslash as a separator, so a file system there holds no such name' if $^O eq 'MSWin32';
+Capability::need( 'posix-processes', $^O ne 'MSWin32', 'a name on Windows holds no backslash' );
 
 =head2 search_result
 
@@ -78,7 +79,7 @@ subtest 'the key of a tree covers such a directory' => sub {
     my ( $root, $named ) = project();
     my $before = Test::Mutation::Store::Key::tree( $root, [], 0 );
     write_file( "$named/Example.pm", "package Example;\nsub added { return 1 }\n1;\n" );
-    isnt Test::Mutation::Store::Key::tree( $root, [], 0 ), $before, 'a changed file there gives another key';
+    isnt Test::Mutation::Store::Key::tree( $root, [], 0 ), $before, 'a changed file in it gives another key';
 };
 
 subtest 'a run removes an abandoned workspace from such a temporary directory' => sub {
