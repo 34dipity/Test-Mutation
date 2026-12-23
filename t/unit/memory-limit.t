@@ -31,6 +31,7 @@ subtest 'the setting memory-limit takes whole MiB from 256 on' => sub {
 };
 
 subtest 'the command of a process with a limit in KiB' => sub {
+    require Utf8CodePage;
     my $root   = PhysicalPath::temporary();
     my $launch = sub ( $system, %limit ) {
         local $^O = $system;
