@@ -34,6 +34,7 @@ sub measured ($stem) {
         unknown_compiler_inputs => ["lib/$stem.pm"],
     );
     $_->{observations} = [ [ { %observed, result => 'fail' } ] ] for $result->entries->@*;
+    $_->{by}           = $observed{test} for grep { $_->{status} eq 'Timeout' } $result->entries->@*;
     return $result;
 }
 
@@ -157,6 +158,8 @@ sub names ($result) {
 }
 
 subtest 'a saved report leads back to the names of the file system' => sub {
+    is [ map { $_->{status} } grep { defined $_->{by} } measured($native)->entries->@* ], [qw(Killed Timeout)],
+      'a detected change and a timeout name the deciding test';
     for my $result ( map { ( measured($_), failed($_) ) } $ascii, $native ) {
         my $saved = Test::Mutation::Report::Json::render( $result, high => 80, low => 60 );
         is names( Test::Mutation::Report::Json::parse($saved) ), names($result), 'every name keeps its bytes';
