@@ -4,6 +4,7 @@ use List::Util      qw(sum0);
 use Types::Standard qw(ArrayRef Dict InstanceOf Int Maybe Num Str);
 use Type::Params    qw(signature_for);
 use Test::Mutation::Mutant::Refusal;
+use Test::Mutation::NativePath;
 use Test::Mutation::Outcome;
 use Test::Mutation::Score;
 use Test::Mutation::Status;
@@ -24,7 +25,7 @@ my %ENDING = (
 signature_for heading => ( positional => [ InstanceOf ['Test::Mutation::Mutant'] ], returns => Str );
 
 sub heading ($mutant) {
-    my $place = join q{:}, $mutant->path, $mutant->from->@*;
+    my $place = join q{:}, Test::Mutation::NativePath::text( $mutant->path ), $mutant->from->@*;
     return join q{  }, $mutant->id, $place, $mutant->mutator, $mutant->description;
 }
 
@@ -48,7 +49,7 @@ sub explanation ($entry) {
         my $attempt = shift @attempts;
         push @lines, "$name attempt: $attempt" if $attempt;
     }
-    return \@lines;
+    return [ map { Test::Mutation::NativePath::text($_) } @lines ];
 }
 
 sub _attempt ($observations) {
@@ -74,13 +75,10 @@ sub files ($result) {
         my $score   = defined $tally->{score} ? sprintf( '%.1f%%', $tally->{score} ) : 'none';
         my @other   = map { "$counts->{ $_->name } " . $_->word }
           grep { $_->role eq 'outside' && $counts->{ $_->name } } Test::Mutation::Status::rows()->@*;
+        my @cells =
+          ( $score, ( map { $counts->{ $_->name } } @scored ), ( @other ? join( ', ', @other ) : q{-} ) );
         push @files,
-          {
-            path    => $path,
-            entries => $entries,
-            cells   =>
-              [ $path, $score, ( map { $counts->{ $_->name } } @scored ), ( @other ? join( ', ', @other ) : q{-} ) ]
-          };
+          { path => $path, entries => $entries, cells => [ Test::Mutation::NativePath::text($path), @cells ] };
     }
     return \@files;
 }
@@ -114,7 +112,7 @@ sub overview ($result) {
         $result->baseline_failures->@* ? 'unknown (original tests failed)'
       : defined $result->interrupted   ? "$gaps observed before interruption"
       :                                  $gaps;
-    return [ "Scope: $scope", "Undetected: $observed" ];
+    return [ Test::Mutation::NativePath::text("Scope: $scope"), "Undetected: $observed" ];
 }
 
 signature_for decision => ( positional => [ $RESULT, Maybe [Num] ], returns => ArrayRef [Str] );
@@ -133,7 +131,8 @@ sub notes ($result) {
 }
 
 sub _noted ( $warnings, $problems ) {
-    return [ ( map { "warning: $_" } @$warnings ), map { "skipped $_->{path}: $_->{problem}" } @$problems ];
+    my @skipped = map { Test::Mutation::NativePath::text("skipped $_->{path}: ") . $_->{problem} } @$problems;
+    return [ ( map { "warning: $_" } @$warnings ), @skipped ];
 }
 
 signature_for omissions => ( positional => [ InstanceOf ['Test::Mutation::Selection'] ], returns => ArrayRef [Str] );
@@ -152,7 +151,8 @@ signature_for caveats =>
   ( positional => [ $RESULT, ArrayRef [Change], { default => sub { [] } } ], returns => ArrayRef [Str] );
 
 sub caveats ( $result, $changes ) {
-    my @failed     = map  { "original test failed: $_->{test}" } $result->baseline_failures->@*;
+    my @failed =
+      map { Test::Mutation::NativePath::text("original test failed: $_->{test}") } $result->baseline_failures->@*;
     my $unmeasured = grep { $_->{change} eq 'unmeasured' } $changes->@*;
     return [ @failed, notes($result)->@*, ( $unmeasured ? "earlier changes not measured now: $unmeasured" : () ) ];
 }

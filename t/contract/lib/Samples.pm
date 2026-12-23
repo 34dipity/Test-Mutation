@@ -1,6 +1,7 @@
 package Samples;
 use v5.36;
 use Test::Mutation::Mutant;
+use Test::Mutation::NativePath;
 use Test::Mutation::Result;
 use Test::Mutation::Status;
 
@@ -148,8 +149,9 @@ sub _reason ($status) {
     return Test::Mutation::Status::of($status)->reasons->[0];
 }
 
-sub _detail ($status) {
-    return $status eq 'Killed' ? "$SAMPLE_TEST failed" : $status eq 'Survived' ? undef : "detail of $status";
+sub _detail ( $status, $test ) {
+    return Test::Mutation::NativePath::text("$test failed") if $status eq 'Killed';
+    return $status eq 'Survived' ? undef : "detail of $status";
 }
 
 # A result with one mutant for each status, in a source with the lines of each mutant in turn.
@@ -158,6 +160,8 @@ sub result (%arg) {
     my @statuses = @{ delete $arg{statuses} || [] };
     my $letters  = exists $arg{letters} ? delete $arg{letters} : 'ascii';
     my $lines    = exists $arg{lines}   ? delete $arg{lines}   : 1;
+    my $path     = delete $arg{path} // $SAMPLE_PATH;
+    my $test     = delete $arg{test} // $SAMPLE_TEST;
     my ( @entries, @text );
     my $offset = 0;
     for my $number ( 1 .. @statuses ) {
@@ -173,7 +177,7 @@ sub result (%arg) {
         my $unit   = join q{}, $code, @rest;
         my $mutant = Test::Mutation::Mutant->new(
             id          => sprintf( '%012x', $number ),
-            path        => $SAMPLE_PATH,
+            path        => $path,
             mutator     => 'arithmetic',
             start       => $start,
             end         => $end,
@@ -189,10 +193,10 @@ sub result (%arg) {
             mutant     => $mutant,
             status     => $status,
             reason     => _reason($status),
-            detail     => _detail($status),
-            by         => $status eq 'Killed'     ? $SAMPLE_TEST : undef,
-            covered_by => $status eq 'NoCoverage' ? []           : [$SAMPLE_TEST],
-            tests_run  => $status eq 'NoCoverage' ? 0            : 1,
+            detail     => _detail( $status, $test ),
+            by         => $status eq 'Killed'     ? $test : undef,
+            covered_by => $status eq 'NoCoverage' ? []    : [$test],
+            tests_run  => $status eq 'NoCoverage' ? 0     : 1,
             duration   => 0.25,
           };
         push @text, $unit;
@@ -200,8 +204,8 @@ sub result (%arg) {
     }
     return Test::Mutation::Result->new(
         root              => '/project',
-        sources           => { $SAMPLE_PATH => join q{}, @text },
-        tests             => [ { name => $SAMPLE_TEST, duration => 0.5 } ],
+        sources           => { $path => join q{}, @text },
+        tests             => [ { name => $test, duration => 0.5 } ],
         entries           => \@entries,
         problems          => [],
         warnings          => [],
