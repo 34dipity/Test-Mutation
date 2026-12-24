@@ -2018,7 +2018,17 @@ sub _observation_record_transition ($job) {
     return { kind => $record ? 'record' : 'discard' };
 }
 
+sub _copy_anomaly ($job) {
+    my ( $broken, $stale ) = $job->@{qw(restore_error stale)};
+    return { reason => 'slot-not-restored', detail => $broken } if defined $broken;
+
+    return if !defined $stale;
+    my $detail = Test::Mutation::NativePath::text("the build did not update $stale");
+    return { reason => 'build-copy-not-updated', detail => $detail };
+}
+
 sub _record_observation ( $run, $job ) {
+    $job->{outcome}{anomaly} ||= _copy_anomaly($job);
     $job->{verdict} = Test::Mutation::Verdict::step( $job->{verdict}, $job->{outcome} );
     my $transition = _observation_release_transition($job);
     if ( $transition->{kind} eq 'release' ) {
@@ -2791,13 +2801,8 @@ sub _finish ( $run, $job ) {
     }
     my $code = !$run->{unbound_compiler}{ $mutant->id } && defined $job->{code} ? $job->{code} : q{};
     my ( $status, $reason, $detail ) = $verdict->@{qw(status reason detail)};
-    if ( defined $job->{restore_error} ) {
-        ( $status, $reason, $detail ) = ( 'NoVerdict', 'slot-not-restored', $job->{restore_error} );
-    }
-    elsif ( defined $job->{stale} ) {
-        ( $status, $reason, $detail ) =
-          ( 'NoVerdict', 'build-copy-not-updated', "the build did not update $job->{stale}" );
-        $detail = Test::Mutation::NativePath::text($detail);
+    if ( my $anomaly = _copy_anomaly($job) ) {
+        ( $status, $reason, $detail ) = ( 'NoVerdict', $anomaly->@{qw(reason detail)} );
     }
     elsif ( length $code ) {
         $run->{code_of_mutant}{ $mutant->id } = $code;
