@@ -66,12 +66,12 @@ printf '%s\n' "$INSTALLATION"
 SH
     chmod oct '755', "$scratch/gh" or die "make the test command executable: $!";
     local $ENV{PATH}              = "$scratch:$ENV{PATH}";
-    local $ENV{GITHUB_REPOSITORY} = 'P4suta/Test-Mutation';
+    local $ENV{GITHUB_REPOSITORY} = 'fixture/distribution';
     my $script = $steps[-1]{run};
     for my $case (
-        [ '{"total_count":1,"repositories":[{"full_name":"P4suta/Test-Mutation"}]}', 0 ],
-        [ '{"total_count":1,"repositories":[{"full_name":"P4suta/Other"}]}',         1 ],
-        [ '{"total_count":2,"repositories":[{"full_name":"P4suta/Test-Mutation"}]}', 1 ],
+        [ '{"total_count":1,"repositories":[{"full_name":"fixture/distribution"}]}', 0 ],
+        [ '{"total_count":1,"repositories":[{"full_name":"fixture/other"}]}',        1 ],
+        [ '{"total_count":2,"repositories":[{"full_name":"fixture/distribution"}]}', 1 ],
         [ '{"total_count":0,"repositories":[]}',                                     1 ],
       )
     {
