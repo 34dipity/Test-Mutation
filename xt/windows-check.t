@@ -88,11 +88,15 @@ subtest 'every native test belongs to the Windows check' => sub {
         $listed{$_} = 1 for @matched;
     }
     is [ grep { !$listed{$_} } @native ], [], 'a test for Windows alone runs there';
+    my ($quick) = Test::Mutation::Source::read_bytes('Makefile.PL') =~ /^my \@tests = \((.*?)\$ENV/m;
+    my @installed = $quick =~ /'([^']+)'/g;
+    is [ ( WindowsCheck::tests() )[ 0 .. $#installed ] ], \@installed, 'every test of an installation runs there';
     ok $listed{'t/e2e/memory-limit.t'},        'a run there limits the memory of its tests through the job';
     ok $listed{'t/e2e/names-outside-ascii.t'}, 'a run there opens files with names outside ASCII';
     ok $listed{'t/e2e/run-events.t'},          'a run there writes its events';
-    Gate::checked( 'native Windows tests',       scalar @native,      at_least => 6 );
-    Gate::checked( 'tests of the Windows check', scalar keys %listed, at_least => 60 );
+    Gate::checked( 'native Windows tests',             scalar @native,      at_least => 6 );
+    Gate::checked( 'test patterns of an installation', scalar @installed,   at_least => 3 );
+    Gate::checked( 'tests of the Windows check',       scalar keys %listed, at_least => 240 );
 };
 
 my $scratch = PhysicalPath::temporary();

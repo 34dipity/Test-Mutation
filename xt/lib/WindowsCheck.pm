@@ -7,35 +7,10 @@ use File::Copy     qw(copy);
 my $SWITCHES     = '-Mlib=t/lib -MNoUncapturedWarnings -MNoVanishedSharedTemporaries -MNoLostWrappers';
 my $CAPABILITIES = 'windows-native,perl-threads,git,class,toolchain';
 my @TESTS        = qw(
-  t/unit/windows-job-stop.t
-  t/unit/bounded-windows-process-capture.t
-  t/unit/bounded-windows-process-policy.t
-  t/unit/bounded-command-capture.t
-  t/unit/windows-events.t
-  t/unit/build.t
+  t/unit/*.t
+  t/shim/*.t
+  t/assumptions/*.t
   t/contract/*.t
-  t/unit/native-path.t
-  t/unit/command-outcome.t
-  t/unit/runner-transitions.t
-  t/unit/publication-lock.t
-  t/unit/publication-capability.t
-  t/unit/publication-transaction.t
-  t/unit/publication-diagnostics.t
-  t/unit/publication-lock-outcomes.t
-  t/unit/previous-report-lock.t
-  t/unit/merge-report-lock.t
-  t/unit/windows-publication.t
-  t/unit/compiler-input-roots.t
-  t/unit/windows-driver-exit.t
-  t/unit/windows-pool.t
-  t/unit/windows-workspace-permissions.t
-  t/unit/project.t
-  t/unit/runner-work.t
-  t/unit/signals.t
-  t/shim/compiler-absolute-paths.t
-  t/shim/compiler-inputs.t
-  t/shim/harness.t
-  t/shim/load-state.t
   t/e2e/changed-directory.t
   t/e2e/cli-errors.t
   t/e2e/journeys.t
