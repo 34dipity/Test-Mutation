@@ -19,7 +19,7 @@ my $STOP                       = 'TEST_MUTATION_WORKER_STOP';
 my $LIMIT                      = 'TEST_MUTATION_WORKER_INPUT_LIMIT';
 my $TIMEOUT                    = 'TEST_MUTATION_WORKER_TIMEOUT';
 my $INTERVAL                   = 0.01;
-my $CONTROLLER_CLEANUP_TIMEOUT = 1;
+my $CONTROLLER_CLEANUP_TIMEOUT = 10;
 my $POSITIVE_TIMEOUT           = qr/\A(?:[1-9][0-9]*(?:[.][0-9]+)?|0[.][0-9]*[1-9][0-9]*)\z/;
 
 sub _now {

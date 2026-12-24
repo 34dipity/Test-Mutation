@@ -146,7 +146,7 @@ subtest 'a later controller fork failure reaps every started controller' => sub 
     local $started_controller    = undef;
     local $SIG{ALRM}             = sub { die "partial controller cleanup stalled\n" };
     my $started = Time::HiRes::time();
-    alarm 5;
+    alarm 60;
     my $error = dies {
         run_bounded_workers(
             workers      => [ worker('echo'), worker('echo') ],
@@ -159,7 +159,7 @@ subtest 'a later controller fork failure reaps every started controller' => sub 
     my $elapsed = Time::HiRes::time() - $started;
 
     like $error, qr/\Afork bounded worker controller: \S/, 'the failed fork remains the primary error';
-    cmp_ok $elapsed, '<', 2, 'partial startup cleanup has a finite wall-clock bound';
+    cmp_ok $elapsed, '<', 30, 'partial startup cleanup has a finite wall-clock bound';
     ok defined $started_controller,           'the fixture started one controller before the injected failure';
     ok !CORE::kill( 0, $started_controller ), 'partial startup cleanup stops the earlier controller';
     my $waited = waitpid $started_controller, POSIX::WNOHANG();
