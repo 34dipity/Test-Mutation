@@ -252,10 +252,21 @@ subtest 'the local release tasks run a cold measurement in a bounded container' 
     is $tasks->{check}{run}, [ 'mise run check-components', 'mise run e2e' ],
       'the end-to-end tests wait for the component checks that compete with them';
     my @release = $tasks->{'release-gate'}{run}->@*;
-    is [ @release[ 0, 1 ] ],
-      [ 'mise run check-on-windows ::: check ::: check-interpreters', 'mise run proofs' ],
-      'a missing Windows machine stops the release before the long checks';
+    is $release[0],
+      'mise run check-on-windows ::: check ::: check-interpreters ::: proofs ::: release-compatibility',
+      'the Windows machine works beside every stage before the archive';
     is $release[-1], 'mise run mutation-gate', 'the full inventory runs after compatibility and installation checks';
+    is $tasks->{'release-compatibility'}{run}, 'mise run shim-mutation ::: coverage ::: discover ::: realworld',
+      'the campaigns run beside each other';
+    my %waits = map { $_ => $tasks->{$_}{wait_for} } grep { $tasks->{$_}{wait_for} } keys %$tasks;
+    is \%waits,
+      {
+        proofs                  => [qw(check check-interpreters)],
+        'release-compatibility' => [qw(check check-interpreters)],
+        discover                => ['coverage'],
+        realworld               => ['shim-mutation'],
+      },
+      'the campaigns wait for the component checks and then form two rows';
     my @steps = $tasks->{'mutation-gate'}{run}->@*;
     is [ @steps[ 0, 2 ] ], [ 'mise run discover-mutants', 'prove -l xt/release' ],
       'the corpus runs before the full inventory and the resulting report is verified';
