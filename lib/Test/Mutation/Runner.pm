@@ -1939,8 +1939,8 @@ sub _scheduled_result ( $run, $baseline, $schedule, $task, $result ) {
             return _next_test( $run, $job, $baseline );
         }
         my $repeat = _next_test( $run, $job, $baseline ) or return;
-        $repeat->{payload}{isolated}     = 1;
-        $repeat->{payload}{confirm_read} = 1 if $payload->{confirm_read};
+        $repeat->{payload}{isolated} = 1;
+        $repeat->{payload}{$_} = 1 for grep { $payload->{$_} } qw(confirm_read controlled);
         $schedule->{retrying}{$test}++;
         $run->{stats}{verifications}++;
         return $repeat;
