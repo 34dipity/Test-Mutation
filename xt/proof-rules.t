@@ -3278,10 +3278,11 @@ subtest 'the tasks of every job are bounded as source-bound proof obligations' =
     my $reviewed = 'subroutinesKeepTheirReviewedText';
     my $progress = ProofRules::job_progress_lean(%input);
     my %case     = (
-        IsolatedRepeatUnmarked => [ isolatedRepeatRunsOnce => runner => '$repeat->{payload}{isolated} = 1;', q{} ],
-        ControlRepeatsAlways   => [ controlRepeatRunsOnce  => runner => '&& !$payload->{controlled}',        q{} ],
-        ReadCheckUnmarked      => [ readCheckRunsOnce      => runner => q[, 'confirm_read' );], q[, 'unread' );] ],
-        SyntaxNeverSettles     => [
+        IsolatedRepeatUnmarked  => [ isolatedRepeatRunsOnce => runner => '$repeat->{payload}{isolated} = 1;', q{} ],
+        ControlRepeatsAlways    => [ controlRepeatRunsOnce  => runner => '&& !$payload->{controlled}',        q{} ],
+        ReadCheckUnmarked       => [ readCheckRunsOnce      => runner => q[, 'confirm_read' );], q[, 'unread' );] ],
+        RequestedRepeatUnmarked => [ jobEdgesAreKnown       => runner => '$repeat->{payload}{$mark} = 1;', q{} ],
+        SyntaxNeverSettles      => [
             syntaxChecksRunOnce => runner => '$job->{outcome}{syntax} = $job->{syntax} = Test::Mutation::Attribution',
             '$job->{outcome}{syntax} = Test::Mutation::Attribution'
         ],
@@ -3312,7 +3313,7 @@ subtest 'the tasks of every job are bounded as source-bound proof obligations' =
             checkpointPublishesWhenItMayWait => store => 'return 0 if defined $may_wait && !$may_wait;',
             'return 0 if defined $may_wait;'
         ],
-        UncheckedReadRepeat => [
+        UncheckedRequestedRepeat => [
             jobEdgesAreKnown => runner =>
               "my \$repeat = _next_test( \$run, \$job, \$baseline ) or return;\n    \$repeat",
             "my \$repeat = _next_test( \$run, \$job, \$baseline );\n    \$repeat"
