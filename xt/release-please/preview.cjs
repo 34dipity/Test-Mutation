@@ -15,7 +15,7 @@ async function preview(root) {
 		.filter((file) => file.endsWith(".pm"));
 	const github = {
 		repository: {
-			owner: "P4suta",
+			owner: "34dipity",
 			repo: "Test-Mutation",
 			defaultBranch: "main",
 		},

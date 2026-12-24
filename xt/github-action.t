@@ -136,10 +136,12 @@ subtest 'the guide shows a workflow with the action and explains each input' => 
     my $guide    = Test::Mutation::Source::read_bytes('docs/github-actions.md');
     my ($text)   = $guide =~ /^```yaml\n(.*?)^```$/ms;
     my $workflow = YAML::PP->new( schema => ['Failsafe'] )->load_string($text);
-    my ($step)   = grep { ( $_->{uses} // q{} ) =~ m{\AP4suta/Test-Mutation\@v} } $workflow->{jobs}{measure}{steps}->@*;
+    my $step     = $workflow->{jobs}{measure}{steps}[-1];
     my @unknown  = grep { !$action->{inputs}{$_} } sort keys $step->{with}->%*;
     my @unnamed  = grep { $guide !~ /^`\Q$_\E` /m } sort keys $action->{inputs}->%*;
     is [ @unknown, @unnamed ], [], 'the step passes inputs of the action, and a sentence starts with each input';
+    my ($repository) = Test::Mutation::Source::read_bytes('Makefile.PL') =~ m{'https://github[.]com/([^']+)'};
+    like $step->{uses}, qr{\A\Q$repository\E\@v\d}, 'the step names the repository of the distribution';
     like Test::Mutation::Source::read_bytes('bin/mutation'), qr{F<docs/github-actions[.]md>},
       'the manual names the guide';
 };

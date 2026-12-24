@@ -4,7 +4,7 @@ const { test } = require("node:test");
 const { draftForMerge } = require("./draft.cjs");
 const sha = "a".repeat(40),
 	oldSha = "b".repeat(40),
-	repository = "P4suta/Test-Mutation",
+	repository = "fixture/distribution",
 	slug = "release-please";
 const pull = {
 	number: 47,
@@ -70,7 +70,10 @@ test("only the merged same-repository preparation App proposal can create a draf
 		{ ...pull, head: { ...pull.head, ref: "feat/release" } },
 		{ ...pull, user: { type: "User", login: "maintainer" } },
 		{ ...pull, user: { type: "Bot", login: "another[bot]" } },
-		{ ...pull, head: { ...pull.head, repo: { full_name: "fork/other" } } },
+		{
+			...pull,
+			head: { ...pull.head, repo: { full_name: "fork/distribution" } },
+		},
 		{ ...pull, base: { ...pull.base, ref: "other" } },
 	]) {
 		const svc = remote();

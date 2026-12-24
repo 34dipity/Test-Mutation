@@ -23,7 +23,7 @@ test("upstream accepts one stable Perl distribution with an initial version and 
 		assert.equal(valid, true, ajv.errorsText());
 	}
 	const api = {
-		repository: { owner: "P4suta", repo: "Test-Mutation" },
+		repository: { owner: "fixture", repo: "distribution" },
 		getFileJson: async (file) => read(file),
 	};
 	const parsed = await Manifest.fromManifest(api, "main");
@@ -60,8 +60,8 @@ for (const published of ["0.0.0", "0.1.0"]) {
 		let updatedPaths = [];
 		const api = {
 			repository: {
-				owner: "P4suta",
-				repo: "Test-Mutation",
+				owner: "fixture",
+				repo: "distribution",
 				defaultBranch: "main",
 			},
 			getFileJson: (name) =>

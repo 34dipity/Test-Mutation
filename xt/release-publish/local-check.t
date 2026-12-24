@@ -11,7 +11,7 @@ use Gate;
 use Test::Mutation::Source ();
 
 my $dir    = File::Temp::tempdir( CLEANUP => 1 );
-my $repo   = 'P4suta/Test-Mutation';
+my $repo   = 'fixture/distribution';
 my $owner  = 42543015;
 my $source = 'ab' x 20;
 my $head   = 'cd' x 20;
@@ -36,7 +36,7 @@ chmod oct('755'), "$dir/gh" or die "chmod gh: $!";
 
 sub statuses ($sha) { return "repos/$repo/commits/$sha/statuses?per_page=100" }
 sub commit   ($sha) { return "repos/$repo/git/commits/$sha" }
-my $proposals = "repos/$repo/pulls?state=closed&base=main&head=P4suta:release-please--branches--main"
+my $proposals = "repos/$repo/pulls?state=closed&base=main&head=fixture:release-please--branches--main"
   . '&sort=updated&direction=desc&per_page=100';
 
 sub admits ( $responses, %env ) {
@@ -100,9 +100,9 @@ subtest 'the lookup of a commit rejects every pull request except its merged rel
         [ commit        => { merge_commit_sha => $head } ],
         [ 'bot type'    => { user             => { type => 'User', id => 297731343 } } ],
         [ bot           => { user             => { type => 'Bot',  id => 1 } } ],
-        [ destination   => { base => { $proposal->{base}->%*, repo => { full_name => 'fork/Test-Mutation' } } } ],
+        [ destination   => { base => { $proposal->{base}->%*, repo => { full_name => 'fork/distribution' } } } ],
         [ base          => { base => { $proposal->{base}->%*, ref  => 'other' } } ],
-        [ fork          => { head => { $proposal->{head}->%*, repo => { full_name => 'fork/Test-Mutation' } } } ],
+        [ fork          => { head => { $proposal->{head}->%*, repo => { full_name => 'fork/distribution' } } } ],
         [ 'lost fork'   => { head => { $proposal->{head}->%*, repo => undef } } ],
         [ branch        => { head => { $proposal->{head}->%*, ref  => 'ordinary' } } ],
         [ 'head commit' => { head => { $proposal->{head}->%*, sha  => 'main' } } ],

@@ -20,6 +20,10 @@ if [ "${initial}" != "${candidate}" ]; then
 	exit 1
 fi
 repository=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
+if ! grep -qF "'https://github.com/${repository}'" Makefile.PL; then
+	echo "Makefile.PL must name ${repository}, because CPAN keeps the metadata of a release." >&2
+	exit 1
+fi
 status() {
 	gh api --silent --method POST "repos/${repository}/statuses/${candidate}" \
 		-f "state=$1" -f context=release/local -f "description=$2"

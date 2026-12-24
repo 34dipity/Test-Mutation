@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 
 type Result<T> = std::result::Result<T, String>;
-const REPO: &str = "P4suta/Test-Mutation";
+const REPOSITORY_ID: &str = "1468506287";
 const BOT: &str = "github-actions[bot]";
 const ASSET_FIELDS: &str = "[.id,.name,.digest,.label,.uploader.login,.state,.size]|@tsv";
 const EMPTY_DIGEST: &str =
@@ -69,6 +69,7 @@ fn sha256(path: &Path) -> Result<String> {
 }
 
 struct Candidate {
+    repository: String,
     sha: String,
     tag: String,
     id: String,
@@ -179,7 +180,10 @@ impl Candidate {
         let id = required("CPAN_RELEASE_ID")?;
         let version = required("CPAN_VERSION")?;
         let checksum = required("CPAN_ARCHIVE_SHA256")?;
-        if required("GITHUB_REPOSITORY")? != REPO || !digest(&sha, 40) || !digest(&checksum, 64) {
+        if required("GITHUB_REPOSITORY_ID")? != REPOSITORY_ID
+            || !digest(&sha, 40)
+            || !digest(&checksum, 64)
+        {
             return Err("invalid release repository, source or checksum".into());
         }
         if id
@@ -194,6 +198,7 @@ impl Candidate {
             return Err("release ID, tag and Perl version must identify a stable release".into());
         }
         Ok(Self {
+            repository: required("GITHUB_REPOSITORY")?,
             sha,
             tag,
             id,
@@ -212,8 +217,12 @@ impl Candidate {
         format!("{}.submission", self.archive)
     }
 
+    fn asset(&self, id: u64) -> String {
+        format!("repos/{}/releases/assets/{id}", self.repository)
+    }
+
     fn inspect_release(&self) -> Result<Release> {
-        let base = format!("repos/{REPO}/releases/{}", self.id);
+        let base = format!("repos/{}/releases/{}", self.repository, self.id);
         let response = output(
             "gh",
             &[
@@ -238,7 +247,7 @@ impl Candidate {
             "gh",
             &[
                 "api",
-                &format!("repos/{REPO}/git/ref/tags/{}", self.tag),
+                &format!("repos/{}/git/ref/tags/{}", self.repository, self.tag),
                 "--jq",
                 "[.object.type,.object.sha]|@tsv",
             ],
@@ -396,7 +405,7 @@ impl Candidate {
                 Some(observed) if *observed == starter => {}
                 Some(_) => return Err("the incomplete release asset changed".into()),
             }
-            let path = format!("repos/{REPO}/releases/assets/{}", starter.id);
+            let path = self.asset(starter.id);
             let current_asset = output("gh", &["api", &path, "--jq", ASSET_FIELDS])?;
             if current_asset.trim_end() != starter.fields {
                 return self.read_release();
@@ -415,7 +424,14 @@ impl Candidate {
         );
         output(
             "gh",
-            &["release", "upload", &self.tag, &asset, "--repo", REPO],
+            &[
+                "release",
+                "upload",
+                &self.tag,
+                &asset,
+                "--repo",
+                &self.repository,
+            ],
         )
         .map(|_| ())
     }
@@ -425,7 +441,7 @@ impl Candidate {
         let status = Command::new("gh")
             .args([
                 "api",
-                &format!("repos/{REPO}/releases/assets/{}", asset.id),
+                &self.asset(asset.id),
                 "-H",
                 "Accept: application/octet-stream",
             ])
@@ -619,7 +635,7 @@ impl Candidate {
                 .submission
                 .as_ref()
                 .ok_or("submission attempt is missing")?;
-            let path = format!("repos/{REPO}/releases/assets/{}", attempted.id);
+            let path = self.asset(attempted.id);
             let label = match desired {
                 SubmissionOutcome::Rejected => format!("label={}:rejected", self.sha),
                 SubmissionOutcome::NotSubmitted => {
@@ -653,7 +669,7 @@ impl Candidate {
             .as_ref()
             .ok_or("submission outcome is missing")?
             .clone();
-        let path = format!("repos/{REPO}/releases/assets/{}", attempted.id);
+        let path = self.asset(attempted.id);
         let current_asset = output("gh", &["api", &path, "--jq", ASSET_FIELDS])?;
         if current_asset.trim_end() != attempted.fields {
             return Err("the submission outcome changed before cleanup".into());
@@ -717,7 +733,7 @@ impl Candidate {
                     "api",
                     "--method",
                     "PATCH",
-                    &format!("repos/{REPO}/releases/{}", self.id),
+                    &format!("repos/{}/releases/{}", self.repository, self.id),
                     "-f",
                     &format!("tag_name={}", self.tag),
                     "-F",

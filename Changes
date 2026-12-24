@@ -31,6 +31,6 @@ Revision history for Test-Mutation
     - Publish results in the terminal, schema-compatible JSON, a single HTML file, and GitHub Actions annotations and summaries.
     - Print a saved report as Markdown or SARIF with `mutation report`, and compare it with an earlier one through `--compare`.
     - Write the events of a run as JSON Lines with `--events`.
-    - Measure a project on GitHub Actions with the action of the repository P4suta/Test-Mutation.
+    - Measure a project on GitHub Actions with the action of the repository 34dipity/Test-Mutation.
     - Print every mutator with `mutation mutators`, and every setting and its default with `mutation settings`.
     - Read the command, configuration, diagnostic, and mutator reference with perldoc mutation.
