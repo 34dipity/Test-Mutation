@@ -6,7 +6,7 @@ For example, Git tag `v0.1.0` corresponds to Perl version `0.001` and the archiv
 The [push of the merge commit](adr/start-the-publication-from-the-push-to-main.md) starts the `Release proposal` workflow.
 The workflow checks the release commit and submits the verified archive to the Perl Authors Upload Server (PAUSE).
 It compares the bytes on the Comprehensive Perl Archive Network (CPAN) with the verified archive.
-It also confirms that MetaCPAN marks the matching `Test::Mutation` version as authorized and indexed before publishing the GitHub draft.
+Before publishing the GitHub draft, it also checks that the main package index lists `Test::Mutation` under this version or a newer one.
 
 ## Check a branch before pushing
 
@@ -31,6 +31,7 @@ The task reads the installed modules, which `mise run check-ci` leaves out.
 
 Set `TEST_MUTATION_WINDOWS_COMMAND` to a shell command that copies the current Git checkout to a new directory on a Windows machine and runs its arguments there.
 Then run `mise run check-on-windows`, which tests the committed source and installs its archive on that machine.
+The tests include every file that `make test` runs during an installation.
 The check runs the code of the branch with the rights of the account on that machine, so review the branch first.
 The machine needs Git, Carton, and Strawberry Perl 5.42 as the first `perl` of its `PATH`.
 The first check installs the locked modules under `%LOCALAPPDATA%\test-mutation`, and later checks reuse them until `cpanfile.snapshot` changes.
@@ -38,8 +39,9 @@ The first check installs the locked modules under `%LOCALAPPDATA%\test-mutation`
 ## Check the candidate before merging
 
 Use a separate checkout for the release proposal so you can continue working during the local checks.
-The local release gate repeats these checks and starts with the Windows machine, so an unreachable machine stops the gate at once.
-It then checks the whole mutation inventory, test coverage, the shim on its oldest interpreters, and real Perl distributions.
+The local release gate repeats these checks and runs the Windows check beside them.
+A failed connection to the Windows machine stops the gate.
+The gate also checks the whole mutation inventory, test coverage, the shim on its oldest interpreters, and real Perl distributions.
 The self-measurement runs in a Linux container with a private PID namespace, no network, and a read-only source bundle.
 Run `mise run mutation` for an isolated measurement of the committed source or `mise run discover-mutants` for the isolated corpus checks.
 The gate builds the archive, runs `make disttest`, and tests a fresh installation.
@@ -60,9 +62,10 @@ The current measurement runs every original test and checks every mutant.
 An earlier detection can only suggest which covering test to try first.
 A suggested test that fails ends its mutant as `Killed` before the other covering tests run.
 Without the suggestion, two covering tests that exceed a time limit or an output limit end the same mutant as `Timeout`, so a verdict can depend on the directory.
-The gate prefers an exact mutant ID.
-If an edit moves a mutant, the gate matches its span, mutator, and replacement within unchanged source lines.
+The gate matches an earlier detection by its span, mutator, and replacement within unchanged source lines.
 The matching text includes up to two lines on each side and must occur once in each version of the same file.
+Between two matches, the gate prefers the same mutant ID.
+A mutant without a match takes the suggestion of the same ID.
 
 The recording task sets the `release/local` commit status using your GitHub CLI account.
 It runs only on macOS, because the gate installs the archive on its own host.
@@ -103,6 +106,8 @@ Without a `.submission` file, rerunning the failed job resumes the claim and sub
 When the `.submission` label records a definite rejection or an unsent request, rerunning the job removes the file and permits one corrected attempt.
 For any other `.submission` file, rerunning the failed job sends no request.
 It compares the digest of the public bytes with the original digest and checks the main package index.
+The index holds one version of `Test::Mutation`, so a rerun after a newer release accepts the row of that release.
+GitHub then keeps the label for the newest release on the higher version.
 A rejection or unsent request whose label write failed stays an unconfirmed submission, and the submit step's log shows the PAUSE result.
 The [publication adapter](../xt/release-publish/README.md) describes the reconciliation exit codes.
 

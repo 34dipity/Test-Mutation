@@ -3,39 +3,15 @@ use v5.36;
 use Digest::SHA    ();
 use File::Basename qw(basename);
 use File::Copy     qw(copy);
+use IPC::Open3     ();
 
 my $SWITCHES     = '-Mlib=t/lib -MNoUncapturedWarnings -MNoVanishedSharedTemporaries -MNoLostWrappers';
 my $CAPABILITIES = 'windows-native,perl-threads,git,class,toolchain';
 my @TESTS        = qw(
-  t/unit/windows-job-stop.t
-  t/unit/bounded-windows-process-capture.t
-  t/unit/bounded-windows-process-policy.t
-  t/unit/bounded-command-capture.t
-  t/unit/windows-events.t
-  t/unit/build.t
+  t/unit/*.t
+  t/shim/*.t
+  t/assumptions/*.t
   t/contract/*.t
-  t/unit/native-path.t
-  t/unit/command-outcome.t
-  t/unit/runner-transitions.t
-  t/unit/publication-lock.t
-  t/unit/publication-capability.t
-  t/unit/publication-transaction.t
-  t/unit/publication-diagnostics.t
-  t/unit/publication-lock-outcomes.t
-  t/unit/previous-report-lock.t
-  t/unit/merge-report-lock.t
-  t/unit/windows-publication.t
-  t/unit/compiler-input-roots.t
-  t/unit/windows-driver-exit.t
-  t/unit/windows-pool.t
-  t/unit/windows-workspace-permissions.t
-  t/unit/project.t
-  t/unit/runner-work.t
-  t/unit/signals.t
-  t/shim/compiler-absolute-paths.t
-  t/shim/compiler-inputs.t
-  t/shim/harness.t
-  t/shim/load-state.t
   t/e2e/changed-directory.t
   t/e2e/cli-errors.t
   t/e2e/journeys.t
@@ -67,7 +43,12 @@ sub steps (%place) {
     my %locked  = ( %plain, PERL_CARTON_MIRROR => 'https://cpan.metacpan.org' );
     my %build   = ( %plain, PERL5LIB           => "$modules/lib/perl5" );
     my %quoted  = ( %build, map { $_ => $place{quoted} } keys %plain );
-    my %checked = ( %quoted, HARNESS_PERL_SWITCHES => $SWITCHES, TEST_MUTATION_REQUIRE => $CAPABILITIES );
+    my %checked = (
+        %quoted,
+        HARNESS_OPTIONS       => 'j4',
+        HARNESS_PERL_SWITCHES => $SWITCHES =~ s/ (?=-MNoVanished)/ -MOwnTemporaryDirectory /r,
+        TEST_MUTATION_REQUIRE => $CAPABILITIES,
+    );
     my %archive = ( %plain, TEST_MUTATION_DISTRIBUTION => $place{archive} );
     return (
         [ \%locked,  $perl, qw(-S carton install --deployment --without develop --path), $modules ],
@@ -77,6 +58,29 @@ sub steps (%place) {
         [ \%quoted,  $perl, 'xt/bin/check-installed-driver', $prefix ],
         [ \%archive, $perl, qw(-S prove -lv xt/install) ],
     );
+}
+
+sub stages (%place) {
+    my ( $modules, $makefile, $install, @checks ) = steps(%place);
+    return ( [$modules], [$makefile], [$install], \@checks );
+}
+
+sub run_together (@steps) {
+    my ( @started, @failed );
+    for my $step (@steps) {
+        my ( $environment, @command ) = @$step;
+        local @ENV{ keys %$environment } = values %$environment;
+        my $pid = IPC::Open3::open3( my $input, '>&STDOUT', '>&STDERR', @command );
+        close $input or die "close the input of @command: $!\n";
+        push @started, [ $pid, "@command" ];
+    }
+    for my $started (@started) {
+        my ( $pid, $command ) = @$started;
+        waitpid $pid, 0;
+        push @failed, 'exit status ' . ( $? >> 8 ) . " from $command\n" if $?;
+    }
+    die @failed if @failed;
+    return;
 }
 
 1;

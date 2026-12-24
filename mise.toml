@@ -63,6 +63,7 @@ run = "sh xt/bin/run-in-private-container prove -l xt/discovery"
 [tasks.discover]
 description = "Compare runs of the engine with independent oracles over every seed and every product of the axes"
 env = { DISCOVERY_TIER = "full" }
+wait_for = ["proofs"]
 run = "sh xt/bin/run-in-private-container prove -l -j4 xt/discovery"
 
 [tasks.mutation]
@@ -104,9 +105,7 @@ run = "sh xt/bin/measure-shim-interpreters"
 [tasks.release-gate]
 description = "Verify every platform and interpreter, the proofs, coverage, pinned distributions, and the complete self measurement"
 run = [
-  "mise run check-on-windows ::: check ::: check-interpreters",
-  "mise run proofs",
-  "mise run release-compatibility",
+  "mise run check-on-windows ::: check ::: check-interpreters ::: release-compatibility",
   "mise run dist",
   "make disttest",
   "mise run verify-install",
@@ -126,13 +125,9 @@ description = "Run the local release gate and record its result on the candidate
 run = "sh xt/bin/record-release-check"
 
 [tasks.release-compatibility]
-description = "Verify the shim on its oldest interpreters, coverage, engine behavior, and pinned distributions"
-run = [
-  "mise run shim-mutation",
-  "mise run coverage",
-  "mise run discover",
-  "mise run realworld",
-]
+description = "Verify the proofs, the shim on its oldest interpreters, coverage, engine behavior, and pinned distributions"
+wait_for = ["check", "check-interpreters"]
+run = "mise run proofs ::: shim-mutation ::: coverage ::: discover ::: realworld"
 
 [tasks.check-interpreters]
 description = "Test the candidate commit on every other supported Perl series, two at a time"
@@ -167,13 +162,14 @@ run = "sh xt/bin/run-in-private-container perl xt/bin/measure-coverage"
 
 [tasks.realworld]
 description = "Run the tool on real distributions inside a container and judge every record"
+wait_for = ["shim-mutation", "discover"]
 # Foreign tests and their mutants run arbitrary code.
 # The container reads the repository and writes only to its scratch directory.
 # Each program has 1 GiB of address space so a recursive mutant cannot evict the measurement and its reference tests.
 run = [
   "docker build --quiet --file xt/realworld/Dockerfile --tag test-mutation-realworld .",
   "mkdir -p mutation-report",
-  "docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 4096 --cpus 6 --memory 8g --tmpfs /work:exec,size=4g,uid=1000,gid=1000,mode=0755 --volume {{config_root}}:/repo:ro test-mutation-realworld prlimit --as=1073741824:1073741824 -- perl -I/opt/mutation/lib/perl5 /repo/xt/bin/realworld-observe > mutation-report/realworld.jsonl",
+  "exec docker run --init --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 4096 --cpus 6 --memory 8g --tmpfs /work:exec,size=4g,uid=1000,gid=1000,mode=0755 --volume {{config_root}}:/repo:ro test-mutation-realworld prlimit --as=1073741824:1073741824 -- perl -I/opt/mutation/lib/perl5 /repo/xt/bin/realworld-observe > mutation-report/realworld.jsonl",
   "prove -l xt/realworld",
 ]
 

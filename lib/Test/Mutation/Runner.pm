@@ -1939,8 +1939,8 @@ sub _scheduled_result ( $run, $baseline, $schedule, $task, $result ) {
             return _next_test( $run, $job, $baseline );
         }
         my $repeat = _next_test( $run, $job, $baseline ) or return;
-        $repeat->{payload}{isolated}     = 1;
-        $repeat->{payload}{confirm_read} = 1 if $payload->{confirm_read};
+        $repeat->{payload}{isolated} = 1;
+        $repeat->{payload}{$_} = 1 for grep { $payload->{$_} } qw(confirm_read controlled);
         $schedule->{retrying}{$test}++;
         $run->{stats}{verifications}++;
         return $repeat;
@@ -2018,7 +2018,17 @@ sub _observation_record_transition ($job) {
     return { kind => $record ? 'record' : 'discard' };
 }
 
+sub _copy_anomaly ($job) {
+    my ( $broken, $stale ) = $job->@{qw(restore_error stale)};
+    return { reason => 'slot-not-restored', detail => $broken } if defined $broken;
+
+    return if !defined $stale;
+    my $detail = Test::Mutation::NativePath::text("the build did not update $stale");
+    return { reason => 'build-copy-not-updated', detail => $detail };
+}
+
 sub _record_observation ( $run, $job ) {
+    $job->{outcome}{anomaly} ||= _copy_anomaly($job);
     $job->{verdict} = Test::Mutation::Verdict::step( $job->{verdict}, $job->{outcome} );
     my $transition = _observation_release_transition($job);
     if ( $transition->{kind} eq 'release' ) {
@@ -2429,6 +2439,7 @@ sub _after_test ( $run, $baseline, $task, $result ) {
         return;
     }
     if (   !$result->{passed}
+        && !$payload->{controlled}
         && !$job->{outcome}{anomaly}
         && !$run->{guard}
         && ( $run->{baseline_changed} || $run->{reused_originals}{ $payload->{test} } ) )
@@ -2441,12 +2452,8 @@ sub _after_test ( $run, $baseline, $task, $result ) {
         elsif ( defined $proof->{root}
             && ( !defined $job->{starting_tree} || $job->{starting_tree} ne $proof->{root} ) )
         {
-            _release( $run, $job );
-            return if defined $job->{restore_error};
-            $run->{stats}{verifications}++;
             $job->{starting_tree} = $proof->{root};
-            delete $job->{spec};
-            return _next_test( $run, $job, $baseline );
+            return _repeat_once( $run, $baseline, $job, 'controlled' );
         }
     }
     return _check_load( $run, $baseline, $job );
@@ -2502,11 +2509,15 @@ sub _verify_read ( $run, $baseline, $job ) {
         $job->{outcome}{read_check} = 'compile-error';
         return;
     }
+    return _repeat_once( $run, $baseline, $job, 'confirm_read' );
+}
+
+sub _repeat_once ( $run, $baseline, $job, $mark ) {
     _release( $run, $job );
     return if defined $job->{restore_error};
     delete $job->{spec};
     my $repeat = _next_test( $run, $job, $baseline ) or return;
-    $repeat->{payload}{confirm_read} = 1;
+    $repeat->{payload}{$mark} = 1;
     $run->{stats}{verifications}++;
     return $repeat;
 }
@@ -2790,13 +2801,8 @@ sub _finish ( $run, $job ) {
     }
     my $code = !$run->{unbound_compiler}{ $mutant->id } && defined $job->{code} ? $job->{code} : q{};
     my ( $status, $reason, $detail ) = $verdict->@{qw(status reason detail)};
-    if ( defined $job->{restore_error} ) {
-        ( $status, $reason, $detail ) = ( 'NoVerdict', 'slot-not-restored', $job->{restore_error} );
-    }
-    elsif ( defined $job->{stale} ) {
-        ( $status, $reason, $detail ) =
-          ( 'NoVerdict', 'build-copy-not-updated', "the build did not update $job->{stale}" );
-        $detail = Test::Mutation::NativePath::text($detail);
+    if ( my $anomaly = _copy_anomaly($job) ) {
+        ( $status, $reason, $detail ) = ( 'NoVerdict', $anomaly->@{qw(reason detail)} );
     }
     elsif ( length $code ) {
         $run->{code_of_mutant}{ $mutant->id } = $code;

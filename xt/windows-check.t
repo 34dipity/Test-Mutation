@@ -1,9 +1,12 @@
 use v5.36;
 use Test2::V0;
-use Cwd         ();
-use Digest::SHA ();
-use Time::HiRes ();
+use Cwd            ();
+use Digest::SHA    ();
+use File::Basename qw(basename dirname);
+use File::Glob     ();
+use Time::HiRes    ();
 use lib 't/lib', 't/e2e/lib', 'xt/lib';
+use BoundedCommandCapture qw(capture_command);
 use PhysicalPath;
 use Fixture qw(write_file);
 use Gate;
@@ -12,8 +15,10 @@ use TaskGraph              ();
 use Test::Mutation::Source ();
 use WindowsCheck           ();
 
+my %place = map { $_ => "<$_>" } qw(archive make modules perl prefix quoted temporary);
+
 subtest 'the native check tests the installed driver and installs the archive' => sub {
-    my @steps = WindowsCheck::steps( map { $_ => "<$_>" } qw(archive make modules perl prefix quoted temporary) );
+    my @steps = WindowsCheck::steps(%place);
     my @tests = WindowsCheck::tests();
     is [ map { join q{ }, $_->@[ 1 .. $#$_ ] } @steps ],
       [
@@ -31,11 +36,69 @@ subtest 'the native check tests the installed driver and installs the archive' =
     }
     is [ map { $_->[0]{PERL5LIB} } @steps ], [ undef, ('<modules>/lib/perl5') x 4, undef ],
       'the archive finds no locked dependency of the checkout';
-    is $steps[-1][0]{TEST_MUTATION_DISTRIBUTION}, '<archive>', 'the last command installs the received archive';
+    is [ map { $_->[0]{HARNESS_OPTIONS} } @steps ], [ (undef) x 3, 'j4', undef, undef ], 'four tests run at a time';
+    is $steps[-1][0]{TEST_MUTATION_DISTRIBUTION},   '<archive>', 'the last command installs the received archive';
     my ( $locked, $changed ) = map { WindowsCheck::modules( '<data>', $_ ) } qw(cpanfile.snapshot cpanfile);
     like $locked, qr{\A<data>/test-mutation/modules-[0-9a-f]{12}\z}, 'the modules stay outside the checkout';
     is WindowsCheck::modules( '<data>', 'cpanfile.snapshot' ), $locked, 'the next check finds the same modules';
     isnt $changed,                                             $locked, 'another snapshot gets its own modules';
+};
+
+subtest 'the checks after the installation run at the same time' => sub {
+    my ( $stages, $run ) = grep { $_ } map { WindowsCheck->can($_) } qw(stages run_together);
+    ok defined $run, 'the native check runs its steps in stages' or return;
+    is [ map { scalar @$_ } $stages->(%place) ], [ 1, 1, 1, 3 ],
+      'the tests, the installed driver, and the archive share the last stage';
+
+    my $directory = PhysicalPath::temporary();
+    my $program   = write_file( "$directory/meet.pl", <<'PERL' );
+open my $own, '>', $ENV{OWN} or die $!;
+close $own or die $!;
+for ( 1 .. 400 ) { last if -e $ENV{OTHER}; select undef, undef, undef, 0.05 }
+exit( -e $ENV{OTHER} ? shift : 99 );
+PERL
+    my $meeting = sub ( $name, @status ) {
+        my @file = map { "$directory/$name-$_" } 0, 1;
+        return map { [ { OWN => $file[$_], OTHER => $file[ 1 - $_ ] }, $^X, $program, $status[$_] ] } 0, 1;
+    };
+    ok lives { $run->( $meeting->( 'passed', 0, 0 ) ) }, 'each step starts before the other one ends';
+    is dies { $run->( $meeting->( 'failed', 3, 4 ) ) },
+      join( q{}, map { "exit status $_ from $^X $program $_\n" } 3, 4 ),
+      'a failed stage names each failed command';
+    ok !exists $ENV{OWN}, 'a step keeps its environment to itself';
+};
+
+sub checked_process ( $shared, $program ) {
+    my ($switches) = map { $_->[0]{HARNESS_PERL_SWITCHES} // () } WindowsCheck::steps(%place);
+    return capture_command(
+        command      => [ $^X, split( q{ }, $switches ), '-e', $program ],
+        cwd          => Cwd::getcwd(),
+        environment  => { %ENV, HARNESS_PERL_SWITCHES => $switches, map { $_ => $shared } qw(TEMP TMP TMPDIR) },
+        output_limit => 4096,
+        timeout      => 30,
+    );
+}
+
+subtest 'a temporary directory that stays behind fails its test' => sub {
+    my $ended = checked_process( PhysicalPath::temporary(), '*File::Temp::rmtree = sub { warn "$_[0] stays\n" }' );
+    like $ended->{stderr}, qr/ stays$/m, 'the cleanup at the end of the process warns';
+    is $ended->{exit}, 255, 'the warning counts as an uncaptured one';
+};
+
+subtest 'tests that draw the same temporary name keep separate directories' => sub {
+    my $shared  = PhysicalPath::temporary();
+    my $program = <<'PERL';
+srand 1;
+print File::Temp::tempdir( CLEANUP => 1 ), "\n", $ENV{HARNESS_PERL_SWITCHES} // 'no switches';
+PERL
+    my @printed = map { [ split /\n/, checked_process( $shared, $program )->{stdout} ] } 1 .. 2;
+    my @made    = map { $_->[0] } @printed;
+    is basename( $made[0] ),  basename( $made[1] ), 'one seed gives both test processes the same name';
+    isnt dirname( $made[0] ), dirname( $made[1] ),  'each process draws the name in its own directory';
+    is [ map { dirname( dirname($_) ) } @made ], [ ($shared) x 2 ],
+      'both directories are inside the temporary directory of the check';
+    is [ map { $_->[1] } @printed ],          [ ('no switches') x 2 ], 'a harness of a test loads none of the modules';
+    is [ File::Glob::bsd_glob("$shared/*") ], [],                      'each directory disappears with its process';
 };
 
 subtest 'the native check rejects other bytes and installs the ones that it verified' => sub {
@@ -61,11 +124,15 @@ subtest 'every native test belongs to the Windows check' => sub {
         $listed{$_} = 1 for @matched;
     }
     is [ grep { !$listed{$_} } @native ], [], 'a test for Windows alone runs there';
+    my ($quick) = Test::Mutation::Source::read_bytes('Makefile.PL') =~ /^my \@tests = \((.*?)\$ENV/m;
+    my @installed = $quick =~ /'([^']+)'/g;
+    is [ ( WindowsCheck::tests() )[ 0 .. $#installed ] ], \@installed, 'every test of an installation runs there';
     ok $listed{'t/e2e/memory-limit.t'},        'a run there limits the memory of its tests through the job';
     ok $listed{'t/e2e/names-outside-ascii.t'}, 'a run there opens files with names outside ASCII';
     ok $listed{'t/e2e/run-events.t'},          'a run there writes its events';
-    Gate::checked( 'native Windows tests',       scalar @native,      at_least => 6 );
-    Gate::checked( 'tests of the Windows check', scalar keys %listed, at_least => 60 );
+    Gate::checked( 'native Windows tests',             scalar @native,      at_least => 6 );
+    Gate::checked( 'test patterns of an installation', scalar @installed,   at_least => 3 );
+    Gate::checked( 'tests of the Windows check',       scalar keys %listed, at_least => 240 );
 };
 
 my $scratch = PhysicalPath::temporary();

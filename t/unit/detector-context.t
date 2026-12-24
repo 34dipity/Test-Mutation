@@ -71,8 +71,45 @@ subtest 'an earlier report names the detector of a moved operator' => sub {
       'the same exact ID takes priority in either file order';
 };
 
-my $changed   = $source =~ s/\$left \+ \$right/\$left + abs(\$right)/r;
+subtest 'a moved operator keeps its detector when another operator takes its former place' => sub {
+    my ($former) = additions( selection( project( $source, \%tests ) ) );
+    my $selected = selection( project( ( $source =~ s/sum/all/gr ) . "sub sum {\n$body", \%tests ) );
+    my ( $newcomer, $moved ) = additions($selected);
+    is $newcomer->id, $former->id, 'the other operator has the ID of the earlier report';
+    is SelfMeasurement::detector_hints( $selected, $previous )->{ $moved->id }, 't/z.t',
+      'the earlier detector belongs to the operator with the same context';
+};
+
 my $following = $source =~ s/return \$sum;/return int \$sum;/r;
+subtest 'an operator at its former place keeps its detector when a neighboring line changed' => sub {
+    for my $edited ( $following, $source =~ s/\$_\[1\]/\$_[2]/r ) {
+        my $selected = selection( project( $edited, \%tests ) );
+        my ($unmoved) = additions($selected);
+        is SelfMeasurement::detector_hints( $selected, $previous ), { $unmoved->id => 't/z.t' },
+          'the same ID stands in for the changed context';
+    }
+};
+
+subtest 'an operator at its former place keeps its detector when a copy has the former context' => sub {
+    my $selected = selection( project( "$following\nsub also {\n$body", \%tests ) );
+    is SelfMeasurement::detector_hints( $selected, $previous ), { map { $_->id => 't/z.t' } additions($selected) },
+      'the original and its copy try the same test';
+};
+
+subtest 'an operator at the place of a deleted one keeps its own detector' => sub {
+    my $remaining = $source =~ s/sum/all/gr;
+    my %own       = ( 't/a.t' => $strong =~ s/sum/all/r, 't/z.t' => $strong );
+    my $both      = project( $source . $remaining =~ s/\A.*\n//r, \%own );
+    my ( $before, $report ) = measure( $both, additions( selection($both) ) );
+    is [ map { $_->{by} } $before->entries->@* ], [qw(t/z.t t/a.t)], 'each operator has a detector of its own';
+    my $selected = selection( project( $remaining, \%own ) );
+    my ($operator) = additions($selected);
+    is $operator->id, $before->entries->[0]{mutant}->id, 'the remaining operator has the ID of the deleted one';
+    is SelfMeasurement::detector_hints( $selected, $report ), { $operator->id => 't/a.t' },
+      'the context decides against the ID';
+};
+
+my $changed   = $source =~ s/\$left \+ \$right/\$left + abs(\$right)/r;
 my $duplicate = "$source\nsub also {\n$body";
 for my $case (
     [ project( "$shift$source", \%tests, 'lib/Renamed.pm' ), 'the expression belongs to another file' ],

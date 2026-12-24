@@ -372,7 +372,10 @@ subtest 'final publication needs a matching registry archive' => sub {
     write_file( $pause, qq{#!/bin/sh\ntest "\$1" = reconcile && test -f "\$2" && test "\$3" = $digest\n} );
     ok defined( invoke('finish') ), 'the verified upload can complete publication';
     ok defined( invoke('finish') ), 'publishing the same release again succeeds';
-    is read_file( $ENV{FAKE_REMOTE} . "/edits" ), 1, 'the draft becomes public once';
+    my ( $edits, $latest ) =
+      map { -e "$ENV{FAKE_REMOTE}/$_" ? read_file("$ENV{FAKE_REMOTE}/$_") : undef } qw(edits make_latest);
+    is $edits,  1,        'the draft becomes public once';
+    is $latest, 'legacy', 'a release that follows a newer one leaves the latest label with the higher version';
 };
 
 Gate::checked( 'publication commands', scalar keys %commands, at_least => 3 );

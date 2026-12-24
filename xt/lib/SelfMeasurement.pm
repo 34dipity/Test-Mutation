@@ -14,7 +14,7 @@ sub read_report ($path) {
 
 sub detector_hints ( $selection, @paths ) {
     my %tests = map { $_ => 1 } $selection->tests->@*;
-    my ( %ids, %sites, %exact, %moved );
+    my ( %ids, %sites, %former, %moved, %exact );
     for my $mutant ( $selection->mutants->@* ) {
         $ids{ $mutant->id } = 1;
         push $sites{ $mutant->path }{ $mutant->start }->@*, $mutant;
@@ -25,19 +25,16 @@ sub detector_hints ( $selection, @paths ) {
         for my $entry ( $report->entries->@* ) {
             my ( $mutant, $test ) = $entry->@{qw(mutant by)};
             next unless $entry->{status} eq 'Killed' && defined $test && $tests{$test};
-            if ( $ids{ $mutant->id } ) {
-                $exact{ $mutant->id } = $test;
-                next;
-            }
-            my $file = $mutant->path;
+            my ( $id, $file ) = ( $mutant->id, $mutant->path );
             next unless $sites{$file};
+            $former{$id} = $test if $ids{$id};
             $locate{$file} ||=
               _locate_moved( $report->sources->{$file}, $selection->sources->{$file}->text, $sites{$file} );
-            my $found = $locate{$file}->($mutant);
-            $moved{ $found->id } = $test if $found;
+            my $found = $locate{$file}->($mutant) or next;
+            ( $found->id eq $id ? \%exact : \%moved )->{ $found->id } = $test;
         }
     }
-    return { %moved, %exact };
+    return { %former, %moved, %exact };
 }
 
 sub _unique_offset ( $source, $text ) {

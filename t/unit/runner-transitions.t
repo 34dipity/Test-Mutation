@@ -262,6 +262,29 @@ subtest 'observation transitions separate normal and detector phases' => sub {
 };
 
 ## no critic (Subroutines::ProtectPrivateSubs)
+subtest 'a failed test without a usable copy gets the reason of the copy' => sub {
+    my %outcome  = ( test => 't/a.t', result => 'fail', served => 0, load_failed => 0, bypassed => 0, syntax => undef );
+    my %broken   = ( restore_error => 'the copy stays changed' );
+    my %unstable = ( reason        => 'unstable-test', detail => 'the test fails without the mutant' );
+    my $changed  = [ 'NoVerdict', 'slot-not-restored',      'the copy stays changed' ];
+    my $stale    = [ 'NoVerdict', 'build-copy-not-updated', 'the build did not update A.pm' ];
+    for my $case (
+        [ 'a usable copy',                       [ undef, undef, undef ] ],
+        [ 'a changed copy',                      $changed, %broken ],
+        [ 'a stale product',                     $stale,   stale => 'A.pm' ],
+        [ 'a changed copy with a stale product', $changed, %broken, stale => 'A.pm' ],
+        [ 'an unstable test', [ 'NoVerdict', @unstable{qw(reason detail)} ], %broken, unstable => \%unstable ],
+      )
+    {
+        my ( $label, $expected, %copy ) = @$case;
+        my $outcome = { %outcome, anomaly => delete $copy{unstable} };
+        my $job     = { %copy, index => 0, outcome => $outcome, verdict => Test::Mutation::Verdict::start() };
+        Test::Mutation::Runner::_record_observation( {}, $job );
+        is [ $job->{verdict}->@{qw(status reason detail)} ], $expected, "the verdict of $label";
+    }
+};
+
+## no critic (Subroutines::ProtectPrivateSubs)
 subtest 'the task adapter records one observation before continuing' => sub {
     my $mutant = bless { id => 'dddddddddddd' }, 'Local::VerificationMutant';
     my $config = Test::Mutation::Settings::of_call( { root => '.' } );

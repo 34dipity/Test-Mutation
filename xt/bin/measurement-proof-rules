@@ -2108,15 +2108,10 @@ sub write_job_progress_rules ( $name, %override ) {
 
 write_job_progress_rules('JobProgressRules');
 for my $case (
-    [ IsolatedRepeatUnmarked => runner => '$repeat->{payload}{isolated}     = 1;', q{} ],
-    [
-        ControlRepeatsAlways => runner => '|| $job->{starting_tree} ne $proof->{root}',
-        '|| $job->{starting_tree} eq $job->{starting_tree}'
-    ],
-    [
-        ReadCheckUnmarked => runner => "or return;\n    \$repeat->{payload}{confirm_read} = 1;",
-        "or return;\n"
-    ],
+    [ IsolatedRepeatUnmarked  => runner => '$repeat->{payload}{isolated} = 1;', q{} ],
+    [ ControlRepeatsAlways    => runner => '&& !$payload->{controlled}',        q{} ],
+    [ ReadCheckUnmarked       => runner => q[, 'confirm_read' );],              q[, 'unread' );] ],
+    [ RequestedRepeatUnmarked => runner => '$repeat->{payload}{$mark} = 1;',    q{} ],
     [
         SyntaxNeverSettles => runner => '$job->{outcome}{syntax} = $job->{syntax} = Test::Mutation::Attribution',
         '$job->{outcome}{syntax} = Test::Mutation::Attribution'
@@ -2141,7 +2136,7 @@ for my $case (
         'return 0 if defined $may_wait;'
     ],
     [
-        UncheckedReadRepeat => runner =>
+        UncheckedRequestedRepeat => runner =>
           "my \$repeat = _next_test( \$run, \$job, \$baseline ) or return;\n    \$repeat",
         "my \$repeat = _next_test( \$run, \$job, \$baseline );\n    \$repeat"
     ],
@@ -2176,12 +2171,8 @@ for my $case (
         CodeResultReadAsSyntax => runner => ': $kind =~ /\Asyntax-/ ? _after_syntax(',
         ': $kind =~ /-/ ? _after_syntax('
     ],
-    [ ControlReadsAnotherTest => runner => 'my $test  = $payload->{test};', 'my $test  = $job->{tests}[0];' ],
-    [
-        ReadCheckForgottenByIsolation => runner =>
-          "        \$repeat->{payload}{confirm_read} = 1 if \$payload->{confirm_read};\n",
-        q{}
-    ],
+    [ ControlForgottenByIsolation   => runner => 'qw(confirm_read controlled)',  'qw(confirm_read)' ],
+    [ ReadCheckForgottenByIsolation => runner => 'qw(confirm_read controlled)',  'qw(controlled)' ],
     [ ReadOperandKindZero     => syntax => '[ file => substr( $path, 1, -1 ) ]', '[ 0 => substr( $path, 1, -1 ) ]' ],
     [ CompilationWithoutCause => attribution => q[return 'compile-phase';],                    'return;' ],
     [ FinishedTestStaysActive => runner      => "    delete \$active->{\$test}{\$payload};\n", q{} ],

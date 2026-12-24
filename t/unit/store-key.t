@@ -4,7 +4,6 @@ use File::Basename ();
 use File::Temp     ();
 use File::Spec     ();
 use Config         qw(%Config);
-use Cwd            ();
 use Digest::SHA    ();
 use Time::HiRes    ();
 use lib 't/lib';
@@ -62,6 +61,35 @@ subtest 'a project or workspace fingerprint visits each included file once' => s
     my $copy = Test::Mutation::Store::Key::workspace( $root, ['A.pm'], [] );
     is \@visited, ["$root/data.txt"], 'the workspace scans its data file once without a separate original';
     is $copy,     $project,           'the same data has the same fingerprint in either workspace';
+};
+
+subtest 'one status of a name supplies its type and its mode' => sub {
+    my $tree = File::Temp::tempdir( CLEANUP => 1 );
+    write_file( "$tree/$_", 'data' ) for qw(lib/Deep.pm plain);
+    my $lstat = \&Time::HiRes::lstat;
+    my @asked;
+    no warnings 'redefine';
+    local *Time::HiRes::lstat = sub ($path) {
+        push @asked, $path;
+        my @status = $lstat->($path);
+        chmod oct '755', $path or die "change the mode of $path: $!";
+        return @status;
+    };
+    my @data = ( 0, Digest::SHA::sha256_hex('data') );
+    is Test::Mutation::Store::Key::tree( $tree, [] ),
+      Test::Mutation::Store::Key::digest( qw(directory lib file lib/Deep.pm), @data, qw(file plain), @data ),
+      'the digest holds the first mode of each file';
+    is \@asked, [ map { "$tree/$_" } qw(lib lib/Deep.pm plain) ], 'the walk asks once about each name';
+};
+
+subtest 'a link whose own status is unavailable supplies the files of its target' => sub {
+    my $tree = File::Temp::tempdir( CLEANUP => 1 );
+    write_file( "$tree/$_", 'data' ) for qw(lib/Deep.pm plain);
+    my $complete = Test::Mutation::Store::Key::tree( $tree, [] );
+    no warnings 'redefine';
+    local *Time::HiRes::lstat = sub ($path) { return lstat "$path/missing" };
+    is Test::Mutation::Store::Key::tree( $tree, [] ), $complete,
+      'a failed query, as Perl on Windows gives for some junctions, leaves the digest complete';
 };
 
 my $env = Test::Mutation::Store::Key::environment( { ANSWER => '1', SHLVL => '2' } );
@@ -248,7 +276,7 @@ subtest 'the project key follows directory aliases independently and terminates 
 
 subtest 'the interpreter key requires the binary and configuration of the Perl that actually ran' => sub {
     my $scratch       = PhysicalPath::temporary();
-    my $perl          = Cwd::abs_path($^X);
+    my $perl          = Test::Mutation::Tree::physical($^X);
     my $binary        = Test::Mutation::Store::Key::file($perl);
     my $configuration = Config::config_sh();
     is Test::Mutation::Store::Key::interpreter($perl),
@@ -266,7 +294,7 @@ subtest 'the interpreter key requires the binary and configuration of the Perl t
         write_file( $program, "#!$perl\nexec {q{$perl}} q{$perl}, \@ARGV or die \$!;\n" );
         chmod oct '755', $program or die $!;
     }
-    $program = Cwd::abs_path($program);
+    $program = Test::Mutation::Tree::physical($program);
     my $probe =
       Test::Mutation::Pool::capture( [ $program, '-MConfig', '-e', 'print $^X, "\0", Config::config_sh()' ], $scratch );
     is [ $probe->@{qw(exit signal errors)} ], [ 0, 0, q{} ],

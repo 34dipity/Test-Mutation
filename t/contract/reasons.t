@@ -364,6 +364,37 @@ my $stale = measured(
 is of_status( $stale, 'lib/Small.pm', 'NoVerdict' ), ['NoVerdict build-copy-not-updated'],
   'a build product kept its original bytes';
 
+subtest 'a failed test whose repeat gets no usable copy gives no verdict' => sub {
+    my $use    = "open my \$out, '>>', 'used.txt' or die \$!;\nprint {\$out} \"used\\n\";\nclose \$out or die \$!;\n";
+    my $body   = "$use\nrequire Small;\nis Small::next_one(2), 3, 'the next one';\n";
+    my $adding = "sub next_one { return \$_[0] + 1 }\n1;\n";
+    my $ends   = sub (%files) {
+        my $config = Test::Mutation::Settings::of_call( { root => project(%files), jobs => 1, equivalence => 0 } );
+        my $result;
+        ok lives {
+            $result = Test::Mutation::Runner::run( $config, sub (@) { return } )
+        }, 'the run judges its last mutant';
+        my %ends = map { join( q{ }, $_->{status}, $_->{reason} || () ) => 1 } $result ? $result->entries->@* : ();
+        return [ sort keys %ends ];
+    };
+    is $ends->(
+        'lib/Small.pm'      => "package Small;\n$adding",
+        'blib/lib/Small.pm' => "package Small;\n# generated\n$adding",
+        't/a.t'             => "use Test::More tests => 1;\nBEGIN { die \"used\\n\" if -e 'used.txt' }\n$body",
+        't/b.t'             => "use Test::More tests => 1;\nok unlink('blib/lib/Small.pm'), 'no product';\n",
+        't/c.t'             => "use Test::More tests => 1;\nuse Small;\nSmall::next_one(2);\nok 1, 'any answer';\n",
+      ),
+      ['NoVerdict build-copy-not-updated'], 'a failure before the load whose repeat meets an unchanged product';
+
+    no warnings 'redefine';
+    local *Test::Mutation::Tree::restore = sub { die "the job slot could not be restored\n" };
+    is $ends->(
+        'lib/Small.pm' => "package Small;\nmy \$room = 2 > 1;\ndie \"no room\\n\" unless \$room;\n$adding",
+        't/a.t'        => "use Test::More tests => 2;\nmy \$new = !-e 'used.txt';\n${body}ok \$new, 'a new tree';\n",
+      ),
+      ['NoVerdict slot-not-restored'], 'a failed load in a copy that stays changed';
+};
+
 {
     my $dir = File::Temp::tempdir( CLEANUP => 1 );
     local $ENV{MUTATION_TEST_LOCK}       = "$dir/resource";

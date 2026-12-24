@@ -343,9 +343,10 @@ A job with tests starts with a test, so the open retry admits more runs than the
 `everyRuleIsNeeded` gives, for each edge, a job that can take the edge without end when the edge spends nothing.
 
 `JobProgressRules` binds each edge to the field or memo that spends its repeat in `Runner.pm`.
-The rule of an edge reads the whole condition of the edge and the statement that spends its repeat.
+The rule of an edge reads the check of that field or memo and the statement that spends it.
 It reads the definitions that carry the repeat from the task that ends to the task that starts.
 It counts the statements that write the field or memo, so a new writer turns the rule off.
+One statement of `_repeat_once` spends the control repeat and the read check, and `jobEdgesAreKnown` reads it for both.
 The rule of the next covering test reads the statements that end `_record_observation`, so no block keeps the index from its increment.
 The rule of the discarded trial also requires a detector before each call of `_discard_detector`.
 `resultFollowsItsTask` reads the frame that the edges share.
@@ -356,7 +357,8 @@ It also reads the statement of `_compile_task` that chooses the switch of an ori
 The scheduler gives the syntax check and the code comparison of one original the same key, so a result that crosses the two kinds comes from the same switch.
 The key also leaves out the job, and the rule reads the statements that compile an original in the project whatever job asks.
 `jobEdgesAreKnown` counts each call that issues a task or enters a step in every subroutine that makes it, so a new call turns the rule off.
-The same rule requires the isolated repeat and the read check to end the job when `_next_test` returns no task.
+The same rule reads `_repeat_once` whole, which issues and marks the control repeat and the read check.
+It requires these repeats and the isolated repeat to issue no task when `_next_test` returns none.
 The inventory counts calls, so a follow-up that returns a task it already holds passes it.
 
 `subroutinesKeepTheirReviewedText` compares a digest of each subroutine that the rules read with the digest that their review recorded.
@@ -406,7 +408,7 @@ The rest stop the pool with a pending checkpoint or decline an observation witho
 Eleven more keep the marker of an edge and break another premise of its rule.
 They pass no first verdict to the confirmation, retry a compilation that misses no operand, and check the syntax of a mutant after each of its checks.
 They compile the mutant under the name of the original, settle the code of the original alone, and leave the compilation of the original without its name.
-They read the result of a code comparison as a syntax check, look up the control of another test, and drop the read check from its isolated repeat.
+They read the result of a code comparison as a syntax check, and drop the mark of a control repeat or a read check from its isolated repeat.
 The last two change another module: one gives a read operand the kind `0`, and one lets the attribution of a compilation name no cause.
 Five more keep the statements that a looser rule would read and change what they do.
 A block that never runs holds the increment of the index, another test reaches the task, and the kind chooses the switch of an original.

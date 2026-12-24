@@ -32,6 +32,7 @@ PAUSE has no idempotency key, so a retained marker forbids another upload reques
 
 `pause reconcile ARCHIVE SHA256` checks the exact archive under `authors/id/Y/YA/YASUNOBU/`.
 It checks that `02packages.details.txt.gz` maps `Test::Mutation` to the matching version and archive.
+A higher version in the same directory also confirms the archive, because the index drops the row of an older release.
 MetaCPAN supplies the public permission records used by preflight, but its unversioned module response doesn't decide reconciliation.
 The command returns 0 when the archive and canonical package index match.
 It returns 3 while either public state is missing.

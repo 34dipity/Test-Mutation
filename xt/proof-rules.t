@@ -9,10 +9,10 @@ use File::Spec        ();
 use File::Temp        ();
 use JSON::PP          ();
 use PPI               ();
-use TOML::Tiny        ();
 use lib 't/lib', 'xt/lib';
 use Gate;
 use ProofRules;
+use TaskGraph ();
 use Test::Mutation::Source;
 use Test::Mutation::Tap ();
 
@@ -3278,16 +3278,11 @@ subtest 'the tasks of every job are bounded as source-bound proof obligations' =
     my $reviewed = 'subroutinesKeepTheirReviewedText';
     my $progress = ProofRules::job_progress_lean(%input);
     my %case     = (
-        IsolatedRepeatUnmarked => [ isolatedRepeatRunsOnce => runner => '$repeat->{payload}{isolated}     = 1;', q{} ],
-        ControlRepeatsAlways   => [
-            controlRepeatRunsOnce => runner => '|| $job->{starting_tree} ne $proof->{root}',
-            '|| $job->{starting_tree} eq $job->{starting_tree}'
-        ],
-        ReadCheckUnmarked => [
-            readCheckRunsOnce => runner => "or return;\n    \$repeat->{payload}{confirm_read} = 1;",
-            "or return;\n"
-        ],
-        SyntaxNeverSettles => [
+        IsolatedRepeatUnmarked  => [ isolatedRepeatRunsOnce => runner => '$repeat->{payload}{isolated} = 1;', q{} ],
+        ControlRepeatsAlways    => [ controlRepeatRunsOnce  => runner => '&& !$payload->{controlled}',        q{} ],
+        ReadCheckUnmarked       => [ readCheckRunsOnce      => runner => q[, 'confirm_read' );], q[, 'unread' );] ],
+        RequestedRepeatUnmarked => [ jobEdgesAreKnown       => runner => '$repeat->{payload}{$mark} = 1;', q{} ],
+        SyntaxNeverSettles      => [
             syntaxChecksRunOnce => runner => '$job->{outcome}{syntax} = $job->{syntax} = Test::Mutation::Attribution',
             '$job->{outcome}{syntax} = Test::Mutation::Attribution'
         ],
@@ -3318,7 +3313,7 @@ subtest 'the tasks of every job are bounded as source-bound proof obligations' =
             checkpointPublishesWhenItMayWait => store => 'return 0 if defined $may_wait && !$may_wait;',
             'return 0 if defined $may_wait;'
         ],
-        UncheckedReadRepeat => [
+        UncheckedRequestedRepeat => [
             jobEdgesAreKnown => runner =>
               "my \$repeat = _next_test( \$run, \$job, \$baseline ) or return;\n    \$repeat",
             "my \$repeat = _next_test( \$run, \$job, \$baseline );\n    \$repeat"
@@ -3357,15 +3352,10 @@ subtest 'the tasks of every job are bounded as source-bound proof obligations' =
             resultFollowsItsTask => runner => ': $kind =~ /\Asyntax-/ ? _after_syntax(',
             ': $kind =~ /-/ ? _after_syntax('
         ],
-        ControlReadsAnotherTest => [
-            controlRepeatRunsOnce => runner => 'my $test  = $payload->{test};',
-            'my $test  = $job->{tests}[0];'
-        ],
-        ReadCheckForgottenByIsolation => [
-            readCheckRunsOnce => runner =>
-              "        \$repeat->{payload}{confirm_read} = 1 if \$payload->{confirm_read};\n",
-            q{}
-        ],
+        ControlForgottenByIsolation =>
+          [ controlRepeatRunsOnce => runner => 'qw(confirm_read controlled)', 'qw(confirm_read)' ],
+        ReadCheckForgottenByIsolation =>
+          [ readCheckRunsOnce => runner => 'qw(confirm_read controlled)', 'qw(controlled)' ],
         ReadOperandKindZero => [
             compilerRetryRunsOnce => syntax => '[ file => substr( $path, 1, -1 ) ]',
             '[ 0 => substr( $path, 1, -1 ) ]'
@@ -3522,9 +3512,12 @@ subtest 'the tasks of every job are bounded as source-bound proof obligations' =
 
 Gate::checked( 'production modules linked to the proof', scalar keys %source, at_least => 7 );
 
-my $tasks = TOML::Tiny::from_toml( Test::Mutation::Source::read_bytes('mise.toml') )->{tasks};
-is $tasks->{proofs}{run}, 'sh xt/bin/check-measurement-proofs', 'one command runs the pinned proof checker';
-ok scalar grep( { $_ eq 'mise run proofs' } $tasks->{'release-gate'}{run}->@* ), 'a local release checks the proofs';
+subtest 'a local release checks the proofs' => sub {
+    my $tasks = TaskGraph::tasks();
+    is $tasks->{proofs}{run}, 'sh xt/bin/check-measurement-proofs', 'one command runs the pinned proof checker';
+    ok scalar grep( { $_ eq $tasks->{proofs}{run} } TaskGraph::commands( $tasks, 'release-gate' ) ),
+      'the release gate reaches the command';
+};
 
 subtest 'each proof build has a named architecture and fixed image references' => sub {
     my $build = Test::Mutation::Source::read_bytes('xt/proofs/Dockerfile');

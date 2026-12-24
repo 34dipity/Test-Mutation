@@ -58,19 +58,21 @@ subtest 'a pending retry waits for the prior invocation and gives other work a t
 
 subtest 'a repeated observation preserves the read check and waits for successful restoration' => sub {
     for my $case (
-        [ 'failed',         1, 0, 0, 0, 1 ],
-        [ 'timed out',      1, 0, 0, 1, 0 ],
-        [ 'passed',         1, 1, 0, 0, 0 ],
-        [ 'overflowed',     1, 0, 1, 0, 0 ],
-        [ 'uncontended',    0, 0, 0, 0, 0 ],
-        [ 'restore failed', 1, 0, 0, 0, 1 ],
-        [ 'no next task',   1, 0, 0, 0, 1 ],
+        [ 'failed',         1, 0, 0, 0, 'confirm_read' ],
+        [ 'failed again',   1, 0, 0, 0, 'controlled' ],
+        [ 'timed out',      1, 0, 0, 1 ],
+        [ 'passed',         1, 1, 0, 0 ],
+        [ 'overflowed',     1, 0, 1, 0 ],
+        [ 'uncontended',    0, 0, 0, 0 ],
+        [ 'restore failed', 1, 0, 0, 0, 'confirm_read' ],
+        [ 'no next task',   1, 0, 0, 0, 'confirm_read' ],
       )
     {
-        my ( $label, $overlapped, $passed, $overflow, $timed_out, $confirm ) = @$case;
+        my ( $label, $overlapped, $passed, $overflow, $timed_out, @marks ) = @$case;
+        my %mark     = map { $_ => 1 } @marks;
         my $run      = { stats => { verifications => 0 } };
         my $job      = { spec  => 'previous.spec', duration => 2 };
-        my $task     = test_task( 'a.t', overlapped => $overlapped, confirm_read => $confirm, job => $job );
+        my $task     = test_task( 'a.t', overlapped => $overlapped, %mark, job => $job );
         my $payload  = $task->{payload};
         my $schedule = { active => { 'a.t' => { $payload => $payload } } };
         my @steps;
@@ -90,7 +92,7 @@ subtest 'a repeated observation preserves the read check and waits for successfu
         my $next = Test::Mutation::Runner::_scheduled_result( $run, {}, $schedule, $task,
             { passed => $passed, overflowed => $overflow, timed_out => $timed_out, duration => 3 } );
         my $retry     = $overlapped && !$passed && !$overflow;
-        my $scheduled = $label eq 'failed' || $label eq 'timed out';
+        my $scheduled = $label =~ /\A(?:failed|timed)\b/;
         is \@steps,
           !$retry ? ['verdict'] : $label eq 'restore failed' ? [qw(collect restore)] : [qw(collect restore schedule)],
           "$label follows the required completion path";
@@ -99,10 +101,8 @@ subtest 'a repeated observation preserves the read check and waits for successfu
         is $run->{stats}{verifications},      $scheduled ? 1 : 0, 'only a scheduled retry counts';
         is $schedule->{retrying}{'a.t'} || 0, $scheduled ? 1 : 0, 'the pending retry owns one reservation';
         is $schedule->{active}, {},           'the completed task has released the last active invocation';
-        is $next,
-            $scheduled ? test_task( 'a.t', isolated => 1, $confirm ? ( confirm_read => 1 ) : () )
-          : $retry     ? undef
-          :              'processed', 'a requested direct-read confirmation survives rescheduling';
+        is $next, $scheduled ? test_task( 'a.t', isolated => 1, %mark ) : $retry ? undef : 'processed',
+          'the isolated repeat keeps the mark of the observation that it replaces';
     }
 };
 

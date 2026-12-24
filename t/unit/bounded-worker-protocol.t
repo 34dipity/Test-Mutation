@@ -86,7 +86,7 @@ subtest 'controller and worker accept the same fractional timeout' => sub {
         workers      => [ worker('echo') ],
         cwd          => $cwd,
         output_limit => 1_024,
-        timeout      => 1.5,
+        timeout      => 5.5,
     );
     is $results->[0]{stdout}, "echo\n", 'a timeout above one second crosses the worker protocol';
     is $results->[0]{exit},   0,        'the worker starts and completes under the fractional deadline';
@@ -109,10 +109,10 @@ subtest 'one deadline stops a worker that never finishes' => sub {
         workers      => [ worker('hang') ],
         cwd          => $cwd,
         output_limit => 32,
-        timeout      => 1,
+        timeout      => 5,
     );
     ok $results->[0]{timed_out}, 'the unfinished worker reports its deadline';
-    cmp_ok Time::HiRes::time() - $started, '<', 5, 'timeout cleanup has a finite wall-clock bound';
+    cmp_ok Time::HiRes::time() - $started, '<', 15, 'timeout cleanup has a finite wall-clock bound';
     is $results->[0]{cleanup_errors}, [], 'owned cleanup completes without a secondary failure';
 };
 

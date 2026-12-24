@@ -1,13 +1,16 @@
 use v5.36;
 use Test2::V0;
 use Cwd         ();
+use File::Glob  ();
 use JSON::PP    ();
+use List::Util  ();
 use Time::HiRes ();
 use TOML::Tiny  ();
-use lib 't/lib', 't/e2e/lib';
+use lib 't/lib', 't/e2e/lib', 'xt/lib';
 use PhysicalPath;
 use Fixture qw(write_file);
 use Gate;
+use TaskGraph              ();
 use Test::Mutation::Source ();
 
 my $scratch     = PhysicalPath::temporary();
@@ -98,6 +101,37 @@ sub run_arguments ($arguments) {
     my ($options) = $arguments =~ /^run\n(.*?)^sha256:[a-f0-9]{64}\n/ms;
     die 'missing Docker run image' unless defined $options;
     return $options;
+}
+
+sub container_limits ($task) {
+    my $text       = ref $task->{run} ? join "\n", $task->{run}->@* : $task->{run};
+    my ($launcher) = $text =~ m{\Ash (xt/bin/[\w-]+)};
+    $text = Test::Mutation::Source::read_bytes($launcher) if defined $launcher;
+    my ($processors) = $text =~ /--cpus[ =](\d+)\b/    or die "no processor limit in $text";
+    my ($memory)     = $text =~ /--memory[ =](\d+)g\b/ or die "no memory limit in $text";
+    my ($versions)   = $text =~ /^for version in (.+); do$/m;
+    my @containers   = split q{ }, $versions // 'one';
+    return { processors => @containers * $processors, memory => @containers * $memory };
+}
+
+sub largest_demand ( $tasks, @campaigns ) {
+    my ( %limits, %before );
+    for my $campaign (@campaigns) {
+        $limits{$campaign} = container_limits( $tasks->{$campaign} );
+        my @earlier = grep { $before{$_} } ( $tasks->{$campaign}{wait_for} || [] )->@*;
+        $before{$campaign} = { map { ( $_ => 1, $before{$_}->%* ) } @earlier };
+    }
+    my %largest;
+    for my $selection ( 1 .. 2**@campaigns - 1 ) {
+        my @together = map { $campaigns[$_] } grep { $selection & 1 << $_ } 0 .. $#campaigns;
+        my %ended    = map { $before{$_}->%* } @together;
+        next if grep { $ended{$_} } @together;
+        for my $limit (qw(processors memory)) {
+            my $sum = List::Util::sum( map { $limits{$_}{$limit} } @together );
+            $largest{$limit} = List::Util::max( $sum, $largest{$limit} // 0 );
+        }
+    }
+    return \%largest;
 }
 
 sub expected_mounts ($hints) {
@@ -251,11 +285,26 @@ subtest 'the local release tasks run a cold measurement in a bounded container' 
       'the local pull-request gate checks both campaign architectures';
     is $tasks->{check}{run}, [ 'mise run check-components', 'mise run e2e' ],
       'the end-to-end tests wait for the component checks that compete with them';
-    my @release = $tasks->{'release-gate'}{run}->@*;
-    is [ @release[ 0, 1 ] ],
-      [ 'mise run check-on-windows ::: check ::: check-interpreters', 'mise run proofs' ],
-      'a missing Windows machine stops the release before the long checks';
+    my @release   = $tasks->{'release-gate'}{run}->@*;
+    my @campaigns = grep { !/\Acheck/ }
+      map { $_ eq 'release-compatibility' ? TaskGraph::started( $tasks->{$_}{run} ) : $_ }
+      TaskGraph::started( $release[0] );
+    is largest_demand( $tasks, @campaigns ), { processors => 12, memory => 12 },
+      'the campaigns that can overlap reach the limit of twelve processors and 12 GiB';
+    is $release[0], 'mise run check-on-windows ::: check ::: check-interpreters ::: release-compatibility',
+      'the Windows machine works beside every stage before the archive';
     is $release[-1], 'mise run mutation-gate', 'the full inventory runs after compatibility and installation checks';
+    is $tasks->{'release-compatibility'}{run},
+      'mise run proofs ::: shim-mutation ::: coverage ::: discover ::: realworld',
+      'the proofs and the campaigns run beside each other';
+    my %waits = map { $_ => $tasks->{$_}{wait_for} } grep { $tasks->{$_}{wait_for} } keys %$tasks;
+    is \%waits,
+      {
+        'release-compatibility' => [qw(check check-interpreters)],
+        discover                => ['proofs'],
+        realworld               => [qw(shim-mutation discover)],
+      },
+      'the campaigns wait for the component checks, and the largest one waits for two others';
     my @steps = $tasks->{'mutation-gate'}{run}->@*;
     is [ @steps[ 0, 2 ] ], [ 'mise run discover-mutants', 'prove -l xt/release' ],
       'the corpus runs before the full inventory and the resulting report is verified';
@@ -444,6 +493,77 @@ SH
       'the task names the failed interpreter and its status';
     is [ $report =~ /^measured (\S+)$/mg ], [qw(5.10.1 5.14.4 5.18.4)],
       'a failure still reports the output of every interpreter';
+};
+
+subtest 'a stopped campaign stops its containers' => sub {
+    my $tasks = TOML::Tiny::from_toml( Test::Mutation::Source::read_bytes('mise.toml') )->{tasks};
+    my $stage = "$scratch/stage";
+    my %fake  = ( perl => 'exit 0', mktemp => <<'MKTEMP', docker => <<'SH' );
+exec /usr/bin/mktemp -d "${0%/bin/*}/temporary/XXXXXXXX"
+MKTEMP
+case "$1" in
+    version) echo arm64 ;;
+    build) printf 'sha256:%064d\n' 1 ;;
+    run)
+        received=0
+        sleep 10 &
+        case " $* " in
+            *' --init '*)
+                trap 'received=$((received + 1))
+                    [ "$received" -lt 3 ] || exit 1
+                    [ -e "$CHECK_LOG.created" ] || { kill "$!"; echo stopped >> "$CHECK_LOG"; exit 143; }' TERM ;;
+            *) trap '' TERM ;;
+        esac
+        echo run >> "$CHECK_LOG"
+        until wait "$!"; do :; done ;;
+    *) exit 2 ;;
+esac
+SH
+    for my $name ( sort keys %fake ) {
+        my $path = write_file( "$stage/bin/$name", "#!/bin/sh\nset -eu\n$fake{$name}\n" );
+        chmod oct '755', $path or die "make $path executable: $!";
+    }
+    system( @git, 'clone', '-q', q{.}, "$stage/project" ) == 0 or die 'copy the project';
+    for my $directory (qw(project/mutation-report temporary)) {
+        mkdir "$stage/$directory" or die "make $directory: $!";
+    }
+    symlink Cwd::abs_path('xt'), "$stage/project/xt" or die "link the launchers: $!";
+    local $ENV{PATH}      = "$stage/bin:$ENV{PATH}";
+    local $ENV{CHECK_LOG} = "$stage/events";
+    my $seen = sub ($event) {
+        my $written = Test::Mutation::Source::read_bytes("$stage/events");
+        return [ scalar( () = $written =~ /^$event$/mg ), scalar( () = File::Glob::bsd_glob("$stage/temporary/*") ) ];
+    };
+
+    my %campaigns = (
+        ( map { $_ => [ 1, 1, $tasks->{$_}{run} ] } qw(mutation proofs) ),
+        'shim-mutation' => [ 3, 1, $tasks->{'shim-mutation'}{run} ],
+        realworld       => [ 1, 0, grep { /docker run/ } $tasks->{realworld}{run}->@* ],
+    );
+    for my $name ( sort keys %campaigns ) {
+        my ( $containers, $directories, $command ) = $campaigns{$name}->@*;
+        write_file( "$stage/$_", q{} ) for qw(events events.created);
+        my $pid = fork // die "start $name: $!";
+        if ( !$pid ) {
+            chdir "$stage/project" or die "enter the project: $!";
+            open STDOUT, '>',  "$stage/output" or die "open the output: $!";
+            open STDERR, '>&', \*STDOUT        or die "join the error output: $!";
+            exec 'bash', '-ec', $command or die "start $name: $!";
+        }
+        for ( 1 .. 200 ) {
+            last if $seen->('run')->[0] == $containers;
+            Time::HiRes::sleep(0.05);
+        }
+        is $seen->('run'), [ $containers, $directories ], "$name starts its containers"
+          or diag Test::Mutation::Source::read_bytes("$stage/output");
+        kill TERM => $pid;
+        Time::HiRes::sleep(0.2);
+        unlink "$stage/events.created" or die "start the containers of $name: $!";
+        kill TERM => $pid;
+        waitpid $pid, 0;
+        isnt $?,               0,                  "the stopped $name fails";
+        is $seen->('stopped'), [ $containers, 0 ], "$name ends after its containers and leaves no temporary directory";
+    }
 };
 
 subtest 'the quoted temporary directory holds a space, an apostrophe, and a letter outside ASCII' => sub {

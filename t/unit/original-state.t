@@ -509,23 +509,29 @@ subtest 'a failed test retries once on a different verified reference' => sub {
     my $path   = 'working/' . $fixture_mutant->path;
     my $record = Test::Mutation::Record::parse( ["begin\t1\nseen\t0\nend\t1\n"], [$path] );
     for my $case (
-        [ 'working', { same => 1 },       undef,   'working' ],
-        [ undef,     { root => 'clean' }, 'retry', 'clean' ],
-        [ 'working', { root => 'clean' }, 'retry', 'clean' ],
-        [ 'clean',   { root => 'clean' }, undef,   'clean' ],
+        [ 'working', { same => 1 },       0, 'working' ],
+        [ undef,     { root => 'clean' }, 1, 'clean' ],
+        [ 'working', { root => 'clean' }, 1, 'clean' ],
+        [ 'clean',   { root => 'clean' }, 0, 'clean' ],
       )
     {
-        my ( $previous, $proof, $expected, $reference ) = $case->@*;
+        my ( $previous, $proof, $repeats, $reference ) = $case->@*;
         my $run  = { root => 'working', baseline_changed => 1, controls => { 'test.t' => $proof }, stats => {} };
         my $job  = { mutant => $fixture_mutant, starting_tree => $previous, duration => 0 };
-        my $task = { payload => { job => $job, test => 'test.t' } };
+        my $task = sub { return { payload => { job => $job, test => 'test.t' } } };
+        my $fail = sub ($started) {
+            return Test::Mutation::Runner::_after_test( $run, {}, $started, { passed => 0, duration => 1 } );
+        };
         no warnings 'redefine';
         local *Test::Mutation::Runner::_collect   = sub { return $record };
-        local *Test::Mutation::Runner::_next_test = sub { return 'retry' };
-        my $next = Test::Mutation::Runner::_after_test( $run, {}, $task, { passed => 0, duration => 1 } );
-        is $next,                             $expected,  'only a change of verified reference schedules another test';
-        is $job->{starting_tree},             $reference, 'the reference records where the test will run';
-        is $run->{stats}{verifications} || 0, defined $expected ? 1 : 0, 'only a scheduled retry counts';
+        local *Test::Mutation::Runner::_next_test = $task;
+        my $next = $fail->( $task->() );
+        is defined $next ? $next->{payload}{controlled} : 0, $repeats,
+          'only a different reference starts a marked repeat';
+        is $job->{starting_tree}, $reference, 'the reference records where the test will run';
+        $proof->{root} = 'moved';
+        is $fail->($next),                    undef,    'the result of the repeat stands' if $next;
+        is $run->{stats}{verifications} || 0, $repeats, 'only the scheduled retry counts';
     }
 };
 

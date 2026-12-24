@@ -1222,6 +1222,7 @@ for my $case (
     [ IsolatedRepeatUnmarked     => 'tasksOfEveryJobAreBounded', 'isolatedRepeatRunsOnceIsSourceBound' ],
     [ ControlRepeatsAlways       => 'tasksOfEveryJobAreBounded', 'controlRepeatRunsOnceIsSourceBound' ],
     [ ReadCheckUnmarked          => 'tasksOfEveryJobAreBounded', 'readCheckRunsOnceIsSourceBound' ],
+    [ RequestedRepeatUnmarked    => 'tasksOfEveryJobAreBounded', 'jobEdgesAreKnownIsSourceBound' ],
     [ SyntaxNeverSettles         => 'tasksOfEveryJobAreBounded', 'syntaxChecksRunOnceIsSourceBound' ],
     [ IndexStaysPut              => 'tasksOfEveryJobAreBounded', 'recordAdvancesTheIndexIsSourceBound' ],
     [ ConfirmationUnmarked       => 'tasksOfEveryJobAreBounded', 'confirmationRunsOnceIsSourceBound' ],
@@ -1235,8 +1236,8 @@ for my $case (
         CheckpointDeclinesWhenItMayWait => 'poolStopsOnlyWhenIdle',
         'idlePoolWaitsOnlyForATask', 'checkpointPublishesWhenItMayWaitIsSourceBound'
     ],
-    [ UncheckedReadRepeat    => 'tasksOfEveryJobAreBounded', 'jobEdgesAreKnownIsSourceBound' ],
-    [ DiscardWithoutDetector => 'tasksOfEveryJobAreBounded', 'discardDropsTheDetectorIsSourceBound' ],
+    [ UncheckedRequestedRepeat => 'tasksOfEveryJobAreBounded', 'jobEdgesAreKnownIsSourceBound' ],
+    [ DiscardWithoutDetector   => 'tasksOfEveryJobAreBounded', 'discardDropsTheDetectorIsSourceBound' ],
     [
         ObservationDeclinesWithoutKey => 'poolStopsOnlyWhenIdle',
         'idlePoolWaitsOnlyForATask', 'checkpointPublishesWhenItMayWaitIsSourceBound'
@@ -1248,7 +1249,7 @@ for my $case (
     [ CodeSettlesTheOriginalAlone      => 'tasksOfEveryJobAreBounded', 'codeComparisonRunsOnceIsSourceBound' ],
     [ OriginalCompileUnnamed           => 'tasksOfEveryJobAreBounded', 'resultFollowsItsTaskIsSourceBound' ],
     [ CodeResultReadAsSyntax           => 'tasksOfEveryJobAreBounded', 'resultFollowsItsTaskIsSourceBound' ],
-    [ ControlReadsAnotherTest          => 'tasksOfEveryJobAreBounded', 'controlRepeatRunsOnceIsSourceBound' ],
+    [ ControlForgottenByIsolation      => 'tasksOfEveryJobAreBounded', 'controlRepeatRunsOnceIsSourceBound' ],
     [ ReadCheckForgottenByIsolation    => 'tasksOfEveryJobAreBounded', 'readCheckRunsOnceIsSourceBound' ],
     [ ReadOperandKindZero              => 'tasksOfEveryJobAreBounded', 'compilerRetryRunsOnceIsSourceBound' ],
     [ CompilationWithoutCause          => 'tasksOfEveryJobAreBounded', 'syntaxChecksRunOnceIsSourceBound' ],

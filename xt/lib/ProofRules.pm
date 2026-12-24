@@ -4798,34 +4798,32 @@ my %JOB_REVIEWED = (
         _after_code                     => '319c82b8feaaf6ac85158878939029b8eed182359b29998b8f54094d210881b1',
         _after_syntax                   => '8dd95d0cb6ce98902c420bf07275d40735fffa3660a3d04374ecbecb6c111389',
         _after_task                     => 'c67ea25b166df179ef9d3a97a340cd3c285772c90f8971aeebbe3149df7cac08',
-        _after_test                     => '228b294ab5a7408ed67ec1261a804571f5112df4f2fc30d56f0fe799ad4e7918',
+        _after_test                     => '433f8e03c7d397569642d58c5e59e593fa1cba87db7262d00bb8aacbe43ccdd0',
         _check_load                     => '681505fb21eb45e6b733a543a60fceb976ca3ed9c2f77da11009975efb8559dd',
         _compile_task                   => '2647621afe244102157827d011112145c05ddee4ae4db44f7170ce0477246237',
         _compiler_inputs                => '448501f902aca5e560adbdb82a261d88e2668be6d2182f78154efc09af4fddec',
         _confirmation_transition        => 'b0418c1c4023f1a8d774b809a9c0fbd9dbd34db67495cf5b707538ad64ed3820',
-        _control_copy                   => 'e5249a5923a7bf214353e771bbef0641a33b3fa80c56721b1fe178b42267f51c',
         _discard_detector               => '27f980a957d865871aaf6ccf5d106c4f079e4110060d111e3b4258dde74f1571',
         _encode_read_operands           => '70118416fdf30f77eaee8295e468e5de2dd840aca878cb4dbf9eb7d7aed304b7',
         _execute_jobs                   => '1695a69c0f13b2a91ee9597cee8c49c299593be37255758e780e749b0e433f3e',
         _fresh_job                      => 'ad490cc8d58accea726debd5cdbfd3acc5954ab47cfff8f87d2abd1b885f8bcb',
         _loaded_read_operands           => 'ed1cfd93609f268ffd5eb5d7c472aae1e6fd175af0c02b83ac381cd03f3d1f33',
         _measurement_jobs               => 'cacb2a1bbc1390205a0e3fcad8cd59afcf339f7a6be63240485ac211ef368413',
-        _new_copy                       => '772fb81bd7602ec8696f9a4799fd488755a5f6ff17c44129550ee6374b0b84a9',
         _next_code                      => '259fb6e77b19a58d5765ee171954d45967b3e1f8ebf97cd3e28891549eac474e',
         _next_test                      => '7d52d7d1bfbe998fb8eb737e69dba1b6f3f7da23ea8129966a0b160e4615a5d9',
         _observation_release_transition => 'aacfda8a3a5a030029383c09160651ae6141717d9904f0ccebadf467fc38d76b',
         _publish_finished               => 'a6f916327c1126fa4f9c51f50eb58896899b50e83b8983362dcda60cd4d82486',
-        _record_observation             => '48934dc359f6932d1867af918c67a89661198f908851cd1adf628954ad292fac',
+        _record_observation             => '844a9599eef089320f379ca2c5b52d41282d2a48a81b0b2b6345c2596fc303d5',
         _remember_compiler_inputs       => '2d58b6c94a1fdad4cec45a18dbad1d1e7cb681c70a5e7297c4cdd2b00bb60e17',
+        _repeat_once                    => '6a9a62b2b51c88d476847fccf303a55e24581e4bc75e5f748e8c306076b1191f',
         _save_observation               => '661c474783b0e1f39a0e939e5383179d445e5c21d96c0acde599f3c75cf7118d',
-        _scheduled_result               => 'cddb59b8e701cd26865a06ccdcf02fac9eb69e2172dfd1d038808bc3b7d832d2',
+        _scheduled_result               => 'b25f38640fdaee9c669d339f489407c8d613b293084a8cbdc9cb8d5aae49f314',
         _spread_jobs                    => '2b18b4e56bf74333f2ec9ba2b1a750856c76bfcb530bb6eae9fb5213dde24dac',
         _start_job                      => '613d53ce4c29a0de858f5f6174cb7151ef9867f1fe689f5fee43aa092d795fbc',
         _take_ready                     => 'd9ce69e2d5688536515afb502427475e165642ff01b5d6d95746ddbbda32e13f',
         _test_task                      => '191a2bd10f233fe3d7de67b407ddc6b1cac608cf9cd814be766c4b6824d5ed10',
         _unmodified                     => 'b76e75ab82a81a2c9581af02a4bfa4a809de44a30471f23821a53a3bd7b487ba',
-        _verified_reference             => '251706881598bfee201895e1b40a2178874b8e4524bd9122a3ef85c238ac9666',
-        _verify_read                    => '1ac71917ea92596a2a71ddaad0847414dc2ecc9a6b474bd552cf30d1bdeddc88',
+        _verify_read                    => 'f9a533187c8f4d52885d0485cc478e8b31154131a48428c676f5e8aa87cf42f8',
     },
     pool => {
         _flush       => '0961367ef0714e62e88c471cda1ef6bd805bf0da657316858b8939c00411f20e',
@@ -4887,9 +4885,10 @@ sub _job_bodies ( $document, $input ) {
 # The baseline and control runs of `_unmodified` start one task for each test of a fixed list.
 # Each step that handles the result of a task is called from the named subroutines alone.
 my %JOB_EDGES = (
-    '_next_test(' => { _start_job => 1, _scheduled_result => 2, _after_task => 2, _after_test => 1, _verify_read => 1 },
-    '_next_code(' => { _start_job => 1, _after_task       => 1 },
+    '_next_test('        => { _start_job => 1, _scheduled_result => 2, _after_task => 2, _repeat_once => 1 },
+    '_next_code('        => { _start_job => 1, _after_task       => 1 },
     '_compile_task('     => { _next_code => 2, _check_load => 2, _after_syntax => 1, _remember_compiler_inputs => 1 },
+    '_repeat_once('      => { _after_test         => 1, _verify_read      => 1 },
     '_verify_read('      => { _check_load         => 1, _after_syntax     => 1 },
     '_test_task('        => { _next_test          => 1, _unmodified       => 1 },
     '_launch('           => { _test_task          => 1, _compile_task     => 1 },
@@ -4917,6 +4916,7 @@ my %JOB_HEAD = (
     _after_code                     => 'sub_after_code($run,$task,$result)',
     _check_load                     => 'sub_check_load($run,$baseline,$job)',
     _verify_read                    => 'sub_verify_read($run,$baseline,$job)',
+    _repeat_once                    => 'sub_repeat_once($run,$baseline,$job,$mark)',
     _next_test                      => 'sub_next_test($run,$job,$baseline)',
     _next_code                      => 'sub_next_code($run,$job)',
     _record_observation             => 'sub_record_observation($run,$job)',
@@ -4955,16 +4955,13 @@ sub _job_edges_are_known ( $all, $body ) {
         }
     }
 
-    # A repeat that `_next_test` declines ends its step, and no other return of the read check precedes its mark.
     my $guarded = q[my$repeat=_next_test($run,$job,$baseline)orreturn;];
-    return
-         index( $body->{_scheduled_result}, $guarded ) >= 0
-      && index( $body->{_verify_read}, $guarded ) >= 0
-      && count_fragment( $body->{_verify_read}, 'return' ) == 4;
+    return index( $body->{_scheduled_result}, $guarded ) >= 0
+      && $body->{_repeat_once} eq q[{_release($run,$job);returnifdefined$job->{restore_error};delete$job->{spec};]
+      . $guarded
+      . q[$repeat->{payload}{$mark}=1;$run->{stats}{verifications}++;return$repeat;}];
 }
 
-# The rule of each test repeat reads its condition, the mark that spends it, and every writer of the mark.
-# Each rule also reads the definitions that carry the mark from the task that ends to the task that starts.
 sub _job_test_rules ( $all, $body ) {
     return (
         isolatedRepeatRunsOnce => [
@@ -4983,37 +4980,16 @@ sub _job_test_rules ( $all, $body ) {
         controlRepeatRunsOnce => [
             [
                 in_order => $body->{_after_test},
-                q[my$test=$payload->{test};my$proof=$run->{controls}{$test}||=_verified_reference($run,$baseline,$test);],
-                q[elsif(defined$proof->{root}&&(!defined$job->{starting_tree}||$job->{starting_tree}ne$proof->{root})){]
-                  . q[_release($run,$job);returnifdefined$job->{restore_error};$run->{stats}{verifications}++;]
-                  . q[$job->{starting_tree}=$proof->{root};delete$job->{spec};return_next_test($run,$job,$baseline);}]
+                q[if(!$result->{passed}&&!$payload->{controlled}&&!$job->{outcome}{anomaly}&&!$run->{guard}&&]
+                  . q[($run->{baseline_changed}||$run->{reused_originals}{$payload->{test}})){],
+                q[return_repeat_once($run,$baseline,$job,'controlled');}}return_check_load($run,$baseline,$job);}]
             ],
             [
-                in_order => $body->{_next_test},
-                q[my$test=defined$job->{detector}?$job->{detector}:$job->{tests}[$job->{index}];],
-                q[my$proof=$run->{controls}{$test};my$reference=$proof&&$proof->{root}?$proof->{root}:$run->{root};],
-                q[$job->{starting_tree}=$reference;]
+                in_order => $body->{_scheduled_result},
+                q[$repeat->{payload}{$_}=1forgrep{$payload->{$_}}qw(],
+                'controlled);'
             ],
-            [ count => $all, q[{controls}{],      2 ],
-            [ count => $all, q[{starting_tree}=], 2 ],
-            [ count => $all, q[{starting_tree}],  5 ],
-
-            # A verified root is the path of a control copy, which holds a slash, so perl reads it as true.
-            [ count => $body->{_verified_reference}, q[root=>], 2 ],
-            [
-                in_order => $body->{_verified_reference},
-                q[my$clean=$run->{pristine}||=_control_copy($run,$run->{project});],
-                q[return{root=>$clean}if$passed;],
-                q[my$ordered=_control_copy($run,$clean);],
-                q[return{root=>$ordered}if$ok;]
-            ],
-            [
-                ends => $body->{_control_copy},
-                q[return_new_copy($run,"$run->{work}/controls/".++$run->{control_sequence},$from,\@skip,$link);}]
-            ],
-            [ starts => $body->{_new_copy}, q[{my$to="$directory/".Test::Mutation::Tree::name($run->{project});] ],
-            [ ends   => $body->{_new_copy}, q[return$to;}] ],
-            [ count  => $body->{_new_copy}, q[$to=], 1 ],
+            [ count => $all, 'controlled', 3 ],
         ],
         readCheckRunsOnce => [
             [
@@ -5023,17 +4999,14 @@ sub _job_test_rules ( $all, $body ) {
                 q[return_check_load($run,$baseline,$job);}]
             ],
             [ starts => $body->{_verify_read}, q[{delete$job->{check_read};] ],
-            [
-                contains => $body->{_verify_read},
-                q[$repeat->{payload}{confirm_read}=1;$run->{stats}{verifications}++;return$repeat;}]
-            ],
+            [ ends   => $body->{_verify_read}, q[return_repeat_once($run,$baseline,$job,'confirm_read');}] ],
             [
                 contains => $body->{_scheduled_result},
-                q[$repeat->{payload}{confirm_read}=1if$payload->{confirm_read};]
+                q[$repeat->{payload}{$_}=1forgrep{$payload->{$_}}qw(confirm_read]
             ],
-            [ count => $all, q[{check_read}=],  1 ],
-            [ count => $all, q[{check_read}],   5 ],
-            [ count => $all, q[{confirm_read}], 4 ],
+            [ count => $all, q[{check_read}=], 1 ],
+            [ count => $all, q[{check_read}],  5 ],
+            [ count => $all, 'confirm_read',   3 ],
         ],
         recordAdvancesTheIndex => [
 

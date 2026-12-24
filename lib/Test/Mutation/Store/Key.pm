@@ -278,15 +278,17 @@ sub _node ( $state, $path, $observed, $reports ) {
         push @$files, 'file', $path, $observed->@[ 1, 2 ];
         return 0;
     }
-    if ( -l $absolute ) {
+    my ( $link, @status ) = _status($absolute);
+    if ($link) {
         push @$files, 'link', $path, readlink $absolute;
         _link_target( $state, $reports, $absolute ) if $reports;
         $linked = 1;
+        @status = stat $absolute;
     }
-    return 0         if $reports && $reports->{outputs_only} && ( $linked || !-x -r -d $absolute );
+    return 0         if $reports && $reports->{outputs_only} && ( $linked || !-x -r -d _ );
     $reports = undef if $linked;
-    if ( !-d $absolute ) {
-        push @$files, 'file', $path, ( ( stat $absolute )[2] & oct '111' ), file($absolute) if -f $absolute;
+    if ( !-d _ ) {
+        push @$files, 'file', $path, ( $status[2] & oct '111' ), file($absolute) if -f _;
         return 0;
     }
     my $offset = @$files;
@@ -296,6 +298,12 @@ sub _node ( $state, $path, $observed, $reports ) {
     splice @$files, $offset;
     push $reports->{names}->@*, $path;
     return 1;
+}
+
+sub _status ($path) {
+    my @status = Time::HiRes::lstat($path);
+    return 1 if -l _;
+    return ( 0, @status ? @status : stat $path );
 }
 
 sub _link_target ( $state, $reports, $absolute ) {
