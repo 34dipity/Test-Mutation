@@ -356,7 +356,8 @@ It also reads the statement of `_compile_task` that chooses the switch of an ori
 The scheduler gives the syntax check and the code comparison of one original the same key, so a result that crosses the two kinds comes from the same switch.
 The key also leaves out the job, and the rule reads the statements that compile an original in the project whatever job asks.
 `jobEdgesAreKnown` counts each call that issues a task or enters a step in every subroutine that makes it, so a new call turns the rule off.
-The same rule requires the isolated repeat and the read check to end the job when `_next_test` returns no task.
+The same rule reads `_repeat_once` whole, which issues and marks the control repeat and the read check.
+It requires these repeats and the isolated repeat to end the job when `_next_test` returns no task.
 The inventory counts calls, so a follow-up that returns a task it already holds passes it.
 
 `subroutinesKeepTheirReviewedText` compares a digest of each subroutine that the rules read with the digest that their review recorded.
@@ -406,7 +407,7 @@ The rest stop the pool with a pending checkpoint or decline an observation witho
 Eleven more keep the marker of an edge and break another premise of its rule.
 They pass no first verdict to the confirmation, retry a compilation that misses no operand, and check the syntax of a mutant after each of its checks.
 They compile the mutant under the name of the original, settle the code of the original alone, and leave the compilation of the original without its name.
-They read the result of a code comparison as a syntax check, look up the control of another test, and drop the read check from its isolated repeat.
+They read the result of a code comparison as a syntax check, and drop the mark of a control repeat or a read check from its isolated repeat.
 The last two change another module: one gives a read operand the kind `0`, and one lets the attribution of a compilation name no cause.
 Five more keep the statements that a looser rule would read and change what they do.
 A block that never runs holds the increment of the index, another test reaches the task, and the kind chooses the switch of an original.
