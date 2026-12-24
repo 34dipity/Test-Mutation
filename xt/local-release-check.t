@@ -1,6 +1,7 @@
 use v5.36;
 use Test2::V0;
 use Cwd         ();
+use File::Glob  ();
 use JSON::PP    ();
 use Time::HiRes ();
 use TOML::Tiny  ();
@@ -460,13 +461,16 @@ SH
 subtest 'a stopped campaign stops its containers' => sub {
     my $tasks = TOML::Tiny::from_toml( Test::Mutation::Source::read_bytes('mise.toml') )->{tasks};
     my $stage = "$scratch/stage";
-    my %fake  = ( perl => 'exit 0', docker => <<'SH' );
+    my %fake  = ( perl => 'exit 0', mktemp => <<'MKTEMP', docker => <<'SH' );
+exec /usr/bin/mktemp -d "${0%/bin/*}/temporary/XXXXXXXX"
+MKTEMP
 case "$1" in
     version) echo arm64 ;;
     build) printf 'sha256:%064d\n' 1 ;;
     run)
+        lost=
         case " $* " in
-            *' --init '*) trap 'echo stopped >> "$CHECK_LOG"; exit 143' TERM ;;
+            *' --init '*) trap 'if [ -n "$lost" ]; then echo stopped >> "$CHECK_LOG"; exit 143; fi; lost=1' TERM ;;
             *) trap '' TERM ;;
         esac
         echo run >> "$CHECK_LOG"
@@ -483,20 +487,24 @@ SH
         chmod oct '755', $path or die "make $path executable: $!";
     }
     system( @git, 'clone', '-q', q{.}, "$stage/project" ) == 0 or die 'copy the project';
-    mkdir "$stage/project/mutation-report"                     or die "make the report directory: $!";
+    for my $directory (qw(project/mutation-report temporary)) {
+        mkdir "$stage/$directory" or die "make $directory: $!";
+    }
     symlink Cwd::abs_path('xt'), "$stage/project/xt" or die "link the launchers: $!";
     local $ENV{PATH}      = "$stage/bin:$ENV{PATH}";
     local $ENV{CHECK_LOG} = "$stage/events";
-    my $count =
-      sub ($word) { return scalar( () = Test::Mutation::Source::read_bytes("$stage/events") =~ /^$word$/mg ) };
+    my $seen = sub ($event) {
+        my $written = Test::Mutation::Source::read_bytes("$stage/events");
+        return [ scalar( () = $written =~ /^$event$/mg ), scalar( () = File::Glob::bsd_glob("$stage/temporary/*") ) ];
+    };
 
     my %campaigns = (
-        ( map { $_ => [ 1, $tasks->{$_}{run} ] } qw(mutation proofs) ),
-        'shim-mutation' => [ 3, $tasks->{'shim-mutation'}{run} ],
-        realworld       => [ 1, grep { /docker run/ } $tasks->{realworld}{run}->@* ],
+        ( map { $_ => [ 1, 1, $tasks->{$_}{run} ] } qw(mutation proofs) ),
+        'shim-mutation' => [ 3, 1, $tasks->{'shim-mutation'}{run} ],
+        realworld       => [ 1, 0, grep { /docker run/ } $tasks->{realworld}{run}->@* ],
     );
     for my $name ( sort keys %campaigns ) {
-        my ( $containers, $command ) = $campaigns{$name}->@*;
+        my ( $containers, $directories, $command ) = $campaigns{$name}->@*;
         write_file( "$stage/events", q{} );
         my $pid = fork // die "start $name: $!";
         if ( !$pid ) {
@@ -506,15 +514,17 @@ SH
             exec 'bash', '-ec', $command or die "start $name: $!";
         }
         for ( 1 .. 200 ) {
-            last if $count->('run') == $containers;
+            last if $seen->('run')->[0] == $containers;
             Time::HiRes::sleep(0.05);
         }
-        is $count->('run'), $containers, "$name starts its containers"
+        is $seen->('run'), [ $containers, $directories ], "$name starts its containers"
           or diag Test::Mutation::Source::read_bytes("$stage/output");
         kill TERM => $pid;
+        Time::HiRes::sleep(0.2);
+        kill TERM => $pid;
         waitpid $pid, 0;
-        isnt $?,                0,           "the stopped $name fails";
-        is $count->('stopped'), $containers, "$name ends after its containers";
+        isnt $?,               0,                  "the stopped $name fails";
+        is $seen->('stopped'), [ $containers, 0 ], "$name ends after its containers and leaves no temporary directory";
     }
 };
 
