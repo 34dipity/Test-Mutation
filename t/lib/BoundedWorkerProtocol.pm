@@ -143,12 +143,7 @@ sub _wait_controller_until ( $pid, $deadline ) {
 }
 
 sub _stop_controllers ( $pids, $stops ) {
-    my @errors;
-    for my $index ( 0 .. $#$pids ) {
-        eval { _publish( $stops->[$index], "stop\n" ); 1 }
-          or push @errors, $@;
-    }
-
+    my @errors   = _request_stop( [ $stops->@[ 0 .. $#$pids ] ] );
     my $deadline = _now() + $CONTROLLER_CLEANUP_TIMEOUT;
     my @pending;
     for my $pid (@$pids) {
@@ -251,15 +246,27 @@ sub _join_controllers ($threads) {
     return \@results;
 }
 
-sub _release_and_collect ( $release, $collect ) {
+sub _request_stop ($stops) {
+    my @errors;
+    for my $stop (@$stops) {
+        eval { _publish( $stop, "stop\n" ); 1 }
+          or push @errors, $@;
+    }
+    return @errors;
+}
+
+sub _release_and_collect ( $release, $stops, $collect ) {
     my ( $results, $primary, $cleanup );
     my $released = eval { $release->(); 1 };
-    $primary = $@ if !$released;
+    if ( !$released ) {
+        $primary = $@;
+        $cleanup = join q{}, _request_stop($stops);
+    }
     my $collected = eval {
         $results = $collect->();
         1;
     };
-    $cleanup = $@                            if !$collected;
+    $cleanup .= $@                           if !$collected;
     die "$primary\nworker cleanup: $cleanup" if $primary && $cleanup;
     die $primary                             if $primary;
     die $cleanup                             if $cleanup;
@@ -330,6 +337,7 @@ sub run_bounded_workers (%given) {
                 _release_gate( $arg->{workers}, \@ready, \@start, $deadline, $arg->{input_limit},
                     $arg->{before_release} );
             },
+            \@stop,
             sub { return _join_controllers($threads) },
         );
     }
@@ -339,6 +347,7 @@ sub run_bounded_workers (%given) {
         sub {
             _release_gate( $arg->{workers}, \@ready, \@start, $deadline, $arg->{input_limit}, $arg->{before_release} );
         },
+        \@stop,
         sub { return _wait_controllers( $pids, \@record, $arg->{output_limit} * 6 + 8_192 ) },
     );
 }
