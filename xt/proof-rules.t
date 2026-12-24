@@ -9,10 +9,10 @@ use File::Spec        ();
 use File::Temp        ();
 use JSON::PP          ();
 use PPI               ();
-use TOML::Tiny        ();
 use lib 't/lib', 'xt/lib';
 use Gate;
 use ProofRules;
+use TaskGraph ();
 use Test::Mutation::Source;
 use Test::Mutation::Tap ();
 
@@ -3512,9 +3512,12 @@ subtest 'the tasks of every job are bounded as source-bound proof obligations' =
 
 Gate::checked( 'production modules linked to the proof', scalar keys %source, at_least => 7 );
 
-my $tasks = TOML::Tiny::from_toml( Test::Mutation::Source::read_bytes('mise.toml') )->{tasks};
-is $tasks->{proofs}{run}, 'sh xt/bin/check-measurement-proofs', 'one command runs the pinned proof checker';
-ok scalar grep( { $_ eq 'mise run proofs' } $tasks->{'release-gate'}{run}->@* ), 'a local release checks the proofs';
+subtest 'a local release checks the proofs' => sub {
+    my $tasks = TaskGraph::tasks();
+    is $tasks->{proofs}{run}, 'sh xt/bin/check-measurement-proofs', 'one command runs the pinned proof checker';
+    ok scalar grep( { $_ eq $tasks->{proofs}{run} } TaskGraph::commands( $tasks, 'release-gate' ) ),
+      'the release gate reaches the command';
+};
 
 subtest 'each proof build has a named architecture and fixed image references' => sub {
     my $build = Test::Mutation::Source::read_bytes('xt/proofs/Dockerfile');
