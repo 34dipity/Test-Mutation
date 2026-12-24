@@ -80,8 +80,15 @@ subtest 'a moved operator keeps its detector when another operator takes its for
       'the earlier detector belongs to the operator with the same context';
 };
 
-my $changed   = $source =~ s/\$left \+ \$right/\$left + abs(\$right)/r;
 my $following = $source =~ s/return \$sum;/return int \$sum;/r;
+subtest 'an operator at its former place keeps its detector when the next line changed' => sub {
+    my $selected = selection( project( $following, \%tests ) );
+    my ($unmoved) = additions($selected);
+    is SelfMeasurement::detector_hints( $selected, $previous ), { $unmoved->id => 't/z.t' },
+      'the same ID stands in for the changed context';
+};
+
+my $changed   = $source =~ s/\$left \+ \$right/\$left + abs(\$right)/r;
 my $duplicate = "$source\nsub also {\n$body";
 for my $case (
     [ project( "$shift$source", \%tests, 'lib/Renamed.pm' ), 'the expression belongs to another file' ],
