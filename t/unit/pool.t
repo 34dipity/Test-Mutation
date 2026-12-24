@@ -305,7 +305,8 @@ PERL
         my $clock = ManualClock->new(
             steps => [
                 sub ( $clock, $seconds, $select ) {
-                    return 0 if $select->count > $controls;
+                    my $asked_to_end = $seconds < 1;
+                    return 0 if $asked_to_end || $select->count > $controls;
                     open my $gate, '>', "$path.gate" or die "open: $!";
                     return 1;
                 }
