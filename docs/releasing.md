@@ -104,7 +104,7 @@ Without a `.submission` file, rerunning the failed job resumes the claim and sub
 When the `.submission` label records a definite rejection or an unsent request, rerunning the job removes the file and permits one corrected attempt.
 For any other `.submission` file, rerunning the failed job sends no request.
 It compares the digest of the public bytes with the original digest and checks the main package index.
-The index holds one version of the distribution, so a rerun after a newer release accepts the row of that release.
+The index holds one version of `Test::Mutation`, so a rerun after a newer release accepts the row of that release.
 GitHub then keeps the label for the newest release on the higher version.
 A rejection or unsent request whose label write failed stays an unconfirmed submission, and the submit step's log shows the PAUSE result.
 The [publication adapter](../xt/release-publish/README.md) describes the reconciliation exit codes.
