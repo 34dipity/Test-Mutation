@@ -325,23 +325,34 @@ subtest 'original runs record the Perl include directories in both cache modes' 
 subtest 'a failed test runs again only when the original passes in a different tree' => sub {
     my $config         = Test::Mutation::Settings::of_call( { root => Fixture::copy_of('calc') } );
     my $fixture_mutant = Test::Mutation::Select::resolve( config => $config )->mutants->[0];
+    my %steps          = (
+        confirm_read => [],
+        controlled   => ['observe'],
+        observe      => ['observe'],
+        unstable     => ['observe'],
+        stop         => ['release'],
+        declined     => [qw(release repeat)],
+        repeat       => [qw(release repeat)],
+    );
     for my $case (
         [ 'baseline unchanged', 0, 0, {}, undef, 'observe' ],
         [ 'test passed',        1, 1, {}, undef, 'observe' ],
         [ 'missing record',     1, 0, {}, undef, 'observe' ],
-        [ 'read confirmation',  1, 0, {}, undef, 'confirmed' ],
+        [ 'read confirmation',  1, 0, {}, undef, 'confirm_read' ],
+        [ 'marked repeat',      1, 0, {}, undef, 'controlled' ],
         [ 'original failed',    1, 0, { unstable => 1 },         undef,   'unstable' ],
         [ 'same state',         1, 0, { same     => 1 },         undef,   'observe' ],
         [ 'same reference',     1, 0, { root     => 'clean' },   'clean', 'observe' ],
         [ 'first reference',    1, 0, { root     => 'clean' },   undef,   'repeat' ],
         [ 'changed reference',  1, 0, { root     => 'ordered' }, 'clean', 'repeat' ],
         [ 'unrestored slot',    1, 0, { root     => 'clean' },   undef,   'stop' ],
+        [ 'stale file',         1, 0, { root     => 'clean' },   undef,   'declined' ],
       )
     {
         my ( $label, $changed, $passed, $proof, $starting, $decision ) = @$case;
         my $run = { root => 'working', baseline_changed => $changed, controls => {}, stats => { verifications => 0 } };
         my $job = { mutant => $fixture_mutant, duration => 2, starting_tree => $starting, spec => 'old.spec' };
-        my $payload = { test => 'test.t', job => $job, confirm_read => $decision eq 'confirmed' };
+        my $payload = { test => 'test.t', job => $job, map { $_ => $decision eq $_ } qw(confirm_read controlled) };
         my $result  = { passed => $passed, duration => 3 };
         my @steps;
         no warnings 'redefine';
@@ -359,24 +370,21 @@ subtest 'a failed test runs again only when the original passes in a different t
         };
         local *Test::Mutation::Runner::_next_test = sub {
             push @steps, 'repeat';
+            return if $decision eq 'declined';
             return { root => $job->{starting_tree}, previous_spec => exists $job->{spec} ? 1 : 0 };
         };
         local *Test::Mutation::Runner::_check_load = sub { push @steps, 'observe'; return };
-        my $next = Test::Mutation::Runner::_after_test( $run, {}, { payload => $payload }, $result );
-        my @expected;
-        push @expected, 'original' if keys %$proof;
-        push @expected, 'release'  if $decision eq 'stop' || $decision eq 'repeat';
-        push @expected, 'repeat'   if $decision eq 'repeat';
-        push @expected, 'observe'  if $decision eq 'observe' || $decision eq 'unstable';
+        my $next     = Test::Mutation::Runner::_after_test( $run, {}, { payload => $payload }, $result );
+        my @expected = ( keys %$proof ? 'original' : (), $steps{$decision}->@* );
+        my $repeat   = { root => $proof->{root}, previous_spec => 0, payload => { controlled => 1 } };
         is \@steps,                      \@expected, "$label chooses the required control and next action";
         is $run->{stats}{verifications}, $decision eq 'repeat' ? 1 : 0, "$label counts only a scheduled repeat";
         is $job->{duration},             5,                             "$label includes the elapsed test time";
-        is $next, $decision eq 'repeat' ? { root => $proof->{root}, previous_spec => 0 } : undef,
-          "$label returns the task for the verified state";
+        is $next,                        $decision eq 'repeat' ? $repeat : undef, "$label returns the marked task";
         is $job->{outcome}{anomaly}, { reason => 'unstable-test', detail => 'test.t failed without the mutant' },
           'a failure of the original identifies the responsible test'
           if $decision eq 'unstable';
-        is $job->{outcome}{read_check}, 'fail', 'the second reading retains its result' if $decision eq 'confirmed';
+        is $job->{outcome}{read_check}, 'fail', 'the second reading retains its result' if $decision eq 'confirm_read';
     }
 };
 

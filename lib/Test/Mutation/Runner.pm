@@ -2442,14 +2442,8 @@ sub _after_test ( $run, $baseline, $task, $result ) {
         elsif ( defined $proof->{root}
             && ( !defined $job->{starting_tree} || $job->{starting_tree} ne $proof->{root} ) )
         {
-            _release( $run, $job );
-            return if defined $job->{restore_error};
-            $run->{stats}{verifications}++;
             $job->{starting_tree} = $proof->{root};
-            delete $job->{spec};
-            my $repeat = _next_test( $run, $job, $baseline ) or return;
-            $repeat->{payload}{controlled} = 1;
-            return $repeat;
+            return _repeat_once( $run, $baseline, $job, 'controlled' );
         }
     }
     return _check_load( $run, $baseline, $job );
@@ -2505,11 +2499,15 @@ sub _verify_read ( $run, $baseline, $job ) {
         $job->{outcome}{read_check} = 'compile-error';
         return;
     }
+    return _repeat_once( $run, $baseline, $job, 'confirm_read' );
+}
+
+sub _repeat_once ( $run, $baseline, $job, $mark ) {
     _release( $run, $job );
     return if defined $job->{restore_error};
     delete $job->{spec};
     my $repeat = _next_test( $run, $job, $baseline ) or return;
-    $repeat->{payload}{confirm_read} = 1;
+    $repeat->{payload}{$mark} = 1;
     $run->{stats}{verifications}++;
     return $repeat;
 }
