@@ -162,16 +162,20 @@ my $meta = JSON::PP->new->utf8->decode( do { local $/ = undef; readline $handle 
 close $handle or die "close MYMETA.json: $!";
 
 my $declared = Module::CPANfile->load("$root/cpanfile")->prereq_specs;
-is $meta->{name},                       'Test-Mutation',                           'the distribution name';
-is $meta->{version},                    Test::Mutation->VERSION,                   'the version of the main module';
-is $meta->{license},                    [ 'mit', 'apache_2_0' ],                   'the licenses of the repository';
-is $meta->{author},                     ['Yasunobu Sakashita'],                    'the author';
-is $meta->{resources}{repository}{web}, 'https://github.com/P4suta/Test-Mutation', 'the repository';
-is $meta->{resources}{bugtracker}{web}, 'https://github.com/P4suta/Test-Mutation/issues', 'the issue tracker';
+is $meta->{name},    'Test-Mutation',         'the distribution name';
+is $meta->{version}, Test::Mutation->VERSION, 'the version of the main module';
+is $meta->{license}, [ 'mit', 'apache_2_0' ], 'the licenses of the repository';
+is $meta->{author},  ['Yasunobu Sakashita'],  'the author';
 is $meta->{no_index}, { directory => [ 't', 'xt' ], package => ['DB'] },
   'the index leaves out the tests and the debugger package that the shim extends';
 is $meta->{prereqs}{runtime}{requires}, $declared->{runtime}{requires}, 'runtime requirements match cpanfile';
 is $meta->{prereqs}{test}{requires},    $declared->{test}{requires},    'test requirements match cpanfile';
+
+subtest 'the metadata names the repository and its issue tracker' => sub {
+    my $home = 'https://github.com/34dipity/Test-Mutation';
+    is $meta->{resources}{repository}, { type => 'git', url => "$home.git", web => $home }, 'the repository';
+    is $meta->{resources}{bugtracker}, { web  => "$home/issues" },                          'the issue tracker';
+};
 
 # A list of arguments keeps each path whole, whatever spaces the scratch directory holds.
 open my $built, '-|', $^X, "-I$scratch/blib/lib", "$scratch/blib/script/mutation", '--version'
