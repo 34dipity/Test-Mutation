@@ -35,7 +35,7 @@ sub setup () {
     return (
         %ENV,
         PATH                 => "$area:$root:$ENV{PATH}",
-        GITHUB_REPOSITORY    => 'P4suta/Test-Mutation',
+        GITHUB_REPOSITORY    => 'fixture/distribution',
         GITHUB_REPOSITORY_ID => '1468506287',
         CPAN_SOURCE_SHA      => $source,
         CPAN_TAG             => 'v0.1.0',
@@ -60,10 +60,11 @@ sub invoke (@arguments) {
 
 subtest 'staging rejects invalid source, version and archive identities' => sub {
     for my $case (
-        [ CPAN_SOURCE_SHA     => 'cd' x 20 ],
-        [ CPAN_TAG            => 'v0.0.1' ],
-        [ CPAN_ARCHIVE_SHA256 => 'af' x 32 ],
-        [ CPAN_RELEASE_ID     => 'different' ],
+        [ GITHUB_REPOSITORY_ID => '17' ],
+        [ CPAN_SOURCE_SHA      => 'cd' x 20 ],
+        [ CPAN_TAG             => 'v0.0.1' ],
+        [ CPAN_ARCHIVE_SHA256  => 'af' x 32 ],
+        [ CPAN_RELEASE_ID      => 'different' ],
       )
     {
         local %ENV = setup();
