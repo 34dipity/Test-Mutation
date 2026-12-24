@@ -90,6 +90,12 @@ subtest 'an operator at its former place keeps its detector when a neighboring l
     }
 };
 
+subtest 'an operator at its former place keeps its detector when a copy has the former context' => sub {
+    my $selected = selection( project( "$following\nsub also {\n$body", \%tests ) );
+    is SelfMeasurement::detector_hints( $selected, $previous ), { map { $_->id => 't/z.t' } additions($selected) },
+      'the original and its copy try the same test';
+};
+
 my $changed   = $source =~ s/\$left \+ \$right/\$left + abs(\$right)/r;
 my $duplicate = "$source\nsub also {\n$body";
 for my $case (
