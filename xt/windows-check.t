@@ -33,7 +33,8 @@ subtest 'the native check tests the installed driver and installs the archive' =
     }
     is [ map { $_->[0]{PERL5LIB} } @steps ], [ undef, ('<modules>/lib/perl5') x 4, undef ],
       'the archive finds no locked dependency of the checkout';
-    is $steps[-1][0]{TEST_MUTATION_DISTRIBUTION}, '<archive>', 'the last command installs the received archive';
+    is [ map { $_->[0]{HARNESS_OPTIONS} } @steps ], [ (undef) x 3, 'j4', undef, undef ], 'four tests run at a time';
+    is $steps[-1][0]{TEST_MUTATION_DISTRIBUTION},   '<archive>', 'the last command installs the received archive';
     my ( $locked, $changed ) = map { WindowsCheck::modules( '<data>', $_ ) } qw(cpanfile.snapshot cpanfile);
     like $locked, qr{\A<data>/test-mutation/modules-[0-9a-f]{12}\z}, 'the modules stay outside the checkout';
     is WindowsCheck::modules( '<data>', 'cpanfile.snapshot' ), $locked, 'the next check finds the same modules';

@@ -69,6 +69,7 @@ sub steps (%place) {
     my %quoted  = ( %build, map { $_ => $place{quoted} } keys %plain );
     my %checked = (
         %quoted,
+        HARNESS_OPTIONS       => 'j4',
         HARNESS_PERL_SWITCHES => "-Mlib=t/lib -MOwnTemporaryDirectory $SWITCHES",
         TEST_MUTATION_REQUIRE => $CAPABILITIES,
     );
