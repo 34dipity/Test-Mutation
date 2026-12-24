@@ -144,7 +144,7 @@ run = '''
   candidate=$(git rev-parse --verify HEAD)
   check_checkout() {
     current=$(git rev-parse --verify HEAD)
-    changes=$(git status --porcelain=v1 --untracked-files=all)
+    changes=$(git -c core.fsmonitor=false status --porcelain=v1 --untracked-files=all)
     if [ "$current" != "$candidate" ] || [ -n "$changes" ]; then
       echo "The local CI checks need a clean checkout of the same commit." >&2
       exit 1
@@ -182,7 +182,7 @@ description = "Install the distribution archive natively in an empty prefix and 
 run = "prove -lv xt/install"
 
 [tasks.verify-install-linux]
-description = "Install the distribution archive in a private Linux container and confirm a repaired test gap"
+description = "Install the archive of TEST_MUTATION_DISTRIBUTION in a private Linux container and confirm a repaired test gap"
 run = "sh xt/bin/run-in-private-container prove -lv xt/install"
 
 [tasks.audit]
