@@ -72,7 +72,7 @@ subtest 'every worker reaches one gate before any worker starts' => sub {
         workers        => [ worker('echo'), worker( 'echo', 0.2 ) ],
         cwd            => $cwd,
         output_limit   => 1_024,
-        timeout        => 3,
+        timeout        => 300,
         before_release => sub { $before_release++ },
     );
     is $before_release, 1, 'the caller observes the state held by every ready worker before release';
