@@ -714,12 +714,16 @@ impl Candidate {
             output(
                 "gh",
                 &[
-                    "release",
-                    "edit",
-                    &self.tag,
-                    "--draft=false",
-                    "--repo",
-                    REPO,
+                    "api",
+                    "--method",
+                    "PATCH",
+                    &format!("repos/{REPO}/releases/{}", self.id),
+                    "-f",
+                    &format!("tag_name={}", self.tag),
+                    "-F",
+                    "draft=false",
+                    "-f",
+                    "make_latest=legacy",
                 ],
             )?;
             if self.read_release()?.draft {

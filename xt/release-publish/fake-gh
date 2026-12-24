@@ -55,6 +55,15 @@ if ( $command eq 'api' ) {
     write_file( 'delete-used', 1 ) if grep { $_ eq 'DELETE' } @ARGV;
     my ($path) = grep { m{\Arepos/} } @ARGV;
     if ( $path =~ m{/releases/17\z} ) {
+        if ( grep { $_ eq 'PATCH' } @ARGV ) {
+            my %flag = map { $ARGV[$_] => $ARGV[ $_ - 1 ] } 1 .. $#ARGV;
+            my ($latest) = map { /\Amake_latest=(.+)/ } @ARGV;
+            exit 2 if ( $flag{'tag_name=v0.1.0'} // q{} ) ne '-f' || ( $flag{'draft=false'} // q{} ) ne '-F';
+            write_file( 'draft',       'false' );
+            write_file( 'make_latest', $latest // 'true' );
+            write_file( 'edits',       1 + value( 'edits', 0 ) );
+            exit 0;
+        }
         say join "\t", 'v0.1.0', $source, read_file('draft'), '17';
         exit 0;
     }
@@ -124,10 +133,6 @@ elsif ( $command eq 'release' ) {
         copy( $file, "$root/$target" ) or die "attach $file: $!";
         write_file( "$target.label",  $label );
         write_file( "$target.author", 'github-actions[bot]' );
-    }
-    elsif ( $verb eq 'edit' && grep { $_ eq '--draft=false' } @ARGV ) {
-        write_file( 'draft', 'false' );
-        write_file( 'edits', 1 + ( -f "$root/edits" ? read_file('edits') : 0 ) );
     }
     else { exit 2 }
 }
