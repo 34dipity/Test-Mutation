@@ -63,6 +63,7 @@ run = "sh xt/bin/run-in-private-container prove -l xt/discovery"
 [tasks.discover]
 description = "Compare runs of the engine with independent oracles over every seed and every product of the axes"
 env = { DISCOVERY_TIER = "full" }
+wait_for = ["coverage"]
 run = "sh xt/bin/run-in-private-container prove -l -j4 xt/discovery"
 
 [tasks.mutation]
@@ -104,9 +105,7 @@ run = "sh xt/bin/measure-shim-interpreters"
 [tasks.release-gate]
 description = "Verify every platform and interpreter, the proofs, coverage, pinned distributions, and the complete self measurement"
 run = [
-  "mise run check-on-windows ::: check ::: check-interpreters",
-  "mise run proofs",
-  "mise run release-compatibility",
+  "mise run check-on-windows ::: check ::: check-interpreters ::: proofs ::: release-compatibility",
   "mise run dist",
   "make disttest",
   "mise run verify-install",
@@ -115,6 +114,7 @@ run = [
 
 [tasks.proofs]
 description = "Check the shard and scheduler proofs and their counterexamples with Lean"
+wait_for = ["check", "check-interpreters"]
 run = "sh xt/bin/check-measurement-proofs"
 
 [tasks.capture-isolation]
@@ -127,12 +127,8 @@ run = "sh xt/bin/record-release-check"
 
 [tasks.release-compatibility]
 description = "Verify the shim on its oldest interpreters, coverage, engine behavior, and pinned distributions"
-run = [
-  "mise run shim-mutation",
-  "mise run coverage",
-  "mise run discover",
-  "mise run realworld",
-]
+wait_for = ["check", "check-interpreters"]
+run = "mise run shim-mutation ::: coverage ::: discover ::: realworld"
 
 [tasks.check-interpreters]
 description = "Test the candidate commit on every other supported Perl series, two at a time"
@@ -167,6 +163,7 @@ run = "sh xt/bin/run-in-private-container perl xt/bin/measure-coverage"
 
 [tasks.realworld]
 description = "Run the tool on real distributions inside a container and judge every record"
+wait_for = ["shim-mutation"]
 # Foreign tests and their mutants run arbitrary code.
 # The container reads the repository and writes only to its scratch directory.
 # Each program has 1 GiB of address space so a recursive mutant cannot evict the measurement and its reference tests.
