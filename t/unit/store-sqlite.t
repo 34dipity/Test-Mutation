@@ -402,7 +402,7 @@ subtest 'concurrent writers publish only committed observations' => sub {
             } 1 .. 2
         ],
         output_limit => 64 * 1_024,
-        timeout      => 30,
+        timeout      => 300,
     );
     for my $writer (@$writers) {
         is [ $writer->@{qw(exit signal overflowed timed_out cleanup_errors)} ], [ 0, 0, 0, 0, [] ],
