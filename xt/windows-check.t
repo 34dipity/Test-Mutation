@@ -14,8 +14,10 @@ use TaskGraph              ();
 use Test::Mutation::Source ();
 use WindowsCheck           ();
 
+my %place = map { $_ => "<$_>" } qw(archive make modules perl prefix quoted temporary);
+
 subtest 'the native check tests the installed driver and installs the archive' => sub {
-    my @steps = WindowsCheck::steps( map { $_ => "<$_>" } qw(archive make modules perl prefix quoted temporary) );
+    my @steps = WindowsCheck::steps(%place);
     my @tests = WindowsCheck::tests();
     is [ map { join q{ }, $_->@[ 1 .. $#$_ ] } @steps ],
       [
