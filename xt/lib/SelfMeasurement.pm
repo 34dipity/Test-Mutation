@@ -29,7 +29,7 @@ sub detector_hints ( $selection, @paths ) {
             next unless $sites{$file};
             $locate{$file} ||=
               _locate_moved( $report->sources->{$file}, $selection->sources->{$file}->text, $sites{$file} );
-            my $found = $locate{$file}->($mutant) // $ids{ $mutant->id } // next;
+            my $found = $locate{$file}->($mutant) || $ids{ $mutant->id } || next;
             ( $found->id eq $mutant->id ? \%exact : \%moved )->{ $found->id } = $test;
         }
     }

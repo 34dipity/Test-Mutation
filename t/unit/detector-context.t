@@ -81,11 +81,13 @@ subtest 'a moved operator keeps its detector when another operator takes its for
 };
 
 my $following = $source =~ s/return \$sum;/return int \$sum;/r;
-subtest 'an operator at its former place keeps its detector when the next line changed' => sub {
-    my $selected = selection( project( $following, \%tests ) );
-    my ($unmoved) = additions($selected);
-    is SelfMeasurement::detector_hints( $selected, $previous ), { $unmoved->id => 't/z.t' },
-      'the same ID stands in for the changed context';
+subtest 'an operator at its former place keeps its detector when a neighboring line changed' => sub {
+    for my $edited ( $following, $source =~ s/\$_\[1\]/\$_[2]/r ) {
+        my $selected = selection( project( $edited, \%tests ) );
+        my ($unmoved) = additions($selected);
+        is SelfMeasurement::detector_hints( $selected, $previous ), { $unmoved->id => 't/z.t' },
+          'the same ID stands in for the changed context';
+    }
 };
 
 my $changed   = $source =~ s/\$left \+ \$right/\$left + abs(\$right)/r;
