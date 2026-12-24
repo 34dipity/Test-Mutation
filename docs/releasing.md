@@ -31,6 +31,7 @@ The task reads the installed modules, which `mise run check-ci` leaves out.
 
 Set `TEST_MUTATION_WINDOWS_COMMAND` to a shell command that copies the current Git checkout to a new directory on a Windows machine and runs its arguments there.
 Then run `mise run check-on-windows`, which tests the committed source and installs its archive on that machine.
+The tests include every file that `make test` runs during an installation.
 The check runs the code of the branch with the rights of the account on that machine, so review the branch first.
 The machine needs Git, Carton, and Strawberry Perl 5.42 as the first `perl` of its `PATH`.
 The first check installs the locked modules under `%LOCALAPPDATA%\test-mutation`, and later checks reuse them until `cpanfile.snapshot` changes.
