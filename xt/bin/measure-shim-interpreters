@@ -8,8 +8,9 @@ logs=$(mktemp -d)
 trap 'rm -rf -- "${logs}"' EXIT
 
 set --
+trap 'for job; do kill -TERM "${job#*:}" || :; done; wait; exit 1' HUP INT TERM
 for version in 5.10.1 5.14.4 5.18.4; do
-	docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+	docker run --init --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
 		--pids-limit 256 --cpus 2 --memory 1g \
 		--tmpfs /work:exec,size=512m,uid=1000,gid=1000,mode=0755 --tmpfs /tmp:exec,size=128m,mode=1777 \
 		--volume "${root}:/repo:ro" "${image}" "${version}" >"${logs}/${version}" 2>&1 &
@@ -21,6 +22,7 @@ for job; do
 	version=${job%%:*}
 	code=0
 	wait "${job#*:}" || code=$?
+	shift
 	cat -- "${logs}/${version}"
 	if [ "${code}" -ne 0 ]; then
 		echo "The shim measurement failed on Perl ${version} with status ${code}."

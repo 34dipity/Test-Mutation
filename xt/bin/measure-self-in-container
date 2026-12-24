@@ -66,14 +66,20 @@ set -- docker run --init --rm --pid= --network=none --read-only --cap-drop=ALL \
 	--tmpfs /work:exec,size=3g,uid=1000,gid=1000,mode=0755 \
 	--tmpfs /tmp:exec,size=512m,mode=1777 \
 	--mount "type=bind,source=${scratch}/candidate.bundle,target=/candidate.bundle,readonly" "$@"
+report=${scratch}/mutation.json
 if [ "${task}" = corpus ]; then
-	"$@"
-	exit 0
+	"$@" &
+else
+	"$@" >"${report}" &
+fi
+container=$!
+trap 'kill -TERM "${container}" || :; wait; exit 1' HUP INT TERM
+status=0
+wait "${container}" || status=$?
+if [ "${task}" = corpus ]; then
+	exit "${status}"
 fi
 
-status=0
-report=${scratch}/mutation.json
-"$@" >"${report}" || status=$?
 if [ -s "${report}" ]; then
 	test ! -d mutation-report/mutation.json
 	mv -f -- "${report}" mutation-report/mutation.json

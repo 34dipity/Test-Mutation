@@ -457,6 +457,67 @@ SH
       'a failure still reports the output of every interpreter';
 };
 
+subtest 'a stopped campaign stops its containers' => sub {
+    my $tasks = TOML::Tiny::from_toml( Test::Mutation::Source::read_bytes('mise.toml') )->{tasks};
+    my $stage = "$scratch/stage";
+    my %fake  = ( perl => 'exit 0', docker => <<'SH' );
+case "$1" in
+    version) echo arm64 ;;
+    build) printf 'sha256:%064d\n' 1 ;;
+    run)
+        case " $* " in
+            *' --init '*) trap 'echo stopped >> "$CHECK_LOG"; exit 143' TERM ;;
+            *) trap '' TERM ;;
+        esac
+        echo run >> "$CHECK_LOG"
+        waited=0
+        while [ "$waited" -lt 200 ]; do
+            waited=$((waited + 1))
+            sleep 0.05
+        done ;;
+    *) exit 2 ;;
+esac
+SH
+    for my $name ( sort keys %fake ) {
+        my $path = write_file( "$stage/bin/$name", "#!/bin/sh\nset -eu\n$fake{$name}\n" );
+        chmod oct '755', $path or die "make $path executable: $!";
+    }
+    system( @git, 'clone', '-q', q{.}, "$stage/project" ) == 0 or die 'copy the project';
+    mkdir "$stage/project/mutation-report"                     or die "make the report directory: $!";
+    symlink Cwd::abs_path('xt'), "$stage/project/xt" or die "link the launchers: $!";
+    local $ENV{PATH}      = "$stage/bin:$ENV{PATH}";
+    local $ENV{CHECK_LOG} = "$stage/events";
+    my $count =
+      sub ($word) { return scalar( () = Test::Mutation::Source::read_bytes("$stage/events") =~ /^$word$/mg ) };
+
+    my %campaigns = (
+        ( map { $_ => [ 1, $tasks->{$_}{run} ] } qw(mutation proofs) ),
+        'shim-mutation' => [ 3, $tasks->{'shim-mutation'}{run} ],
+        realworld       => [ 1, grep { /docker run/ } $tasks->{realworld}{run}->@* ],
+    );
+    for my $name ( sort keys %campaigns ) {
+        my ( $containers, $command ) = $campaigns{$name}->@*;
+        write_file( "$stage/events", q{} );
+        my $pid = fork // die "start $name: $!";
+        if ( !$pid ) {
+            chdir "$stage/project" or die "enter the project: $!";
+            open STDOUT, '>',  "$stage/output" or die "open the output: $!";
+            open STDERR, '>&', \*STDOUT        or die "join the error output: $!";
+            exec 'sh', '-ec', $command or die "start $name: $!";
+        }
+        for ( 1 .. 200 ) {
+            last if $count->('run') == $containers;
+            Time::HiRes::sleep(0.05);
+        }
+        is $count->('run'), $containers, "$name starts its containers"
+          or diag Test::Mutation::Source::read_bytes("$stage/output");
+        kill TERM => $pid;
+        waitpid $pid, 0;
+        isnt $?,                0,           "the stopped $name fails";
+        is $count->('stopped'), $containers, "$name ends after its containers";
+    }
+};
+
 subtest 'the quoted temporary directory holds a space, an apostrophe, and a letter outside ASCII' => sub {
     my $wrapper = Cwd::abs_path('xt/bin') . '/run-in-quoted-temporary-directory';
     my $base    = PhysicalPath::temporary();
