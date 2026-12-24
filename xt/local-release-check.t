@@ -98,8 +98,8 @@ sub run_mounts ($arguments) {
 }
 
 sub run_arguments ($arguments) {
-    my ($options) = $arguments =~ /^(?:run|create)\n(--init\n.*?)^sha256:[a-f0-9]{64}\n/ms;
-    die 'missing the image of the container' unless defined $options;
+    my ($options) = $arguments =~ /^run\n(.*?)^sha256:[a-f0-9]{64}\n/ms;
+    die 'missing Docker run image' unless defined $options;
     return $options;
 }
 
@@ -694,6 +694,7 @@ SH
     is qx{git -C "$copy" rev-parse HEAD}, qx{git -C "$project" rev-parse HEAD}, 'the copy names the same commit';
     my ($sent) = $arguments =~ m{^cp\n--quiet\n(/.+)/[.]\ncarrier:/repo$}m;
     ok defined $sent && !-e $sent, 'the launcher removes the temporary directory that it copied';
+    is qx{git -C "$copy" config --local core.fsmonitor}, "false\n", 'no file monitor of Git ran in that directory';
 
     for my $name ( sort keys %forward ) {
         like $arguments,                  qr/^--env\n\Q$name\E$/m, "$name is copied by name";
