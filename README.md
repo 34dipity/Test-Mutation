@@ -5,7 +5,7 @@ Mutation testing for Perl that never rewrites a source file.
 ## Installation
 
 ```sh
-cpanm https://github.com/P4suta/Test-Mutation.git
+cpanm https://github.com/34dipity/Test-Mutation.git
 ```
 
 ## Usage

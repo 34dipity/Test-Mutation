@@ -34,17 +34,18 @@ sub setup () {
     write_file( "$area/remote/tag",      $source );
     return (
         %ENV,
-        PATH                => "$area:$root:$ENV{PATH}",
-        GITHUB_REPOSITORY   => 'P4suta/Test-Mutation',
-        CPAN_SOURCE_SHA     => $source,
-        CPAN_TAG            => 'v0.1.0',
-        CPAN_VERSION        => '0.001',
-        CPAN_RELEASE_ID     => '17',
-        CPAN_ARCHIVE_SHA256 => $digest,
-        CPAN_CANDIDATE_DIR  => "$area/candidate",
-        CPAN_STAGING_DIR    => "$area/staging",
-        FAKE_REMOTE         => "$area/remote",
-        TEST_AREA           => $area,
+        PATH                 => "$area:$root:$ENV{PATH}",
+        GITHUB_REPOSITORY    => 'fixture/distribution',
+        GITHUB_REPOSITORY_ID => '1468506287',
+        CPAN_SOURCE_SHA      => $source,
+        CPAN_TAG             => 'v0.1.0',
+        CPAN_VERSION         => '0.001',
+        CPAN_RELEASE_ID      => '17',
+        CPAN_ARCHIVE_SHA256  => $digest,
+        CPAN_CANDIDATE_DIR   => "$area/candidate",
+        CPAN_STAGING_DIR     => "$area/staging",
+        FAKE_REMOTE          => "$area/remote",
+        TEST_AREA            => $area,
     );
 }
 
@@ -59,10 +60,11 @@ sub invoke (@arguments) {
 
 subtest 'staging rejects invalid source, version and archive identities' => sub {
     for my $case (
-        [ CPAN_SOURCE_SHA     => 'cd' x 20 ],
-        [ CPAN_TAG            => 'v0.0.1' ],
-        [ CPAN_ARCHIVE_SHA256 => 'af' x 32 ],
-        [ CPAN_RELEASE_ID     => 'different' ],
+        [ GITHUB_REPOSITORY_ID => '17' ],
+        [ CPAN_SOURCE_SHA      => 'cd' x 20 ],
+        [ CPAN_TAG             => 'v0.0.1' ],
+        [ CPAN_ARCHIVE_SHA256  => 'af' x 32 ],
+        [ CPAN_RELEASE_ID      => 'different' ],
       )
     {
         local %ENV = setup();
@@ -70,6 +72,13 @@ subtest 'staging rejects invalid source, version and archive identities' => sub 
         is invoke('stage'), undef, "reject an invalid $case->[0]";
         ok !-e $ENV{FAKE_REMOTE} . "/$name", 'a rejected candidate leaves the draft empty';
     }
+};
+
+subtest 'the release follows the repository to another name' => sub {
+    local %ENV = setup();
+    local $ENV{GITHUB_REPOSITORY} = 'renamed/distribution';
+    like invoke('stage'), qr/^action=prepare$/m, 'the repository keeps its ID, so the archive reaches its draft';
+    like invoke('claim'), qr/^action=submit$/m,  'and the reservation reads the archive back under the same name';
 };
 
 subtest 'only the release tag can identify the source' => sub {

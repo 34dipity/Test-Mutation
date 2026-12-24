@@ -26,7 +26,7 @@ const firstChanges =
 	"Revision history for Test-Mutation\n\n0.001\n    - Measure Perl modules.\n";
 const firstModule = "package Test::Mutation;\nour $VERSION = '0.001';\n1;\n";
 const repo = {
-	repository: { owner: "P4suta", repo: "Test-Mutation" },
+	repository: { owner: "fixture", repo: "distribution" },
 	getFileContentsOnBranch: async (file, branch) => {
 		assert.equal(file, "Changes");
 		assert.equal(branch, "main");
@@ -85,7 +85,10 @@ test("a fix after v0.1.0 advances every package and prepends a dated native entr
 		if (u.path === "Changes") {
 			const newText = u.updater.updateContent(changes);
 			assert.match(newText, /^0\.001001 +\d{4}-\d{2}-\d{2}\n/m);
-			assert.match(newText, /^ {4}- .*compare an uncovered mutant/m);
+			assert.match(
+				newText,
+				/^ {4}- compare an uncovered mutant \(\[1{7}\]\(https:\/\/github\.com\/fixture\/distribution\/commit\/1{40}\)\)$/m,
+			);
 			assert.ok(newText.endsWith(changes.slice(changes.indexOf("0.001  "))));
 			assert.doesNotMatch(newText, /^#/m);
 		} else {

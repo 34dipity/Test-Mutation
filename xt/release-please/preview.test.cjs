@@ -84,7 +84,10 @@ test("previews the upstream proposal from committed inputs without changing the 
 		patch.files["lib/Test/Mutation.pm"],
 		/our \$VERSION = '0\.001001'/,
 	);
-	assert.match(patch.files.Changes, /retain covered mutants/);
+	assert.match(
+		patch.files.Changes,
+		/retain covered mutants \(\[\w+\]\(https:\/\/github\.com\/34dipity\/Test-Mutation\/commit\/\w+\)\)/,
+	);
 
 	git("switch", "--quiet", "--create", "report");
 	git("commit", "--allow-empty", "-m", "feat: report skipped mutants");

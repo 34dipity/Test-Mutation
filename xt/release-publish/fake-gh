@@ -53,7 +53,7 @@ my $command = shift @ARGV;
 if ( $command eq 'api' ) {
     write_file( 'api-used', 1 );
     write_file( 'delete-used', 1 ) if grep { $_ eq 'DELETE' } @ARGV;
-    my ($path) = grep { m{\Arepos/} } @ARGV;
+    my ($path) = grep { m{\Arepos/\Q$ENV{GITHUB_REPOSITORY}\E/} } @ARGV or exit 2;
     if ( $path =~ m{/releases/17\z} ) {
         if ( grep { $_ eq 'PATCH' } @ARGV ) {
             my %flag = map { $ARGV[$_] => $ARGV[ $_ - 1 ] } 1 .. $#ARGV;
@@ -121,6 +121,7 @@ elsif ( $command eq 'release' ) {
     my $verb = shift @ARGV;
     if ( $verb eq 'upload' ) {
         my ($asset) = grep { index( $_, '#' ) >= 0 } @ARGV;
+        exit 2 if "@ARGV[ -2, -1 ]" ne "--repo $ENV{GITHUB_REPOSITORY}";
         my ( $file, $label ) = split /\#/, $asset, 2;
         my $target = basename($file);
         exit 1 if -e "$root/$target" || read_file('draft') ne 'true';
