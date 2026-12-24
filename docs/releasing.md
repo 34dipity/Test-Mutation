@@ -39,8 +39,9 @@ The first check installs the locked modules under `%LOCALAPPDATA%\test-mutation`
 ## Check the candidate before merging
 
 Use a separate checkout for the release proposal so you can continue working during the local checks.
-The local release gate repeats these checks and starts with the Windows machine, so an unreachable machine stops the gate at once.
-It then checks the whole mutation inventory, test coverage, the shim on its oldest interpreters, and real Perl distributions.
+The local release gate repeats these checks and runs the Windows check beside them.
+A failed connection to the Windows machine stops the gate.
+The gate also checks the whole mutation inventory, test coverage, the shim on its oldest interpreters, and real Perl distributions.
 The self-measurement runs in a Linux container with a private PID namespace, no network, and a read-only source bundle.
 Run `mise run mutation` for an isolated measurement of the committed source or `mise run discover-mutants` for the isolated corpus checks.
 The gate builds the archive, runs `make disttest`, and tests a fresh installation.
