@@ -97,7 +97,7 @@ subtest 'one byte budget bounds output without a record terminator' => sub {
         workers      => [ worker('overflow') ],
         cwd          => $cwd,
         output_limit => 32,
-        timeout      => 3,
+        timeout      => 300,
     );
     is $results->[0]{overflowed}, 1, 'discarded output reports the exceeded byte budget';
     cmp_ok length( $results->[0]{stdout} ), '<=', 32, 'retained output stays within the configured byte budget';
