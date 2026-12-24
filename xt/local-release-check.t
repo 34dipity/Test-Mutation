@@ -3,12 +3,14 @@ use Test2::V0;
 use Cwd         ();
 use File::Glob  ();
 use JSON::PP    ();
+use List::Util  ();
 use Time::HiRes ();
 use TOML::Tiny  ();
-use lib 't/lib', 't/e2e/lib';
+use lib 't/lib', 't/e2e/lib', 'xt/lib';
 use PhysicalPath;
 use Fixture qw(write_file);
 use Gate;
+use TaskGraph              ();
 use Test::Mutation::Source ();
 
 my $scratch     = PhysicalPath::temporary();
@@ -99,6 +101,37 @@ sub run_arguments ($arguments) {
     my ($options) = $arguments =~ /^run\n(.*?)^sha256:[a-f0-9]{64}\n/ms;
     die 'missing Docker run image' unless defined $options;
     return $options;
+}
+
+sub container_limits ($task) {
+    my $text       = ref $task->{run} ? join "\n", $task->{run}->@* : $task->{run};
+    my ($launcher) = $text =~ m{\Ash (xt/bin/[\w-]+)};
+    $text = Test::Mutation::Source::read_bytes($launcher) if defined $launcher;
+    my ($processors) = $text =~ /--cpus[ =](\d+)\b/    or die "no processor limit in $text";
+    my ($memory)     = $text =~ /--memory[ =](\d+)g\b/ or die "no memory limit in $text";
+    my ($versions)   = $text =~ /^for version in (.+); do$/m;
+    my @containers   = split q{ }, $versions // 'one';
+    return { processors => @containers * $processors, memory => @containers * $memory };
+}
+
+sub largest_demand ( $tasks, @campaigns ) {
+    my ( %limits, %before );
+    for my $campaign (@campaigns) {
+        $limits{$campaign} = container_limits( $tasks->{$campaign} );
+        my @earlier = grep { $before{$_} } ( $tasks->{$campaign}{wait_for} || [] )->@*;
+        $before{$campaign} = { map { ( $_ => 1, $before{$_}->%* ) } @earlier };
+    }
+    my %largest;
+    for my $selection ( 1 .. 2**@campaigns - 1 ) {
+        my @together = map { $campaigns[$_] } grep { $selection & 1 << $_ } 0 .. $#campaigns;
+        my %ended    = map { $before{$_}->%* } @together;
+        next if grep { $ended{$_} } @together;
+        for my $limit (qw(processors memory)) {
+            my $sum = List::Util::sum( map { $limits{$_}{$limit} } @together );
+            $largest{$limit} = List::Util::max( $sum, $largest{$limit} // 0 );
+        }
+    }
+    return \%largest;
 }
 
 sub expected_mounts ($hints) {
@@ -252,22 +285,26 @@ subtest 'the local release tasks run a cold measurement in a bounded container' 
       'the local pull-request gate checks both campaign architectures';
     is $tasks->{check}{run}, [ 'mise run check-components', 'mise run e2e' ],
       'the end-to-end tests wait for the component checks that compete with them';
-    my @release = $tasks->{'release-gate'}{run}->@*;
-    is $release[0],
-      'mise run check-on-windows ::: check ::: check-interpreters ::: proofs ::: release-compatibility',
+    my @release   = $tasks->{'release-gate'}{run}->@*;
+    my @campaigns = grep { !/\Acheck/ }
+      map { $_ eq 'release-compatibility' ? TaskGraph::started( $tasks->{$_}{run} ) : $_ }
+      TaskGraph::started( $release[0] );
+    is largest_demand( $tasks, @campaigns ), { processors => 12, memory => 12 },
+      'the campaigns that can overlap reach the limit of twelve processors and 12 GiB';
+    is $release[0], 'mise run check-on-windows ::: check ::: check-interpreters ::: release-compatibility',
       'the Windows machine works beside every stage before the archive';
     is $release[-1], 'mise run mutation-gate', 'the full inventory runs after compatibility and installation checks';
-    is $tasks->{'release-compatibility'}{run}, 'mise run shim-mutation ::: coverage ::: discover ::: realworld',
-      'the campaigns run beside each other';
+    is $tasks->{'release-compatibility'}{run},
+      'mise run proofs ::: shim-mutation ::: coverage ::: discover ::: realworld',
+      'the proofs and the campaigns run beside each other';
     my %waits = map { $_ => $tasks->{$_}{wait_for} } grep { $tasks->{$_}{wait_for} } keys %$tasks;
     is \%waits,
       {
-        proofs                  => [qw(check check-interpreters)],
         'release-compatibility' => [qw(check check-interpreters)],
-        discover                => ['coverage'],
-        realworld               => ['shim-mutation'],
+        discover                => ['proofs'],
+        realworld               => [qw(shim-mutation discover)],
       },
-      'the campaigns wait for the component checks and then form two rows';
+      'the campaigns wait for the component checks, and the largest one waits for two others';
     my @steps = $tasks->{'mutation-gate'}{run}->@*;
     is [ @steps[ 0, 2 ] ], [ 'mise run discover-mutants', 'prove -l xt/release' ],
       'the corpus runs before the full inventory and the resulting report is verified';
