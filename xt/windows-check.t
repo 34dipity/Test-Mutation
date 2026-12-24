@@ -83,20 +83,12 @@ subtest 'a temporary directory that stays behind fails its test' => sub {
 };
 
 subtest 'tests that draw the same temporary name keep separate directories' => sub {
-    my $shared     = PhysicalPath::temporary();
-    my ($switches) = map { $_->[0]{HARNESS_PERL_SWITCHES} // () } WindowsCheck::steps( temporary => $shared );
-    my $program    = <<'PERL';
+    my $shared  = PhysicalPath::temporary();
+    my $program = <<'PERL';
 srand 1;
 print File::Temp::tempdir( CLEANUP => 1 ), "\n", $ENV{HARNESS_PERL_SWITCHES} // 'no switches';
 PERL
-    my %test = (
-        command      => [ $^X, split( q{ }, $switches ), '-e', $program ],
-        cwd          => Cwd::getcwd(),
-        environment  => { %ENV, HARNESS_PERL_SWITCHES => $switches, map { $_ => $shared } qw(TEMP TMP TMPDIR) },
-        output_limit => 4096,
-        timeout      => 30,
-    );
-    my @printed = map { [ split /\n/, capture_command(%test)->{stdout} ] } 1 .. 2;
+    my @printed = map { [ split /\n/, checked_process( $shared, $program )->{stdout} ] } 1 .. 2;
     my @made    = map { $_->[0] } @printed;
     is basename( $made[0] ),  basename( $made[1] ), 'one seed gives both test processes the same name';
     isnt dirname( $made[0] ), dirname( $made[1] ),  'each process draws the name in its own directory';
