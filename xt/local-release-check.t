@@ -203,6 +203,17 @@ subtest 'the pre-push gate checks the same clean commit on every interpreter' =>
     local $ENV{COMMIT_DURING_CHECKS} = 1;
     isnt $check->()->[0], 0, 'a different clean commit cannot inherit the local result';
 };
+subtest 'the gates reject an edit that the file monitor of Git misses' => sub {
+    tool( 'silent-monitor', "printf 'nothing changed\\0'\n" );
+    system( @git, 'config', 'core.fsmonitor', "$scratch/bin/silent-monitor" ) == 0 or die 'add the silent monitor';
+    my $task = TOML::Tiny::from_toml( Test::Mutation::Source::read_bytes('mise.toml') )->{tasks}{'check-ci'}{run};
+    local @ENV{qw(EDIT_DURING_CHECKS CHANGE_FILE)} = ( 1, 1 );
+    isnt run_in_project( 'sh', '-ec', $task )->[0], 0, 'the pre-push gate reads the files itself';
+    write_file( "$project/source", "tracked\n" );
+    like record()->[1], qr/state=failure\b/, 'and so does the recording command';
+    write_file( "$project/source", "tracked\n" );
+    system( @git, 'config', '--unset', 'core.fsmonitor' ) == 0 or die 'remove the silent monitor';
+};
 {
     local $ENV{CHANGE_FILE} = 1;
     my $changed = record();
