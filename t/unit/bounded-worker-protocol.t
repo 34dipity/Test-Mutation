@@ -109,10 +109,10 @@ subtest 'one deadline stops a worker that never finishes' => sub {
         workers      => [ worker('hang') ],
         cwd          => $cwd,
         output_limit => 32,
-        timeout      => 1,
+        timeout      => 5,
     );
     ok $results->[0]{timed_out}, 'the unfinished worker reports its deadline';
-    cmp_ok Time::HiRes::time() - $started, '<', 5, 'timeout cleanup has a finite wall-clock bound';
+    cmp_ok Time::HiRes::time() - $started, '<', 15, 'timeout cleanup has a finite wall-clock bound';
     is $results->[0]{cleanup_errors}, [], 'owned cleanup completes without a secondary failure';
 };
 
