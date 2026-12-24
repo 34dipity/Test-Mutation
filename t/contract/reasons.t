@@ -390,7 +390,7 @@ subtest 'a failed test whose repeat gets no usable copy gives no verdict' => sub
     local *Test::Mutation::Tree::restore = sub { die "the job slot could not be restored\n" };
     is $ends->(
         'lib/Small.pm' => "package Small;\nmy \$room = 2 > 1;\ndie \"no room\\n\" unless \$room;\n$adding",
-        't/a.t'        => "use Test::More tests => 2;\nok !-e 'used.txt', 'a new tree';\n$body",
+        't/a.t'        => "use Test::More tests => 2;\nmy \$new = !-e 'used.txt';\n${body}ok \$new, 'a new tree';\n",
       ),
       ['NoVerdict slot-not-restored'], 'a failed load in a copy that stays changed';
 };
