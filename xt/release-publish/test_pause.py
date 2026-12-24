@@ -481,18 +481,19 @@ class Pause(unittest.TestCase):
         self.assertEqual(self.server.requests, [])
 
     def test_refuses_another_distribution_or_a_non_release_version(self):
-        for name in [
+        names = [
             "Other-0.001.tar.gz",
             "Test-Mutation-0.001_01.tar.gz",
+            "Test-Mutation-0.1.0.tar.gz",
             "Test-Mutation-.tar.gz",
-        ]:
-            with self.subTest(name=name):
-                path = Path(self.work.name) / name
-                path.write_bytes(CONTENT)
-                self.assertEqual(
-                    self.run_adapter("reconcile", path, DIGEST).returncode,
-                    1,
-                )
+        ]
+        found = {}
+        for name in names:
+            path = Path(self.work.name) / name
+            path.write_bytes(CONTENT)
+            self.server.replies["/authors/id/Y/YA/YASUNOBU/" + name] = (200, CONTENT)
+            found[name] = self.run_adapter("reconcile", path, DIGEST).returncode
+        self.assertEqual(found, dict.fromkeys(names, 1))
         self.assertEqual(self.server.requests, [])
 
     def test_an_upload_that_never_starts_sends_no_request(self):

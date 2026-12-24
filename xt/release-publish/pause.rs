@@ -112,7 +112,7 @@ impl Archive {
             .and_then(|s| s.strip_suffix(".tar.gz"))
             .unwrap_or("");
         let components: Vec<_> = version.split('.').collect();
-        if !(2..=3).contains(&components.len())
+        if components.len() != 2
             || components
                 .iter()
                 .any(|n| n.is_empty() || !n.bytes().all(|b| b.is_ascii_digit()))
