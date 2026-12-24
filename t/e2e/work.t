@@ -74,12 +74,14 @@ subtest 'an undetected mutant shares one original compile with all mutants of it
       'one original, one mutant, and one process per test or compile';
 };
 
-# One of the two tests holds the directory, so the other one fails and runs once more.
 subtest 'a test that fails side by side runs once more, alone' => sub {
+    my $refused = PhysicalPath::temporary() . '/refused';
     my $guarded = sub ($name) {
         return
             "use Test::More tests => 2;\nuse Small;\n"
-          . "ok mkdir('held'), '$name holds the directory';\nselect undef, undef, undef, 0.8;\nrmdir 'held';\n"
+          . "my \$held = mkdir 'held';\nok \$held, '$name holds the directory';\n"
+          . "if (\$held) { select undef, undef, undef, 0.01 until -e '$refused'; rmdir 'held' }\n"
+          . "else { open my \$mark, '>', '$refused' or die \$!; close \$mark }\n"
           . "is Small::next_one(2), 3, 'the next one';\n";
     };
     my ($result) = run_fixture(
