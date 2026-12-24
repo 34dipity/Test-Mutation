@@ -393,6 +393,33 @@ class Pause(unittest.TestCase):
                     [PUBLISHED, PACKAGE_INDEX],
                 )
 
+    def test_a_newer_indexed_version_confirms_an_older_public_archive(self):
+        own = "Y/YA/YASUNOBU/Test-Mutation-{}.tar.gz"
+        found = []
+        rows = [
+            ("0.001", "0.002", own, 0),
+            ("0.001", "0.001001", own, 0),
+            ("0.001001", "0.002", own, 0),
+            ("0.999", "1.000", own, 0),
+            ("0.002", "0.001001", own, 3),
+            ("1.000", "0.999", own, 3),
+            ("0.001", "0.002_01", own, 3),
+            ("0.001", "0.002", "O/OT/OTHER/Test-Mutation-{}.tar.gz", 3),
+            ("0.001", "0.002", "Y/YA/YASUNOBU/Other-{}.tar.gz", 3),
+            ("0.001", "0.002", PACKAGE_PATH, 3),
+        ]
+        for candidate, version, path, _ in rows:
+            archive = Path(self.work.name) / f"Test-Mutation-{candidate}.tar.gz"
+            archive.write_bytes(CONTENT)
+            self.server.replies["/authors/id/" + own.format(candidate)] = (200, CONTENT)
+            self.server.replies[PACKAGE_INDEX] = (
+                200,
+                _package_index(version, path.format(version)),
+            )
+            result = self.run_adapter("reconcile", archive, DIGEST)
+            found.append((candidate, version, path, result.returncode))
+        self.assertEqual(found, rows)
+
     def test_main_package_index_distinguishes_lag_from_invalid_data(self):
         self.server.replies[PUBLISHED] = (200, CONTENT)
         for response, code in [

@@ -216,7 +216,17 @@ fn reconcile_archive(cpan: &str, protocol: &str, archive: &Archive) -> Result<Ou
     }
 }
 
-fn package_index_matches(bytes: &[u8], archive: &Archive) -> Result<bool> {
+fn follows(version: &str, earlier: &str) -> bool {
+    let decimal = |text: &str| {
+        let plain = text.bytes().all(|b| b.is_ascii_digit() || b == b'.');
+        plain.then(|| text.parse::<f64>().ok()).flatten()
+    };
+    decimal(version)
+        .zip(decimal(earlier))
+        .is_some_and(|(version, earlier)| version > earlier)
+}
+
+fn confirming_version(bytes: &[u8], archive: &Archive) -> Result<Option<String>> {
     let unpacked = execute(
         tool("/usr/bin/gzip").args(["--decompress", "--stdout"]),
         bytes,
@@ -257,11 +267,11 @@ fn package_index_matches(bytes: &[u8], archive: &Archive) -> Result<bool> {
             }
         }
     }
-    let expected_path = format!("Y/YA/YASUNOBU/{}", archive.filename);
-    Ok(matches!(
-        main_package,
-        Some((version, path)) if version == archive.version && path == expected_path
-    ))
+    let confirming = main_package.filter(|(version, path)| {
+        *path == format!("Y/YA/YASUNOBU/Test-Mutation-{version}.tar.gz")
+            && (*version == archive.version || follows(version, &archive.version))
+    });
+    Ok(confirming.map(|(version, _)| version.to_owned()))
 }
 
 fn reconcile_main_package_index(cpan: &str, protocol: &str, archive: &Archive) -> Result<Outcome> {
@@ -269,11 +279,12 @@ fn reconcile_main_package_index(cpan: &str, protocol: &str, archive: &Archive) -
     let response = request(protocol, &url)?;
     match response.status {
         404 => Ok(Outcome::MissingIndex),
-        200 if package_index_matches(&response.body, archive)? => Ok(Outcome::Complete(format!(
-            "Verified Test::Mutation {} in 02packages.details.txt",
-            archive.version
-        ))),
-        200 => Ok(Outcome::MissingIndex),
+        200 => Ok(match confirming_version(&response.body, archive)? {
+            Some(version) => Outcome::Complete(format!(
+                "Verified Test::Mutation {version} in 02packages.details.txt"
+            )),
+            None => Outcome::MissingIndex,
+        }),
         status => Err(format!("Main package index lookup returned HTTP {status}")),
     }
 }
