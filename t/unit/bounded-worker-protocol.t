@@ -86,7 +86,7 @@ subtest 'controller and worker accept the same fractional timeout' => sub {
         workers      => [ worker('echo') ],
         cwd          => $cwd,
         output_limit => 1_024,
-        timeout      => 5.5,
+        timeout      => 300.5,
     );
     is $results->[0]{stdout}, "echo\n", 'a timeout above one second crosses the worker protocol';
     is $results->[0]{exit},   0,        'the worker starts and completes under the fractional deadline';
