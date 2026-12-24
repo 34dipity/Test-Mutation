@@ -2429,6 +2429,7 @@ sub _after_test ( $run, $baseline, $task, $result ) {
         return;
     }
     if (   !$result->{passed}
+        && !$payload->{controlled}
         && !$job->{outcome}{anomaly}
         && !$run->{guard}
         && ( $run->{baseline_changed} || $run->{reused_originals}{ $payload->{test} } ) )
@@ -2446,7 +2447,9 @@ sub _after_test ( $run, $baseline, $task, $result ) {
             $run->{stats}{verifications}++;
             $job->{starting_tree} = $proof->{root};
             delete $job->{spec};
-            return _next_test( $run, $job, $baseline );
+            my $repeat = _next_test( $run, $job, $baseline ) or return;
+            $repeat->{payload}{controlled} = 1;
+            return $repeat;
         }
     }
     return _check_load( $run, $baseline, $job );
