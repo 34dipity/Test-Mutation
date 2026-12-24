@@ -43,7 +43,7 @@ if ( @ARGV && $ARGV[0] eq 'worker' ) {
         print 'x' x 4_096 or die "write overflowing reply: $!";
     }
     elsif ( $mode eq 'hang' ) {
-        Time::HiRes::sleep(30);
+        Time::HiRes::sleep(3_600);
     }
     exit 0;
 }
@@ -105,14 +105,17 @@ subtest 'one byte budget bounds output without a record terminator' => sub {
 
 subtest 'one deadline stops a worker that never finishes' => sub {
     my $started = Time::HiRes::time();
+    run_bounded_workers( workers => [ worker('echo') ], cwd => $cwd, output_limit => 32, timeout => 300 );
+    my $timeout = 1 + 5 * ( Time::HiRes::time() - $started );
+    $started = Time::HiRes::time();
     my $results = run_bounded_workers(
         workers      => [ worker('hang') ],
         cwd          => $cwd,
         output_limit => 32,
-        timeout      => 5,
+        timeout      => $timeout,
     );
     ok $results->[0]{timed_out}, 'the unfinished worker reports its deadline';
-    cmp_ok Time::HiRes::time() - $started, '<', 15, 'timeout cleanup has a finite wall-clock bound';
+    cmp_ok Time::HiRes::time() - $started, '<', 10 * $timeout, 'timeout cleanup has a finite wall-clock bound';
     is $results->[0]{cleanup_errors}, [], 'owned cleanup completes without a secondary failure';
 };
 
