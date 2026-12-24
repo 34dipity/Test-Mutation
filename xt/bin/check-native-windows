@@ -24,7 +24,7 @@ my $binary = dirname($^X);
 my $root   = dirname( dirname($binary) );
 local $ENV{PATH} = join q{;}, "$root\\c\\bin", "$root\\perl\\site\\bin", $binary, $ENV{PATH};
 local $ENV{OS}   = 'Windows_NT';
-my @steps = WindowsCheck::steps(
+my @stages = WindowsCheck::stages(
     archive   => $kept,
     make      => $Config{make},
     modules   => WindowsCheck::modules( $ENV{LOCALAPPDATA}, 'cpanfile.snapshot' ),
@@ -35,9 +35,7 @@ my @steps = WindowsCheck::steps(
 );
 
 STDOUT->autoflush(1);
-for my $step (@steps) {
-    my ( $environment, @command ) = @$step;
-    local @ENV{ keys %$environment } = values %$environment;
-    say scalar(localtime), " @command";
-    system(@command) == 0 or die 'exit status ', $? >> 8, " from @command\n";
+for my $stage (@stages) {
+    say scalar(localtime), " @$_[ 1 .. $#$_ ]" for @$stage;
+    WindowsCheck::run_together(@$stage);
 }

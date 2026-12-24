@@ -3,6 +3,7 @@ use v5.36;
 use Digest::SHA    ();
 use File::Basename qw(basename);
 use File::Copy     qw(copy);
+use IPC::Open3     ();
 
 my $SWITCHES     = '-Mlib=t/lib -MNoUncapturedWarnings -MNoVanishedSharedTemporaries -MNoLostWrappers';
 my $CAPABILITIES = 'windows-native,perl-threads,git,class,toolchain';
@@ -57,6 +58,29 @@ sub steps (%place) {
         [ \%quoted,  $perl, 'xt/bin/check-installed-driver', $prefix ],
         [ \%archive, $perl, qw(-S prove -lv xt/install) ],
     );
+}
+
+sub stages (%place) {
+    my ( $modules, $makefile, $install, @checks ) = steps(%place);
+    return ( [$modules], [$makefile], [$install], \@checks );
+}
+
+sub run_together (@steps) {
+    my ( @started, @failed );
+    for my $step (@steps) {
+        my ( $environment, @command ) = @$step;
+        local @ENV{ keys %$environment } = values %$environment;
+        my $pid = IPC::Open3::open3( my $input, '>&STDOUT', '>&STDERR', @command );
+        close $input or die "close the input of @command: $!\n";
+        push @started, [ $pid, "@command" ];
+    }
+    for my $started (@started) {
+        my ( $pid, $command ) = @$started;
+        waitpid $pid, 0;
+        push @failed, 'exit status ' . ( $? >> 8 ) . " from $command\n" if $?;
+    }
+    die @failed if @failed;
+    return;
 }
 
 1;

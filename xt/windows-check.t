@@ -41,6 +41,30 @@ subtest 'the native check tests the installed driver and installs the archive' =
     isnt $changed,                                             $locked, 'another snapshot gets its own modules';
 };
 
+subtest 'the checks after the installation run at the same time' => sub {
+    my ( $stages, $run ) = grep { $_ } map { WindowsCheck->can($_) } qw(stages run_together);
+    ok defined $run, 'the native check runs its steps in stages' or return;
+    is [ map { scalar @$_ } $stages->( temporary => '<temporary>' ) ], [ 1, 1, 1, 3 ],
+      'the tests, the installed driver, and the archive share the last stage';
+
+    my $directory = PhysicalPath::temporary();
+    my $program   = write_file( "$directory/meet.pl", <<'PERL' );
+open my $own, '>', $ENV{OWN} or die $!;
+close $own or die $!;
+for ( 1 .. 400 ) { last if -e $ENV{OTHER}; select undef, undef, undef, 0.05 }
+exit( -e $ENV{OTHER} ? shift : 99 );
+PERL
+    my $meeting = sub ( $name, @status ) {
+        my @file = map { "$directory/$name-$_" } 0, 1;
+        return map { [ { OWN => $file[$_], OTHER => $file[ 1 - $_ ] }, $^X, $program, $status[$_] ] } 0, 1;
+    };
+    ok lives { $run->( $meeting->( 'passed', 0, 0 ) ) }, 'each step starts before the other one ends';
+    is dies { $run->( $meeting->( 'failed', 3, 4 ) ) },
+      join( q{}, map { "exit status $_ from $^X $program $_\n" } 3, 4 ),
+      'a failed stage names each failed command';
+    ok !exists $ENV{OWN}, 'a step keeps its environment to itself';
+};
+
 subtest 'tests that draw the same temporary name keep separate directories' => sub {
     my $shared     = PhysicalPath::temporary();
     my ($switches) = map { $_->[0]{HARNESS_PERL_SWITCHES} // () } WindowsCheck::steps( temporary => $shared );
