@@ -343,9 +343,10 @@ A job with tests starts with a test, so the open retry admits more runs than the
 `everyRuleIsNeeded` gives, for each edge, a job that can take the edge without end when the edge spends nothing.
 
 `JobProgressRules` binds each edge to the field or memo that spends its repeat in `Runner.pm`.
-The rule of an edge reads the whole condition of the edge and the statement that spends its repeat.
+The rule of an edge reads the check of that field or memo and the statement that spends it.
 It reads the definitions that carry the repeat from the task that ends to the task that starts.
 It counts the statements that write the field or memo, so a new writer turns the rule off.
+One statement of `_repeat_once` spends the control repeat and the read check, and `jobEdgesAreKnown` reads it for both.
 The rule of the next covering test reads the statements that end `_record_observation`, so no block keeps the index from its increment.
 The rule of the discarded trial also requires a detector before each call of `_discard_detector`.
 `resultFollowsItsTask` reads the frame that the edges share.
@@ -357,7 +358,7 @@ The scheduler gives the syntax check and the code comparison of one original the
 The key also leaves out the job, and the rule reads the statements that compile an original in the project whatever job asks.
 `jobEdgesAreKnown` counts each call that issues a task or enters a step in every subroutine that makes it, so a new call turns the rule off.
 The same rule reads `_repeat_once` whole, which issues and marks the control repeat and the read check.
-It requires these repeats and the isolated repeat to end the job when `_next_test` returns no task.
+It requires these repeats and the isolated repeat to issue no task when `_next_test` returns none.
 The inventory counts calls, so a follow-up that returns a task it already holds passes it.
 
 `subroutinesKeepTheirReviewedText` compares a digest of each subroutine that the rules read with the digest that their review recorded.
