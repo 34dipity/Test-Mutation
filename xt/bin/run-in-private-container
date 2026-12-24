@@ -50,14 +50,19 @@ case "${digest}" in
 esac
 
 scratch=$(mktemp -d)
-created=
-discard() {
+carrier=
+campaign=
+finish() {
+	if [ -n "${campaign}" ]; then
+		kill -TERM "${campaign}" || :
+		wait "${campaign}" || :
+	fi
 	rm -rf -- "${scratch}"
-	for container in ${created}; do
-		docker rm --force --volumes "${container}" >/dev/null
-	done
+	if [ -n "${carrier}" ]; then
+		docker rm --force --volumes "${carrier}" >/dev/null || :
+	fi
 }
-trap discard EXIT
+trap finish EXIT
 trap 'exit 1' HUP INT TERM
 
 copy=${scratch}/repo
@@ -69,8 +74,8 @@ record_checkout read-tree HEAD
 record_checkout add --all
 record_checkout checkout-index --all --prefix="${copy}/"
 carrier=$(docker create --volume /repo "${image}")
-created=${carrier}
 docker cp --quiet "${copy}/." "${carrier}:/repo"
+rm -rf -- "${scratch}"
 
 run_private() {
 	set -- --entrypoint sh "${image}" -ec 'mkdir -p /work/home /work/tmp; git config --global --add safe.directory /repo; exec "$@"' sh "$@"
@@ -87,7 +92,7 @@ run_private() {
 		set -- --env TEST_MUTATION_DISTRIBUTION \
 			--mount "type=bind,source=${distribution},target=/distribution.tar.gz,readonly" "$@"
 	fi
-	campaign=$(docker create --init --rm --network=none --read-only --cap-drop=ALL \
+	docker run --init --rm --network=none --read-only --cap-drop=ALL \
 		--security-opt=no-new-privileges --user=1000:1000 \
 		--cpus=3 --memory=4g --memory-swap=4g --pids-limit=1024 \
 		--tmpfs /work:exec,size=3g,uid=1000,gid=1000,mode=0755 \
@@ -95,12 +100,12 @@ run_private() {
 		--volumes-from "${carrier}:ro" \
 		--workdir /repo --env TEST_MUTATION_CAPTURE_ISOLATED=1 \
 		--env "HARNESS_PERL_SWITCHES=-Mlib=t/lib -MNoUncapturedWarnings -MNoVanishedSharedTemporaries -MNoLostWrappers" \
-		"$@")
-	created="${carrier} ${campaign}"
-	docker rm "${carrier}" >/dev/null
-	rm -rf -- "${scratch}"
-	trap - EXIT HUP INT TERM
-	exec docker start --attach "${campaign}"
+		"$@" &
+	campaign=$!
+	status=0
+	wait "${campaign}" || status=$?
+	campaign=
+	return "${status}"
 }
 
 run_private "$@"

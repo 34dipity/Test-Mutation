@@ -643,9 +643,15 @@ if [ "$1" = "${REFUSED_CALL:-}" ]; then exit 9; fi
 case "$1 $2" in
     'build --quiet') printf 'sha256:%064d\n' 1 ;;
     'create --volume') echo carrier ;;
-    'create --init') printf 'distribution=%s\n' "${TEST_MUTATION_DISTRIBUTION:-}" >> "$CHECK_LOG"; echo campaign ;;
     'cp --quiet') if [ -n "${RECEIVED_COPY:-}" ]; then cp -R "$3" "$RECEIVED_COPY"; fi ;;
-    'rm '* | 'start --attach') ;;
+    'run --init')
+        printf 'distribution=%s\n' "${TEST_MUTATION_DISTRIBUTION:-}" >> "$CHECK_LOG"
+        if [ -n "${LAUNCHER_PID:-}" ]; then
+            trap 'echo stopped >> "$CHECK_LOG"; exit 0' TERM
+            kill -TERM "$(cat "$LAUNCHER_PID")"
+            for second in 1 2 3 4 5 6 7 8 9 10; do sleep 1; done
+        fi ;;
+    'rm --force') ;;
     *) exit 2 ;;
 esac
 SH
@@ -668,8 +674,8 @@ SH
     my ( $launch_status, $arguments ) =
       run_in_project( 'env', "RECEIVED_COPY=$copy", 'sh', $launcher, qw(prove -l xt/discovery) )->@*;
     is $launch_status, 0, 'the launcher accepts declared control environment';
-    is [ $arguments =~ /^(build|create|cp|rm|start)$/mg ], [qw(build create cp create rm start)],
-      'the container starts after it holds the volume that a removed container filled';
+    is [ $arguments =~ /^(build|create|cp|run|rm)$/mg ], [qw(build create cp run rm)],
+      'the container runs on the volume of a filled container, which the launcher then removes';
     my @received = map { -e "$copy/$_" ? Test::Mutation::Source::read_bytes("$copy/$_") : 'absent' }
       qw(source untracked ignored removed);
     is \@received, [ "source\n", "untracked\n", 'absent', 'absent' ],
@@ -711,6 +717,14 @@ SH
         isnt $exit, 0, 'the launcher rejects a failed copy';
         like $calls, qr{/repo\nrm\n--force\n--volumes\ncarrier\n\z},
           'and it removes the volume and starts no container';
+    }
+    {
+        local $ENV{LAUNCHER_PID} = "$scratch/launcher";
+        my @launch = ( 'sh', '-c', 'echo $$ > "$LAUNCHER_PID"; exec sh "$@"', 'sh', $launcher );
+        my ( $exit, $calls ) = run_in_project( @launch, qw(prove -l xt/discovery) )->@*;
+        isnt $exit, 0, 'the launcher rejects a stopped run whose client reports success';
+        like $calls, qr{\nstopped\nrm\n--force\n--volumes\ncarrier\n\z},
+          'and it removes the volume after the container stopped';
     }
 
     delete local @ENV{ keys %forward, 'TEST_MUTATION_DISTRIBUTION' };
