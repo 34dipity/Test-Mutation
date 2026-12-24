@@ -5,6 +5,7 @@ par:
   - 't/unit/precedence.t'
   - 't/unit/pool-termination.t'
   - 't/unit/tree.t'
+  - 't/unit/runner-transitions.t'
   - 't/assumptions/mutator-inputs.t'
   - 't/unit/syntax-ppi.t'
   - 't/contract/target-witness.t'
