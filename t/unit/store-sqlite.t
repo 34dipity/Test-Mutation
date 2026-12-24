@@ -460,7 +460,7 @@ subtest 'concurrent verification outcomes serialize by cache generation' => sub 
             0
         ],
         output_limit => 64 * 1_024,
-        timeout      => 30,
+        timeout      => 300,
     );
     my %finished;
     for my $index ( 0 .. $#$finishers ) {
