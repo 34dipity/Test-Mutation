@@ -29,7 +29,7 @@ cp xt/proofs/BoundedProcessCapture.lean xt/proofs/BoundedProcessCaptureContracts
 chmod 755 "${inputs}"
 image=$(docker build --quiet --platform "linux/${architecture}" --target "proof-${architecture}" \
 	--file xt/proofs/Dockerfile xt/proofs)
-trap 'trap "" HUP INT TERM; set -- "$!"; while kill -TERM "$1" 2>/dev/null; do sleep 1; done & wait; exit 1' HUP INT TERM
+trap 'trap "" HUP INT TERM; while pkill -TERM -P "$$"; do sleep 1; done; exit 1' HUP INT TERM
 docker run --init --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
 	--cpus 2 --memory 2g --memory-swap 2g --pids-limit 256 --user 65534:65534 \
 	--tmpfs /tmp:rw,exec,nosuid,nodev,size=128m,mode=1777 --mount "type=bind,source=${inputs},target=/inputs,readonly" \

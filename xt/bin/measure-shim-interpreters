@@ -8,7 +8,7 @@ logs=$(mktemp -d)
 trap 'rm -rf -- "${logs}"' EXIT
 
 set --
-trap 'trap "" HUP INT TERM; for job in "$@" "$!"; do while kill -TERM "${job#*:}" 2>/dev/null; do sleep 1; done & done; wait; exit 1' HUP INT TERM
+trap 'trap "" HUP INT TERM; while pkill -TERM -P "$$"; do sleep 1; done; exit 1' HUP INT TERM
 for version in 5.10.1 5.14.4 5.18.4; do
 	docker run --init --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
 		--pids-limit 256 --cpus 2 --memory 1g \

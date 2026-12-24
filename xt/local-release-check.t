@@ -468,17 +468,17 @@ case "$1" in
     version) echo arm64 ;;
     build) printf 'sha256:%064d\n' 1 ;;
     run)
-        lost=
+        received=0
+        sleep 10 &
         case " $* " in
-            *' --init '*) trap 'if [ -n "$lost" ]; then echo stopped >> "$CHECK_LOG"; exit 143; fi; lost=1' TERM ;;
+            *' --init '*)
+                trap 'received=$((received + 1))
+                    [ "$received" -lt 3 ] || exit 1
+                    [ -e "$CHECK_LOG.created" ] || { kill "$!"; echo stopped >> "$CHECK_LOG"; exit 143; }' TERM ;;
             *) trap '' TERM ;;
         esac
         echo run >> "$CHECK_LOG"
-        waited=0
-        while [ "$waited" -lt 200 ]; do
-            waited=$((waited + 1))
-            sleep 0.05
-        done ;;
+        until wait "$!"; do :; done ;;
     *) exit 2 ;;
 esac
 SH
@@ -505,7 +505,7 @@ SH
     );
     for my $name ( sort keys %campaigns ) {
         my ( $containers, $directories, $command ) = $campaigns{$name}->@*;
-        write_file( "$stage/events", q{} );
+        write_file( "$stage/$_", q{} ) for qw(events events.created);
         my $pid = fork // die "start $name: $!";
         if ( !$pid ) {
             chdir "$stage/project" or die "enter the project: $!";
@@ -521,6 +521,7 @@ SH
           or diag Test::Mutation::Source::read_bytes("$stage/output");
         kill TERM => $pid;
         Time::HiRes::sleep(0.2);
+        unlink "$stage/events.created" or die "start the containers of $name: $!";
         kill TERM => $pid;
         waitpid $pid, 0;
         isnt $?,               0,                  "the stopped $name fails";
