@@ -1,9 +1,11 @@
 use v5.36;
 use Test2::V0;
-use Cwd         ();
-use Digest::SHA ();
-use Time::HiRes ();
+use Cwd            ();
+use Digest::SHA    ();
+use File::Basename qw(basename dirname);
+use Time::HiRes    ();
 use lib 't/lib', 't/e2e/lib', 'xt/lib';
+use BoundedCommandCapture qw(capture_command);
 use PhysicalPath;
 use Fixture qw(write_file);
 use Gate;
@@ -36,6 +38,30 @@ subtest 'the native check tests the installed driver and installs the archive' =
     like $locked, qr{\A<data>/test-mutation/modules-[0-9a-f]{12}\z}, 'the modules stay outside the checkout';
     is WindowsCheck::modules( '<data>', 'cpanfile.snapshot' ), $locked, 'the next check finds the same modules';
     isnt $changed,                                             $locked, 'another snapshot gets its own modules';
+};
+
+subtest 'tests that draw the same temporary name keep separate directories' => sub {
+    my $shared     = PhysicalPath::temporary();
+    my ($switches) = map { $_->[0]{HARNESS_PERL_SWITCHES} // () } WindowsCheck::steps( temporary => $shared );
+    my $program    = <<'PERL';
+srand 1;
+print File::Temp::tempdir( CLEANUP => 1 ), "\n", $ENV{HARNESS_PERL_SWITCHES} // 'no switches';
+PERL
+    my %test = (
+        command      => [ $^X, split( q{ }, $switches ), '-e', $program ],
+        cwd          => Cwd::getcwd(),
+        environment  => { %ENV, HARNESS_PERL_SWITCHES => $switches, map { $_ => $shared } qw(TEMP TMP TMPDIR) },
+        output_limit => 4096,
+        timeout      => 30,
+    );
+    my @printed = map { [ split /\n/, capture_command(%test)->{stdout} ] } 1 .. 2;
+    my @made    = map { $_->[0] } @printed;
+    is basename( $made[0] ),  basename( $made[1] ), 'one seed gives both test processes the same name';
+    isnt dirname( $made[0] ), dirname( $made[1] ),  'each process draws the name in its own directory';
+    is [ map { dirname( dirname($_) ) } @made ], [ ($shared) x 2 ],
+      'both directories are inside the temporary directory of the check';
+    is [ map { $_->[1] } @printed ], [ ('no switches') x 2 ], 'a harness that a test starts loads none of the modules';
+    is [ glob "$shared/*" ],         [],                      'each directory disappears with its process';
 };
 
 subtest 'the native check rejects other bytes and installs the ones that it verified' => sub {

@@ -67,7 +67,11 @@ sub steps (%place) {
     my %locked  = ( %plain, PERL_CARTON_MIRROR => 'https://cpan.metacpan.org' );
     my %build   = ( %plain, PERL5LIB           => "$modules/lib/perl5" );
     my %quoted  = ( %build, map { $_ => $place{quoted} } keys %plain );
-    my %checked = ( %quoted, HARNESS_PERL_SWITCHES => $SWITCHES, TEST_MUTATION_REQUIRE => $CAPABILITIES );
+    my %checked = (
+        %quoted,
+        HARNESS_PERL_SWITCHES => "-Mlib=t/lib -MOwnTemporaryDirectory $SWITCHES",
+        TEST_MUTATION_REQUIRE => $CAPABILITIES,
+    );
     my %archive = ( %plain, TEST_MUTATION_DISTRIBUTION => $place{archive} );
     return (
         [ \%locked,  $perl, qw(-S carton install --deployment --without develop --path), $modules ],
