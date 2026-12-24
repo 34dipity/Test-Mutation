@@ -82,6 +82,16 @@ subtest 'one status of a name supplies its type and its mode' => sub {
     is \@asked, [ map { "$tree/$_" } qw(lib lib/Deep.pm plain) ], 'the walk asks once about each name';
 };
 
+subtest 'a link whose own status is unavailable supplies the files of its target' => sub {
+    my $tree = File::Temp::tempdir( CLEANUP => 1 );
+    write_file( "$tree/$_", 'data' ) for qw(lib/Deep.pm plain);
+    my $complete = Test::Mutation::Store::Key::tree( $tree, [] );
+    no warnings 'redefine';
+    local *Time::HiRes::lstat = sub ($path) { return lstat "$path/missing" };
+    is Test::Mutation::Store::Key::tree( $tree, [] ), $complete,
+      'a failed query, as Perl on Windows gives for some junctions, leaves the digest complete';
+};
+
 my $env = Test::Mutation::Store::Key::environment( { ANSWER => '1', SHLVL => '2' } );
 is Test::Mutation::Store::Key::environment( { ANSWER => '1', SHLVL => '3' } ), $env, 'shell nesting is volatile';
 isnt Test::Mutation::Store::Key::environment( { ANSWER => '2', SHLVL => '2' } ), $env, 'a test can read any variable';

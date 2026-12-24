@@ -278,8 +278,8 @@ sub _node ( $state, $path, $observed, $reports ) {
         push @$files, 'file', $path, $observed->@[ 1, 2 ];
         return 0;
     }
-    my @status = Time::HiRes::lstat($absolute);
-    if ( -l _ ) {
+    my ( $link, @status ) = _status($absolute);
+    if ($link) {
         push @$files, 'link', $path, readlink $absolute;
         _link_target( $state, $reports, $absolute ) if $reports;
         $linked = 1;
@@ -298,6 +298,12 @@ sub _node ( $state, $path, $observed, $reports ) {
     splice @$files, $offset;
     push $reports->{names}->@*, $path;
     return 1;
+}
+
+sub _status ($path) {
+    my @status = Time::HiRes::lstat($path);
+    return 1 if -l _;
+    return ( 0, @status ? @status : stat $path );
 }
 
 sub _link_target ( $state, $reports, $absolute ) {
