@@ -63,6 +63,25 @@ subtest 'a project or workspace fingerprint visits each included file once' => s
     is $copy,     $project,           'the same data has the same fingerprint in either workspace';
 };
 
+subtest 'one status of a name supplies its type and its mode' => sub {
+    my $tree = File::Temp::tempdir( CLEANUP => 1 );
+    write_file( "$tree/$_", 'data' ) for qw(lib/Deep.pm plain);
+    my $lstat = \&Time::HiRes::lstat;
+    my @asked;
+    no warnings 'redefine';
+    local *Time::HiRes::lstat = sub ($path) {
+        push @asked, $path;
+        my @status = $lstat->($path);
+        chmod oct '755', $path or die "change the mode of $path: $!";
+        return @status;
+    };
+    my @data = ( 0, Digest::SHA::sha256_hex('data') );
+    is Test::Mutation::Store::Key::tree( $tree, [] ),
+      Test::Mutation::Store::Key::digest( qw(directory lib file lib/Deep.pm), @data, qw(file plain), @data ),
+      'the digest holds the first mode of each file';
+    is \@asked, [ map { "$tree/$_" } qw(lib lib/Deep.pm plain) ], 'the walk asks once about each name';
+};
+
 my $env = Test::Mutation::Store::Key::environment( { ANSWER => '1', SHLVL => '2' } );
 is Test::Mutation::Store::Key::environment( { ANSWER => '1', SHLVL => '3' } ), $env, 'shell nesting is volatile';
 isnt Test::Mutation::Store::Key::environment( { ANSWER => '2', SHLVL => '2' } ), $env, 'a test can read any variable';

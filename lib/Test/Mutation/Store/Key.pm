@@ -278,15 +278,17 @@ sub _node ( $state, $path, $observed, $reports ) {
         push @$files, 'file', $path, $observed->@[ 1, 2 ];
         return 0;
     }
-    if ( -l $absolute ) {
+    my @status = Time::HiRes::lstat($absolute);
+    if ( -l _ ) {
         push @$files, 'link', $path, readlink $absolute;
         _link_target( $state, $reports, $absolute ) if $reports;
         $linked = 1;
+        @status = stat $absolute;
     }
-    return 0         if $reports && $reports->{outputs_only} && ( $linked || !-x -r -d $absolute );
+    return 0         if $reports && $reports->{outputs_only} && ( $linked || !-x -r -d _ );
     $reports = undef if $linked;
-    if ( !-d $absolute ) {
-        push @$files, 'file', $path, ( ( stat $absolute )[2] & oct '111' ), file($absolute) if -f $absolute;
+    if ( !-d _ ) {
+        push @$files, 'file', $path, ( $status[2] & oct '111' ), file($absolute) if -f _;
         return 0;
     }
     my $offset = @$files;
