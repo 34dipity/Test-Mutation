@@ -71,6 +71,15 @@ subtest 'an earlier report names the detector of a moved operator' => sub {
       'the same exact ID takes priority in either file order';
 };
 
+subtest 'a moved operator keeps its detector when another operator takes its former place' => sub {
+    my ($former) = additions( selection( project( $source, \%tests ) ) );
+    my $selected = selection( project( ( $source =~ s/sum/all/gr ) . "sub sum {\n$body", \%tests ) );
+    my ( $newcomer, $moved ) = additions($selected);
+    is $newcomer->id, $former->id, 'the other operator has the ID of the earlier report';
+    is SelfMeasurement::detector_hints( $selected, $previous ), { $moved->id => 't/z.t' },
+      'the earlier detector belongs to the operator with the same context';
+};
+
 my $changed   = $source =~ s/\$left \+ \$right/\$left + abs(\$right)/r;
 my $following = $source =~ s/return \$sum;/return int \$sum;/r;
 my $duplicate = "$source\nsub also {\n$body";

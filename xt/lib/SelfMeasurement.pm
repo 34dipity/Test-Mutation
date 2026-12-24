@@ -16,7 +16,7 @@ sub detector_hints ( $selection, @paths ) {
     my %tests = map { $_ => 1 } $selection->tests->@*;
     my ( %ids, %sites, %exact, %moved );
     for my $mutant ( $selection->mutants->@* ) {
-        $ids{ $mutant->id } = 1;
+        $ids{ $mutant->id } = $mutant;
         push $sites{ $mutant->path }{ $mutant->start }->@*, $mutant;
     }
     for my $path (@paths) {
@@ -25,16 +25,12 @@ sub detector_hints ( $selection, @paths ) {
         for my $entry ( $report->entries->@* ) {
             my ( $mutant, $test ) = $entry->@{qw(mutant by)};
             next unless $entry->{status} eq 'Killed' && defined $test && $tests{$test};
-            if ( $ids{ $mutant->id } ) {
-                $exact{ $mutant->id } = $test;
-                next;
-            }
             my $file = $mutant->path;
             next unless $sites{$file};
             $locate{$file} ||=
               _locate_moved( $report->sources->{$file}, $selection->sources->{$file}->text, $sites{$file} );
-            my $found = $locate{$file}->($mutant);
-            $moved{ $found->id } = $test if $found;
+            my $found = $locate{$file}->($mutant) // $ids{ $mutant->id } // next;
+            ( $found->id eq $mutant->id ? \%exact : \%moved )->{ $found->id } = $test;
         }
     }
     return { %moved, %exact };
