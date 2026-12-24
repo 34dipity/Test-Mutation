@@ -4813,7 +4813,7 @@ my %JOB_REVIEWED = (
         _next_test                      => '7d52d7d1bfbe998fb8eb737e69dba1b6f3f7da23ea8129966a0b160e4615a5d9',
         _observation_release_transition => 'aacfda8a3a5a030029383c09160651ae6141717d9904f0ccebadf467fc38d76b',
         _publish_finished               => 'a6f916327c1126fa4f9c51f50eb58896899b50e83b8983362dcda60cd4d82486',
-        _record_observation             => '48934dc359f6932d1867af918c67a89661198f908851cd1adf628954ad292fac',
+        _record_observation             => '844a9599eef089320f379ca2c5b52d41282d2a48a81b0b2b6345c2596fc303d5',
         _remember_compiler_inputs       => '2d58b6c94a1fdad4cec45a18dbad1d1e7cb681c70a5e7297c4cdd2b00bb60e17',
         _repeat_once                    => '6a9a62b2b51c88d476847fccf303a55e24581e4bc75e5f748e8c306076b1191f',
         _save_observation               => '661c474783b0e1f39a0e939e5383179d445e5c21d96c0acde599f3c75cf7118d',
@@ -4962,8 +4962,6 @@ sub _job_edges_are_known ( $all, $body ) {
       . q[$repeat->{payload}{$mark}=1;$run->{stats}{verifications}++;return$repeat;}];
 }
 
-# The rule of each test repeat reads its condition, the mark that spends it, and every writer of the mark.
-# Each rule also reads the definitions that carry the mark from the task that ends to the task that starts.
 sub _job_test_rules ( $all, $body ) {
     return (
         isolatedRepeatRunsOnce => [
