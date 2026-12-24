@@ -96,6 +96,19 @@ subtest 'an operator at its former place keeps its detector when a copy has the 
       'the original and its copy try the same test';
 };
 
+subtest 'an operator at the place of a deleted one keeps its own detector' => sub {
+    my $remaining = $source =~ s/sum/all/gr;
+    my %own       = ( 't/a.t' => $strong =~ s/sum/all/r, 't/z.t' => $strong );
+    my $both      = project( $source . $remaining =~ s/\A.*\n//r, \%own );
+    my ( $before, $report ) = measure( $both, additions( selection($both) ) );
+    is [ map { $_->{by} } $before->entries->@* ], [qw(t/z.t t/a.t)], 'each operator has a detector of its own';
+    my $selected = selection( project( $remaining, \%own ) );
+    my ($operator) = additions($selected);
+    is $operator->id, $before->entries->[0]{mutant}->id, 'the remaining operator has the ID of the deleted one';
+    is SelfMeasurement::detector_hints( $selected, $report ), { $operator->id => 't/a.t' },
+      'the context decides against the ID';
+};
+
 my $changed   = $source =~ s/\$left \+ \$right/\$left + abs(\$right)/r;
 my $duplicate = "$source\nsub also {\n$body";
 for my $case (
