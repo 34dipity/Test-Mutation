@@ -6,7 +6,7 @@ For example, Git tag `v0.1.0` corresponds to Perl version `0.001` and the archiv
 The [push of the merge commit](adr/start-the-publication-from-the-push-to-main.md) starts the `Release proposal` workflow.
 The workflow checks the release commit and submits the verified archive to the Perl Authors Upload Server (PAUSE).
 It compares the bytes on the Comprehensive Perl Archive Network (CPAN) with the verified archive.
-It also confirms that MetaCPAN marks the matching `Test::Mutation` version as authorized and indexed before publishing the GitHub draft.
+Before publishing the GitHub draft, it also checks that the main package index lists `Test::Mutation` under this version or a newer one.
 
 ## Check a branch before pushing
 
@@ -103,6 +103,8 @@ Without a `.submission` file, rerunning the failed job resumes the claim and sub
 When the `.submission` label records a definite rejection or an unsent request, rerunning the job removes the file and permits one corrected attempt.
 For any other `.submission` file, rerunning the failed job sends no request.
 It compares the digest of the public bytes with the original digest and checks the main package index.
+The index holds one version of the distribution, so a rerun after a newer release accepts the row of that release.
+GitHub then keeps the label for the newest release on the higher version.
 A rejection or unsent request whose label write failed stays an unconfirmed submission, and the submit step's log shows the PAUSE result.
 The [publication adapter](../xt/release-publish/README.md) describes the reconciliation exit codes.
 
