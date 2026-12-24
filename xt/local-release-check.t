@@ -503,7 +503,7 @@ SH
             chdir "$stage/project" or die "enter the project: $!";
             open STDOUT, '>',  "$stage/output" or die "open the output: $!";
             open STDERR, '>&', \*STDOUT        or die "join the error output: $!";
-            exec 'sh', '-ec', $command or die "start $name: $!";
+            exec 'bash', '-ec', $command or die "start $name: $!";
         }
         for ( 1 .. 200 ) {
             last if $count->('run') == $containers;
