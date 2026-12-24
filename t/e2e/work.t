@@ -75,21 +75,22 @@ subtest 'an undetected mutant shares one original compile with all mutants of it
 };
 
 subtest 'a test that fails side by side runs once more, alone' => sub {
-    my $refused = PhysicalPath::temporary() . '/refused';
+    local $ENV{REFUSED_DIRECTORY} = PhysicalPath::temporary() . '/refused';
     my $guarded = sub ($name) {
         return
             "use Test::More tests => 2;\nuse Small;\n"
           . "my \$held = mkdir 'held';\nok \$held, '$name holds the directory';\n"
-          . "if (\$held) { select undef, undef, undef, 0.01 until -e '$refused'; rmdir 'held' }\n"
-          . "else { open my \$mark, '>', '$refused' or die \$!; close \$mark }\n"
+          . "if (\$held) { select undef, undef, undef, 0.01 until -e \$ENV{REFUSED_DIRECTORY}; rmdir 'held' }\n"
+          . "else { open my \$mark, '>', \$ENV{REFUSED_DIRECTORY} or die \$!; close \$mark }\n"
           . "is Small::next_one(2), 3, 'the next one';\n";
     };
     my ($result) = run_fixture(
         project( 'lib/Small.pm' => $MODULE, 't/first.t' => $guarded->('first'), 't/second.t' => $guarded->('second') ),
         equivalence => 0
     );
-    is $result->jobs,                    2, 'the tests pass with one working directory per job';
-    is $result->stats->{baseline_tests}, 2, 'each original test ran once in the shared directory';
+    is $result->baseline_failures,       [], 'each test passes alone';
+    is $result->jobs,                    2,  'the tests pass with one working directory per job';
+    is $result->stats->{baseline_tests}, 2,  'each original test ran once in the shared directory';
     cmp_ok $result->stats->{verifications}, '>=', 3, 'the serial failure check and both private copies ran';
     is $result->stats->{spawns}, 2 + $result->stats->{verifications} + 1 + 3,
       'the count includes each verification, the compile of the original, and each mutant test';
