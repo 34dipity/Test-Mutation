@@ -27,7 +27,7 @@ concurrency:
 
 jobs:
   verify:
-    if: github.repository == 'P4suta/Test-Mutation' && github.ref == 'refs/heads/main' && github.ref_protected
+    if: github.repository_id == '1468506287' && github.ref == 'refs/heads/main' && github.ref_protected
     permissions:
       actions: read  # Verify the run and immutable artifact.
       contents: read  # Check the selected source and distribution.
