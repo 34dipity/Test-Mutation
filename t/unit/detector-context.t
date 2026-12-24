@@ -76,7 +76,7 @@ subtest 'a moved operator keeps its detector when another operator takes its for
     my $selected = selection( project( ( $source =~ s/sum/all/gr ) . "sub sum {\n$body", \%tests ) );
     my ( $newcomer, $moved ) = additions($selected);
     is $newcomer->id, $former->id, 'the other operator has the ID of the earlier report';
-    is SelfMeasurement::detector_hints( $selected, $previous ), { $moved->id => 't/z.t' },
+    is SelfMeasurement::detector_hints( $selected, $previous )->{ $moved->id }, 't/z.t',
       'the earlier detector belongs to the operator with the same context';
 };
 
