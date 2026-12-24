@@ -3,6 +3,7 @@ use Test2::V0;
 use Cwd            ();
 use Digest::SHA    ();
 use File::Basename qw(basename dirname);
+use File::Glob     ();
 use Time::HiRes    ();
 use lib 't/lib', 't/e2e/lib', 'xt/lib';
 use BoundedCommandCapture qw(capture_command);
@@ -68,7 +69,7 @@ PERL
 };
 
 sub checked_process ( $shared, $program ) {
-    my ($switches) = map { $_->[0]{HARNESS_PERL_SWITCHES} // () } WindowsCheck::steps( temporary => $shared );
+    my ($switches) = map { $_->[0]{HARNESS_PERL_SWITCHES} // () } WindowsCheck::steps(%place);
     return capture_command(
         command      => [ $^X, split( q{ }, $switches ), '-e', $program ],
         cwd          => Cwd::getcwd(),
@@ -96,8 +97,8 @@ PERL
     isnt dirname( $made[0] ), dirname( $made[1] ),  'each process draws the name in its own directory';
     is [ map { dirname( dirname($_) ) } @made ], [ ($shared) x 2 ],
       'both directories are inside the temporary directory of the check';
-    is [ map { $_->[1] } @printed ], [ ('no switches') x 2 ], 'a harness that a test starts loads none of the modules';
-    is [ glob "$shared/*" ],         [],                      'each directory disappears with its process';
+    is [ map { $_->[1] } @printed ],          [ ('no switches') x 2 ], 'a harness of a test loads none of the modules';
+    is [ File::Glob::bsd_glob("$shared/*") ], [],                      'each directory disappears with its process';
 };
 
 subtest 'the native check rejects other bytes and installs the ones that it verified' => sub {
