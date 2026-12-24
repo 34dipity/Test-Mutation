@@ -1248,7 +1248,7 @@ for my $case (
     [ CodeSettlesTheOriginalAlone      => 'tasksOfEveryJobAreBounded', 'codeComparisonRunsOnceIsSourceBound' ],
     [ OriginalCompileUnnamed           => 'tasksOfEveryJobAreBounded', 'resultFollowsItsTaskIsSourceBound' ],
     [ CodeResultReadAsSyntax           => 'tasksOfEveryJobAreBounded', 'resultFollowsItsTaskIsSourceBound' ],
-    [ ControlReadsAnotherTest          => 'tasksOfEveryJobAreBounded', 'controlRepeatRunsOnceIsSourceBound' ],
+    [ ControlForgottenByIsolation      => 'tasksOfEveryJobAreBounded', 'controlRepeatRunsOnceIsSourceBound' ],
     [ ReadCheckForgottenByIsolation    => 'tasksOfEveryJobAreBounded', 'readCheckRunsOnceIsSourceBound' ],
     [ ReadOperandKindZero              => 'tasksOfEveryJobAreBounded', 'compilerRetryRunsOnceIsSourceBound' ],
     [ CompilationWithoutCause          => 'tasksOfEveryJobAreBounded', 'syntaxChecksRunOnceIsSourceBound' ],

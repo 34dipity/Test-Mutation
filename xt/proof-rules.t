@@ -3278,16 +3278,10 @@ subtest 'the tasks of every job are bounded as source-bound proof obligations' =
     my $reviewed = 'subroutinesKeepTheirReviewedText';
     my $progress = ProofRules::job_progress_lean(%input);
     my %case     = (
-        IsolatedRepeatUnmarked => [ isolatedRepeatRunsOnce => runner => '$repeat->{payload}{isolated}     = 1;', q{} ],
-        ControlRepeatsAlways   => [
-            controlRepeatRunsOnce => runner => '|| $job->{starting_tree} ne $proof->{root}',
-            '|| $job->{starting_tree} eq $job->{starting_tree}'
-        ],
-        ReadCheckUnmarked => [
-            readCheckRunsOnce => runner => "or return;\n    \$repeat->{payload}{confirm_read} = 1;",
-            "or return;\n"
-        ],
-        SyntaxNeverSettles => [
+        IsolatedRepeatUnmarked => [ isolatedRepeatRunsOnce => runner => '$repeat->{payload}{isolated} = 1;', q{} ],
+        ControlRepeatsAlways   => [ controlRepeatRunsOnce  => runner => '&& !$payload->{controlled}',        q{} ],
+        ReadCheckUnmarked      => [ readCheckRunsOnce      => runner => q[, 'confirm_read' );], q[, 'unread' );] ],
+        SyntaxNeverSettles     => [
             syntaxChecksRunOnce => runner => '$job->{outcome}{syntax} = $job->{syntax} = Test::Mutation::Attribution',
             '$job->{outcome}{syntax} = Test::Mutation::Attribution'
         ],
@@ -3357,15 +3351,10 @@ subtest 'the tasks of every job are bounded as source-bound proof obligations' =
             resultFollowsItsTask => runner => ': $kind =~ /\Asyntax-/ ? _after_syntax(',
             ': $kind =~ /-/ ? _after_syntax('
         ],
-        ControlReadsAnotherTest => [
-            controlRepeatRunsOnce => runner => 'my $test  = $payload->{test};',
-            'my $test  = $job->{tests}[0];'
-        ],
-        ReadCheckForgottenByIsolation => [
-            readCheckRunsOnce => runner =>
-              "        \$repeat->{payload}{confirm_read} = 1 if \$payload->{confirm_read};\n",
-            q{}
-        ],
+        ControlForgottenByIsolation =>
+          [ controlRepeatRunsOnce => runner => 'qw(confirm_read controlled)', 'qw(confirm_read)' ],
+        ReadCheckForgottenByIsolation =>
+          [ readCheckRunsOnce => runner => 'qw(confirm_read controlled)', 'qw(controlled)' ],
         ReadOperandKindZero => [
             compilerRetryRunsOnce => syntax => '[ file => substr( $path, 1, -1 ) ]',
             '[ 0 => substr( $path, 1, -1 ) ]'
