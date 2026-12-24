@@ -78,8 +78,9 @@ subtest 'the release call verifies the selected source without a publication cre
       { actions => 'read', contents => 'read', 'pull-requests' => 'read', statuses => 'read' },
       'the publication caller grants read access to artifacts, commits, proposals and local statuses';
     ok !exists $gate->{secrets}, 'candidate execution receives no environment credential';
-    like $gate->{if}, qr{github[.]ref == 'refs/heads/main'}, 'the trusted workflow runs from main';
-    like $gate->{if}, qr{github[.]ref_protected},            'publication requires branch protection';
+    is $gate->{if},
+      q{github.repository_id == '1468506287' && github.ref == 'refs/heads/main' && github.ref_protected},
+      'publication runs from protected main of the repository that keeps its ID under another name';
     is $job->{needs},       'verify', 'the publishing job depends on all candidate checks';
     is $job->{environment}, 'cpan',   'only the publisher receives the publication environment';
     cmp_ok $job->{'timeout-minutes'}, '>=', 120, 'the publisher can wait for the CPAN Index';
