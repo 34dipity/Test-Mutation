@@ -27,7 +27,7 @@ sub tool ( $name, $source ) {
 
 tool( 'gh', <<'SH' );
 case "$1" in
-    repo) printf '%s\n' 'fixture/distribution' ;;
+    repo) printf '%s\n' "${CHECK_REPOSITORY:-fixture/distribution}" ;;
     api) printf 'github %s\n' "$*" >> "$CHECK_LOG" ;;
     *) exit 2 ;;
 esac
@@ -52,14 +52,15 @@ esac
 SH
 tool( 'uname', "echo \"\${CHECK_HOST:-Darwin}\"\n" );
 
-write_file( "$project/source", "tracked\n" );
+write_file( "$project/source",      "tracked\n" );
+write_file( "$project/Makefile.PL", "my \$home  = 'https://github.com/fixture/distribution';\n" );
 my @git = (
     'git',                      '-C', $project,               '-c',
     'core.hooksPath=/dev/null', '-c', 'commit.gpgsign=false', '-c',
     'user.name=Release check',  '-c', 'user.email=check@example.invalid'
 );
-system( @git, 'init', '-q' ) == 0     or die 'initialize the fixture';
-system( @git, 'add',  'source' ) == 0 or die 'stage the source';
+system( @git, 'init', '-q' ) == 0 or die 'initialize the fixture';
+system( @git, 'add',  q{.} ) == 0 or die 'stage the source';
 system( @git, 'commit', '-qm', 'source' ) == 0 or die 'commit the source';
 open my $head, q{-|}, @git, 'rev-parse', 'HEAD' or die 'read the fixture commit';
 chomp( my $commit = readline $head );
@@ -171,6 +172,12 @@ subtest 'the recording command rejects a host that cannot install the archive on
     my $refused = record();
     isnt $refused->[0], 0,   'another host cannot record a release check';
     is $refused->[1],   q{}, 'and it starts no gate and changes no status';
+};
+subtest 'the recording command rejects a candidate whose metadata names a former repository' => sub {
+    local $ENV{CHECK_REPOSITORY} = 'renamed/distribution';
+    my $refused = record();
+    isnt $refused->[0], 0,   'CPAN would keep the former name of a renamed repository';
+    is $refused->[1],   q{}, 'so the command starts no gate and changes no status';
 };
 subtest 'the recording command ignores an archive that the environment names' => sub {
     local $ENV{TEST_MUTATION_DISTRIBUTION} = 'earlier.tar.gz';
