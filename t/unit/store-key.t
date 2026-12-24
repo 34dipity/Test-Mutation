@@ -4,7 +4,6 @@ use File::Basename ();
 use File::Temp     ();
 use File::Spec     ();
 use Config         qw(%Config);
-use Cwd            ();
 use Digest::SHA    ();
 use Time::HiRes    ();
 use lib 't/lib';
@@ -248,7 +247,7 @@ subtest 'the project key follows directory aliases independently and terminates 
 
 subtest 'the interpreter key requires the binary and configuration of the Perl that actually ran' => sub {
     my $scratch       = PhysicalPath::temporary();
-    my $perl          = Cwd::abs_path($^X);
+    my $perl          = Test::Mutation::Tree::physical($^X);
     my $binary        = Test::Mutation::Store::Key::file($perl);
     my $configuration = Config::config_sh();
     is Test::Mutation::Store::Key::interpreter($perl),
@@ -266,7 +265,7 @@ subtest 'the interpreter key requires the binary and configuration of the Perl t
         write_file( $program, "#!$perl\nexec {q{$perl}} q{$perl}, \@ARGV or die \$!;\n" );
         chmod oct '755', $program or die $!;
     }
-    $program = Cwd::abs_path($program);
+    $program = Test::Mutation::Tree::physical($program);
     my $probe =
       Test::Mutation::Pool::capture( [ $program, '-MConfig', '-e', 'print $^X, "\0", Config::config_sh()' ], $scratch );
     is [ $probe->@{qw(exit signal errors)} ], [ 0, 0, q{} ],
