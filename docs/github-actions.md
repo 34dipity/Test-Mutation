@@ -20,7 +20,7 @@ jobs:
           fetch-depth: 0
       - uses: shogo82148/actions-setup-perl@v1
       - run: cpanm --installdeps .
-      - uses: P4suta/Test-Mutation@v0.1.0
+      - uses: 34dipity/Test-Mutation@v0.1.0
         with:
           since: origin/${{ github.base_ref }}
           min-score: 80
