@@ -46,7 +46,7 @@ subtest 'the native check tests the installed driver and installs the archive' =
 subtest 'the checks after the installation run at the same time' => sub {
     my ( $stages, $run ) = grep { $_ } map { WindowsCheck->can($_) } qw(stages run_together);
     ok defined $run, 'the native check runs its steps in stages' or return;
-    is [ map { scalar @$_ } $stages->( temporary => '<temporary>' ) ], [ 1, 1, 1, 3 ],
+    is [ map { scalar @$_ } $stages->(%place) ], [ 1, 1, 1, 3 ],
       'the tests, the installed driver, and the archive share the last stage';
 
     my $directory = PhysicalPath::temporary();
