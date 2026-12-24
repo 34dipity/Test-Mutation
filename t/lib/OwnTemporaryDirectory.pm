@@ -24,7 +24,8 @@ Test2 seeds C<srand> with the local date, so test processes that run at the same
 On Windows, a name that another process holds or removes stops C<File::Temp> with C<Permission denied>.
 The module creates a directory before the test draws its first name, and the directory disappears with the test process.
 
-Load the module before a module that reads the temporary directory, such as C<NoVanishedSharedTemporaries>.
+Load the module after C<NoUncapturedWarnings>, so a directory that can't disappear fails its test.
+Load it before a module that reads the temporary directory, such as C<NoVanishedSharedTemporaries>.
 The module takes itself out of C<HARNESS_PERL_SWITCHES>, so a harness that the test starts keeps the directory of the test.
 
 =cut

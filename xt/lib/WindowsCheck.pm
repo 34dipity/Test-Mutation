@@ -46,7 +46,7 @@ sub steps (%place) {
     my %checked = (
         %quoted,
         HARNESS_OPTIONS       => 'j4',
-        HARNESS_PERL_SWITCHES => "-Mlib=t/lib -MOwnTemporaryDirectory $SWITCHES",
+        HARNESS_PERL_SWITCHES => $SWITCHES =~ s/ (?=-MNoVanished)/ -MOwnTemporaryDirectory /r,
         TEST_MUTATION_REQUIRE => $CAPABILITIES,
     );
     my %archive = ( %plain, TEST_MUTATION_DISTRIBUTION => $place{archive} );

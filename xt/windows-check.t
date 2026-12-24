@@ -65,6 +65,23 @@ PERL
     ok !exists $ENV{OWN}, 'a step keeps its environment to itself';
 };
 
+sub checked_process ( $shared, $program ) {
+    my ($switches) = map { $_->[0]{HARNESS_PERL_SWITCHES} // () } WindowsCheck::steps( temporary => $shared );
+    return capture_command(
+        command      => [ $^X, split( q{ }, $switches ), '-e', $program ],
+        cwd          => Cwd::getcwd(),
+        environment  => { %ENV, HARNESS_PERL_SWITCHES => $switches, map { $_ => $shared } qw(TEMP TMP TMPDIR) },
+        output_limit => 4096,
+        timeout      => 30,
+    );
+}
+
+subtest 'a temporary directory that stays behind fails its test' => sub {
+    my $ended = checked_process( PhysicalPath::temporary(), '*File::Temp::rmtree = sub { warn "$_[0] stays\n" }' );
+    like $ended->{stderr}, qr/ stays$/m, 'the cleanup at the end of the process warns';
+    is $ended->{exit}, 255, 'the warning counts as an uncaptured one';
+};
+
 subtest 'tests that draw the same temporary name keep separate directories' => sub {
     my $shared     = PhysicalPath::temporary();
     my ($switches) = map { $_->[0]{HARNESS_PERL_SWITCHES} // () } WindowsCheck::steps( temporary => $shared );
