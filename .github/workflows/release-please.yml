@@ -18,7 +18,7 @@ jobs:
   proposal:
     name: Find the merged release proposal
     if: github.ref == 'refs/heads/main' && github.ref_protected == true
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     outputs:
       number: ${{ steps.find.outputs.number }}
@@ -63,7 +63,7 @@ jobs:
       github.ref_protected == true &&
       needs.proposal.result == 'success' &&
       (needs.proposal.outputs.number == '' || needs.checks.result == 'success')
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     environment: release-please
     concurrency:
