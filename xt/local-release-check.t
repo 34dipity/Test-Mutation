@@ -640,10 +640,9 @@ subtest 'the private campaign launcher forwards declared control environment' =>
     my $launcher = Cwd::abs_path('xt/bin') . '/run-in-private-container';
     my $injected = "$scratch/injected";
     my %forward  = (
-        TEST_MUTATION_REQUIRE      => "class; touch $injected",
-        DISCOVERY_TIER             => 'full',
-        DISCOVERY_SEED             => '112358',
-        TEST_MUTATION_DISTRIBUTION => 'candidate archive.tar.gz',
+        TEST_MUTATION_REQUIRE => "class; touch $injected",
+        DISCOVERY_TIER        => 'full',
+        DISCOVERY_SEED        => '112358',
     );
     local @ENV{ keys %forward } = values %forward;
     my ( $launch_status, $arguments ) = run_in_project( 'sh', $launcher, qw(prove -l xt/discovery) )->@*;
@@ -652,44 +651,31 @@ subtest 'the private campaign launcher forwards declared control environment' =>
         like $arguments,                  qr/^--env\n\Q$name\E$/m, "$name is copied by name";
         unlike run_arguments($arguments), qr/\Q$forward{$name}\E/, "$name is not expanded into an argument";
     }
-    like $arguments, qr/^distribution=\Q$forward{TEST_MUTATION_DISTRIBUTION}\E$/m,
-      'a relative distribution path keeps its checkout-relative meaning';
-    is run_mounts($arguments), bag {
-        item('--tmpfs=/work:exec,size=3g,uid=1000,gid=1000,mode=0755');
-        item('--tmpfs=/tmp:exec,size=512m,mode=1777');
-        item("--mount=type=bind,source=$project,target=/repo,readonly");
-        end;
-    }, 'the private launcher mounts only the read-only checkout and private scratch filesystems';
+    my @mounts = (
+        '--tmpfs=/work:exec,size=3g,uid=1000,gid=1000,mode=0755',
+        '--tmpfs=/tmp:exec,size=512m,mode=1777',
+        "--mount=type=bind,source=$project,target=/repo,readonly",
+    );
+    is [ sort( run_mounts($arguments)->@* ) ], [ sort @mounts ],
+      'the private launcher mounts only the read-only checkout and private scratch filesystems';
     ok !-e $injected, 'an environment value cannot add a host command';
 
-    my $checkout_archive = write_file( "$project/release candidate.tar.gz", "candidate\n" );
-    local $ENV{TEST_MUTATION_DISTRIBUTION} = $checkout_archive;
-    ( $launch_status, $arguments ) = run_in_project( 'sh', $launcher, qw(prove -l xt/install) )->@*;
-    is $launch_status, 0, 'the launcher accepts an absolute archive in the checkout';
-    like $arguments, qr{^distribution=/repo/release candidate[.]tar[.]gz$}m,
-      'a checkout archive resolves through the read-only checkout mount';
-    is run_mounts($arguments), bag {
-        item('--tmpfs=/work:exec,size=3g,uid=1000,gid=1000,mode=0755');
-        item('--tmpfs=/tmp:exec,size=512m,mode=1777');
-        item("--mount=type=bind,source=$project,target=/repo,readonly");
-        end;
-    }, 'a checkout archive needs no additional host mount';
+    for my $named ( 'relative candidate.tar.gz', map { "$_/named candidate.tar.gz" } $project, $scratch ) {
+        my $archive = write_file( $named =~ m{\A/} ? $named : "$project/$named", "candidate\n" );
+        my $mount   = "--mount=type=bind,source=$archive,target=/distribution.tar.gz,readonly";
+        local $ENV{TEST_MUTATION_DISTRIBUTION} = $named;
+        my ( $exit, $calls ) = run_in_project( 'sh', $launcher, qw(prove -l xt/install) )->@*;
+        is $exit, 0, "the launcher accepts the archive $named";
+        like $calls, qr{^distribution=/distribution[.]tar[.]gz$}m, 'the archive receives one fixed container path';
+        is [ sort( run_mounts($calls)->@* ) ], [ sort @mounts, $mount ], 'and it adds exactly one read-only file mount';
+    }
+    {
+        local $ENV{TEST_MUTATION_DISTRIBUTION} = 'missing candidate.tar.gz';
+        is run_in_project( 'sh', $launcher, qw(prove -l xt/install) ), [ 2, q{} ],
+          'a missing archive starts no container';
+    }
 
-    my $external_archive = write_file( "$scratch/external candidate.tar.gz", "candidate\n" );
-    local $ENV{TEST_MUTATION_DISTRIBUTION} = $external_archive;
-    ( $launch_status, $arguments ) = run_in_project( 'sh', $launcher, qw(prove -l xt/install) )->@*;
-    is $launch_status, 0, 'the launcher accepts an absolute archive outside the checkout';
-    like $arguments, qr{^distribution=/distribution[.]tar[.]gz$}m,
-      'an external archive receives one fixed container path';
-    is run_mounts($arguments), bag {
-        item('--tmpfs=/work:exec,size=3g,uid=1000,gid=1000,mode=0755');
-        item('--tmpfs=/tmp:exec,size=512m,mode=1777');
-        item("--mount=type=bind,source=$project,target=/repo,readonly");
-        item("--mount=type=bind,source=$external_archive,target=/distribution.tar.gz,readonly");
-        end;
-    }, 'an external archive adds exactly one read-only file mount';
-
-    delete local @ENV{ keys %forward };
+    delete local @ENV{ keys %forward, 'TEST_MUTATION_DISTRIBUTION' };
     ( $launch_status, $arguments ) = run_in_project( 'sh', $launcher, qw(prove -l xt/discovery) )->@*;
     is $launch_status, 0, 'the launcher also accepts absent optional controls';
     unlike $arguments, qr/^--env\n(?:DISCOVERY_|TEST_MUTATION_(?:DISTRIBUTION|REQUIRE))/m,
