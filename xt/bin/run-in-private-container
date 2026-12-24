@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
+umask 022
 
 if [ "$#" -eq 0 ]; then
 	echo 'The private campaign launcher needs a command.' >&2
@@ -36,12 +37,6 @@ if [ "${TEST_MUTATION_DISTRIBUTION+x}" = x ]; then
 	TEST_MUTATION_DISTRIBUTION=/distribution.tar.gz
 	export TEST_MUTATION_DISTRIBUTION
 fi
-common=$(git rev-parse --git-common-dir)
-case "${common}" in
-/*) ;;
-*) common=${root}/${common} ;;
-esac
-common=$(cd "${common}" && pwd -P)
 
 image=$(docker build --quiet --target campaign --file xt/realworld/Dockerfile .)
 case "${image}" in
@@ -53,6 +48,29 @@ case "${digest}" in
 *[!0123456789abcdef]*) exit 1 ;;
 *) ;;
 esac
+
+scratch=$(mktemp -d)
+created=
+discard() {
+	rm -rf -- "${scratch}"
+	for container in ${created}; do
+		docker rm --force --volumes "${container}" >/dev/null
+	done
+}
+trap discard EXIT
+trap 'exit 1' HUP INT TERM
+
+copy=${scratch}/repo
+git clone --quiet --no-local --depth 1 --no-checkout --config core.fsmonitor=false "${root}" "${copy}"
+record_checkout() {
+	git --git-dir="${copy}/.git" --work-tree="${root}" "$@"
+}
+record_checkout read-tree HEAD
+record_checkout add --all
+record_checkout checkout-index --all --prefix="${copy}/"
+carrier=$(docker create --volume /repo "${image}")
+created=${carrier}
+docker cp --quiet "${copy}/." "${carrier}:/repo"
 
 run_private() {
 	set -- --entrypoint sh "${image}" -ec 'mkdir -p /work/home /work/tmp; git config --global --add safe.directory /repo; exec "$@"' sh "$@"
@@ -69,18 +87,20 @@ run_private() {
 		set -- --env TEST_MUTATION_DISTRIBUTION \
 			--mount "type=bind,source=${distribution},target=/distribution.tar.gz,readonly" "$@"
 	fi
-	if [ "${common}" != "${root}" ] && [ "${common#"${root}"/}" = "${common}" ]; then
-		set -- --mount "type=bind,source=${common},target=${common},readonly" "$@"
-	fi
-	exec docker run --init --rm --network=none --read-only --cap-drop=ALL \
+	campaign=$(docker create --init --rm --network=none --read-only --cap-drop=ALL \
 		--security-opt=no-new-privileges --user=1000:1000 \
 		--cpus=3 --memory=4g --memory-swap=4g --pids-limit=1024 \
 		--tmpfs /work:exec,size=3g,uid=1000,gid=1000,mode=0755 \
 		--tmpfs /tmp:exec,size=512m,mode=1777 \
-		--mount "type=bind,source=${root},target=/repo,readonly" \
+		--volumes-from "${carrier}:ro" \
 		--workdir /repo --env TEST_MUTATION_CAPTURE_ISOLATED=1 \
 		--env "HARNESS_PERL_SWITCHES=-Mlib=t/lib -MNoUncapturedWarnings -MNoVanishedSharedTemporaries -MNoLostWrappers" \
-		"$@"
+		"$@")
+	created="${carrier} ${campaign}"
+	docker rm "${carrier}" >/dev/null
+	rm -rf -- "${scratch}"
+	trap - EXIT HUP INT TERM
+	exec docker start --attach "${campaign}"
 }
 
 run_private "$@"

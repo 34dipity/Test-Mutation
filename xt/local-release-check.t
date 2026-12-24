@@ -98,8 +98,8 @@ sub run_mounts ($arguments) {
 }
 
 sub run_arguments ($arguments) {
-    my ($options) = $arguments =~ /^run\n(.*?)^sha256:[a-f0-9]{64}\n/ms;
-    die 'missing Docker run image' unless defined $options;
+    my ($options) = $arguments =~ /^(?:run|create)\n(--init\n.*?)^sha256:[a-f0-9]{64}\n/ms;
+    die 'missing the image of the container' unless defined $options;
     return $options;
 }
 
@@ -636,7 +636,26 @@ subtest 'the isolated Linux install uses bundled dependencies' => sub {
     like $installer, qr/\$installer, '--notest', '--from', \$mirror, '-L', \$prefix, \$archive/,
       'the clean installation skips upstream tests and reads dependencies from the selected source';
 };
-subtest 'the private campaign launcher forwards declared control environment' => sub {
+subtest 'the private campaign launcher hands over a copy of the checkout and the declared environment' => sub {
+    tool( 'docker', <<'SH' );
+printf '%s\n' "$@" >> "$CHECK_LOG"
+if [ "$1" = "${REFUSED_CALL:-}" ]; then exit 9; fi
+case "$1 $2" in
+    'build --quiet') printf 'sha256:%064d\n' 1 ;;
+    'create --volume') echo carrier ;;
+    'create --init') printf 'distribution=%s\n' "${TEST_MUTATION_DISTRIBUTION:-}" >> "$CHECK_LOG"; echo campaign ;;
+    'cp --quiet') if [ -n "${RECEIVED_COPY:-}" ]; then cp -R "$3" "$RECEIVED_COPY"; fi ;;
+    'rm '* | 'start --attach') ;;
+    *) exit 2 ;;
+esac
+SH
+    write_file( "$project/.gitignore", "/ignored\n" );
+    write_file( "$project/removed",    "tracked\n" );
+    system( @git, 'add',    '.gitignore', 'removed' ) == 0           or die 'stage the files of the copy';
+    system( @git, 'commit', '-qm',        'Files of the copy' ) == 0 or die 'commit the files of the copy';
+    unlink "$project/removed" or die "remove a tracked file: $!";
+    write_file( "$project/$_", "$_\n" ) for qw(source untracked ignored);
+
     my $launcher = Cwd::abs_path('xt/bin') . '/run-in-private-container';
     my $injected = "$scratch/injected";
     my %forward  = (
@@ -645,8 +664,20 @@ subtest 'the private campaign launcher forwards declared control environment' =>
         DISCOVERY_SEED        => '112358',
     );
     local @ENV{ keys %forward } = values %forward;
-    my ( $launch_status, $arguments ) = run_in_project( 'sh', $launcher, qw(prove -l xt/discovery) )->@*;
+    my $copy = "$scratch/received";
+    my ( $launch_status, $arguments ) =
+      run_in_project( 'env', "RECEIVED_COPY=$copy", 'sh', $launcher, qw(prove -l xt/discovery) )->@*;
     is $launch_status, 0, 'the launcher accepts declared control environment';
+    is [ $arguments =~ /^(build|create|cp|rm|start)$/mg ], [qw(build create cp create rm start)],
+      'the container starts after it holds the volume that a removed container filled';
+    my @received = map { -e "$copy/$_" ? Test::Mutation::Source::read_bytes("$copy/$_") : 'absent' }
+      qw(source untracked ignored removed);
+    is \@received, [ "source\n", "untracked\n", 'absent', 'absent' ],
+      'the copy holds each file that Git would record, with its uncommitted text';
+    is qx{git -C "$copy" rev-parse HEAD}, qx{git -C "$project" rev-parse HEAD}, 'the copy names the same commit';
+    my ($sent) = $arguments =~ m{^cp\n--quiet\n(/.+)/[.]\ncarrier:/repo$}m;
+    ok defined $sent && !-e $sent, 'the launcher removes the temporary directory that it copied';
+
     for my $name ( sort keys %forward ) {
         like $arguments,                  qr/^--env\n\Q$name\E$/m, "$name is copied by name";
         unlike run_arguments($arguments), qr/\Q$forward{$name}\E/, "$name is not expanded into an argument";
@@ -654,10 +685,10 @@ subtest 'the private campaign launcher forwards declared control environment' =>
     my @mounts = (
         '--tmpfs=/work:exec,size=3g,uid=1000,gid=1000,mode=0755',
         '--tmpfs=/tmp:exec,size=512m,mode=1777',
-        "--mount=type=bind,source=$project,target=/repo,readonly",
+        '--volumes-from=carrier:ro',
     );
     is [ sort( run_mounts($arguments)->@* ) ], [ sort @mounts ],
-      'the private launcher mounts only the read-only checkout and private scratch filesystems';
+      'the container mounts only the read-only copy and private scratch filesystems';
     ok !-e $injected, 'an environment value cannot add a host command';
 
     for my $named ( 'relative candidate.tar.gz', map { "$_/named candidate.tar.gz" } $project, $scratch ) {
@@ -673,6 +704,13 @@ subtest 'the private campaign launcher forwards declared control environment' =>
         local $ENV{TEST_MUTATION_DISTRIBUTION} = 'missing candidate.tar.gz';
         is run_in_project( 'sh', $launcher, qw(prove -l xt/install) ), [ 2, q{} ],
           'a missing archive starts no container';
+    }
+    {
+        local $ENV{REFUSED_CALL} = 'cp';
+        my ( $exit, $calls ) = run_in_project( 'sh', $launcher, qw(prove -l xt/discovery) )->@*;
+        isnt $exit, 0, 'the launcher rejects a failed copy';
+        like $calls, qr{/repo\nrm\n--force\n--volumes\ncarrier\n\z},
+          'and it removes the volume and starts no container';
     }
 
     delete local @ENV{ keys %forward, 'TEST_MUTATION_DISTRIBUTION' };
