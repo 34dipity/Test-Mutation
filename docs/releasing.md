@@ -69,6 +69,7 @@ A mutant without a match takes the suggestion of the same ID.
 
 The recording task sets the `release/local` commit status using your GitHub CLI account.
 It runs only on macOS, because the gate installs the archive on its own host.
+It refuses a candidate whose `Makefile.PL` names another repository, because CPAN keeps the metadata of a release.
 GitHub verifies that the repository account recorded the status.
 The hosted release gate requires the recorded status, builds the archive, compares every file in it with the candidate commit, and installs it on Linux.
 The comparison applies the packing rules of `main`, so it can refuse a candidate from before a change of those rules.
@@ -88,6 +89,7 @@ For PAUSE it passes the token to a called workflow, as the publication does.
 The called workflow compiles the release commands of the publication.
 It then checks token delivery, local token format, the public `YASUNOBU` account, and indexing permissions for `Test::Mutation`.
 PAUSE authenticates the token only during submission.
+Both jobs run under the condition of the publication, so a skipped job shows that GitHub would skip the publication too.
 
 ## Renew credentials
 

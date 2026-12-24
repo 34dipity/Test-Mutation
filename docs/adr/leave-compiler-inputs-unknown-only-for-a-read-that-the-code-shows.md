@@ -8,7 +8,7 @@ date: 2026-12-17
 ## Context
 
 Reuse, detector trials, and [shard merges](conclude-shard-observations-in-inventory-order.md) need identified compiler inputs.
-A version line leaves them unknown, and [issue 189](https://github.com/P4suta/Test-Mutation/issues/189) gives the counting method.
+A version line leaves them unknown, and [issue 189](https://github.com/34dipity/Test-Mutation/issues/189) gives the counting method.
 The run key binds the project, test libraries, and environment.
 
 ## Decision

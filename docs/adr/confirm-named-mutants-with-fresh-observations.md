@@ -7,7 +7,7 @@ date: 2026-11-25
 ## Context
 
 Developers use `Survived` to find a missing test and `Killed` to identify a test that detects the change.
-Two mutants of `CPAN-Audit` both passed and failed under serial `prove` runs with a passing unmodified test, as recorded in [issue #45](https://github.com/P4suta/Test-Mutation/issues/45).
+Two mutants of `CPAN-Audit` both passed and failed under serial `prove` runs with a passing unmodified test, as recorded in [issue #45](https://github.com/34dipity/Test-Mutation/issues/45).
 
 ## Decision
 
