@@ -110,7 +110,7 @@ sub analyze ($source) {
         return _problem( 'PPI cannot parse the file: ' . ( defined $reason ? $reason : 'unknown error' ) );
     }
     _split_subtractions($document);
-    _restore_evaluated_version_strings($document);
+    _resolve_version_strings($document);
     return _problem('PPI does not reproduce the file') if $document->serialize ne $copy;
 
     my $context = {
@@ -655,11 +655,15 @@ sub _split_subtractions ($document) {
     return;
 }
 
-sub _restore_evaluated_version_strings ($document) {
-    for my $word ( grep { $_->content =~ /\Av[0-9][0-9_]*\z/ } @{ $document->find('PPI::Token::Word') || [] } ) {
-        next if _is_data_word( $word, scalar $word->sprevious_sibling, scalar $word->snext_sibling );
-        $word->insert_before( PPI::Token::Number::Version->new( $word->content ) );
-        $word->delete;
+sub _resolve_version_strings ($document) {
+    my @tokens = grep { $_->content =~ /\Av[0-9][0-9_]*\z/ }
+      map { @{ $document->find($_) || [] } } qw(PPI::Token::Word PPI::Token::Number::Version);
+    my %declared = map { ( $_->content => 1 ) } grep { $_->parent->isa('PPI::Statement::Sub') } @tokens;
+    for my $token (@tokens) {
+        next if _is_data_word( $token, scalar $token->sprevious_sibling, scalar $token->snext_sibling );
+        my $reading = $declared{ $token->content } ? 'PPI::Token::Word' : 'PPI::Token::Number::Version';
+        $token->insert_before( $reading->new( $token->content ) );
+        $token->delete;
     }
     return;
 }

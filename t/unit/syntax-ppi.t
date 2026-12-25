@@ -346,6 +346,24 @@ PERL
     is $evaluated, 'A', 'Perl evaluates the version string of the second block';
 };
 
+sub v68 () { return 'called' }
+
+subtest 'a declared subroutine keeps its calls although its name reads as a version string' => sub {
+    my $code = <<'PERL';
+sub v65 { 1 }
+my @list = (v65(), v66, lc v65, $table{v65}, map { $_ } { v65 });
+PERL
+    is summary( $code, 'word' ), [ map { [ $_, 'call' ] } qw(v65 lc v65 map v65) ],
+      'each use of the subroutine is a call, and the key of the hash yields no site';
+    is [ map { $_->text } sites_of( $code, 'number' )->@* ], [qw(1 v66)],
+      'the body and the version string without a subroutine hold numbers';
+    my $called = do {
+        { 1 }
+        { v68 }
+    };
+    is $called, 'called', 'Perl calls the declared subroutine in the second block';
+};
+
 subtest 'excluded regions produce no sites' => sub {
     is analyze("use List::Util 1.45 qw(max);\nno warnings;\npackage Foo;\nour \$VERSION = '1.2' + 0;\n")->{sites},
       [], 'imports, pragmas, package declarations, and version assignments';
