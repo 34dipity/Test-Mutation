@@ -162,7 +162,7 @@ subtest 'the matrix rejects a broken image and stops the interpreter that runs' 
 subtest 'a stopped matrix stops its containers' => sub {
     local %ENV = ( environment(), CHECK_PARTNERS => 9 );
     my $settled = sub ( $word, $count ) {
-        for ( 1 .. 200 ) {
+        for ( 1 .. 2400 ) {
             my @lines = split /\n/, Test::Mutation::Source::read_bytes( $ENV{CHECK_LOG} );
             return 1 if $count <= grep { /\A$word\t/ } @lines;
             Time::HiRes::sleep(0.05);

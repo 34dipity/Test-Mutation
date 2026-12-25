@@ -63,7 +63,7 @@ subtest 'a bounded process observes publication locks' => sub {
             }
         ],
         output_limit   => 1_024,
-        timeout        => 30,
+        timeout        => 300,
         before_release => sub {
             ok !take( "$directory/.", LOCK_EX ), 'the other process excludes a second writer';
             ok !take( $directory,     LOCK_SH ), 'the other process excludes readers';

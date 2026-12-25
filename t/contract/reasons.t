@@ -109,15 +109,16 @@ is measured( project( 'lib/Small.pm' => $module, 't/small.t' => $test ) ),
 is of_status( measured( copy_of('equivalent') ), 'lib/Fold.pm', 'Ignored' ),
   [ 'Ignored same-code-as-mutant', 'Ignored same-code-as-original' ], 'the code of the original and of a mutant';
 
-# A test that waits for its time limit when the mutant is wrong, and one that waits before it loads the mutant.
-my $stuck = "use Test::More tests => 1;\nuse Small;\nmy \$next = Small::next_one(2);\n"
-  . "sleep 30 if \$next != 3;\nis \$next, 3, 'the next one';\n";
-is of_status(
-    measured( project( 'lib/Small.pm' => $module, 't/stuck.t' => $stuck ), timeout_factor => 4, timeout_floor => 0.5 ),
-    'lib/Small.pm',
-    'Timeout'
-  ),
-  ['Timeout time-limit'], 'a time limit after the load';
+subtest 'a test that waits after it loads the mutant exceeds its time limit' => sub {
+    my $stuck = "use Test::More tests => 1;\nuse Small;\nmy \$next = Small::next_one(2);\n"
+      . "sleep 3_600 if \$next != 3;\nis \$next, 3, 'the next one';\n";
+    my $reasons = measured(
+        project( 'lib/Small.pm' => $module, 't/stuck.t' => $stuck ),
+        timeout_factor => 4,
+        timeout_floor  => 0.5
+    );
+    is of_status( $reasons, 'lib/Small.pm', 'Timeout' ), ['Timeout time-limit'], 'a time limit after the load';
+};
 
 # A test that prints without end when the mutant is wrong, which the pool ends at the output limit of the run.
 my $flood = "use Small;\nmy \$next = Small::next_one(2);\ndefined \$next or die \"no value\\n\";\n"
@@ -143,14 +144,19 @@ my $flood = "use Small;\nmy \$next = Small::next_one(2);\ndefined \$next or die 
     is of_status( measured( project( 'lib/Small.pm' => $module, 't/flood.t' => $flood ) ), 'lib/Small.pm', 'Timeout' ),
       ['Timeout output-limit'], 'an output limit after the load';
 }
-my $slow =
-    "use Test::More tests => 1;\n"
-  . q{BEGIN { sleep 30 if $ENV{"TEST_MUTATION_SPEC_G$ENV{TEST_MUTATION_GENERATION}"} =~ m{/mutants/} }} . "\n"
-  . "use Small;\nis Small::next_one(2), 3, 'the next one';\n";
-is of_status(
-    measured( project( 'lib/Small.pm' => $module, 't/slow.t' => $slow ), timeout_factor => 4, timeout_floor => 1 ),
-    'lib/Small.pm', 'NoVerdict' ),
-  ['NoVerdict unstable-test'], 'a time limit before the load';
+
+subtest 'a test that waits before it loads the mutant exceeds its time limit' => sub {
+    my $slow =
+        "use Test::More tests => 1;\n"
+      . q{BEGIN { sleep 3_600 if $ENV{"TEST_MUTATION_SPEC_G$ENV{TEST_MUTATION_GENERATION}"} =~ m{/mutants/} }} . "\n"
+      . "use Small;\nis Small::next_one(2), 3, 'the next one';\n";
+    my $reasons = measured(
+        project( 'lib/Small.pm' => $module, 't/slow.t' => $slow ),
+        timeout_factor => 4,
+        timeout_floor  => 1
+    );
+    is of_status( $reasons, 'lib/Small.pm', 'NoVerdict' ), ['NoVerdict unstable-test'], 'a time limit before the load';
+};
 
 # A mutant that dies while it compiles, a source that fails a syntax check of its own, and a test that loads around the hook.
 my $unresolved = project( Samples::incomplete_import()->%* );

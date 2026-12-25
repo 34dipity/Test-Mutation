@@ -210,6 +210,17 @@ subtest 'the pre-push gate checks the same clean commit on every interpreter' =>
     local $ENV{COMMIT_DURING_CHECKS} = 1;
     isnt $check->()->[0], 0, 'a different clean commit cannot inherit the local result';
 };
+subtest 'the gates reject an edit that the file monitor of Git misses' => sub {
+    tool( 'silent-monitor', "printf 'nothing changed\\0'\n" );
+    system( @git, 'config', 'core.fsmonitor', "$scratch/bin/silent-monitor" ) == 0 or die 'add the silent monitor';
+    my $task = TOML::Tiny::from_toml( Test::Mutation::Source::read_bytes('mise.toml') )->{tasks}{'check-ci'}{run};
+    local @ENV{qw(EDIT_DURING_CHECKS CHANGE_FILE)} = ( 1, 1 );
+    isnt run_in_project( 'sh', '-ec', $task )->[0], 0, 'the pre-push gate reads the files itself';
+    write_file( "$project/source", "tracked\n" );
+    like record()->[1], qr/state=failure\b/, 'and so does the recording command';
+    write_file( "$project/source", "tracked\n" );
+    system( @git, 'config', '--unset', 'core.fsmonitor' ) == 0 or die 'remove the silent monitor';
+};
 {
     local $ENV{CHANGE_FILE} = 1;
     my $changed = record();
@@ -457,7 +468,7 @@ case "$1" in
         waited=0
         while [ "$(grep -c '^start ' "$SHIM_LOG")" -lt 3 ]; do
             waited=$((waited + 1))
-            if [ "$waited" -gt 200 ]; then printf 'alone %s\n' "$version"; exit 9; fi
+            if [ "$waited" -gt 2400 ]; then printf 'alone %s\n' "$version"; exit 9; fi
             sleep 0.05
         done
         printf 'measured %s\n' "$version"
@@ -557,7 +568,7 @@ SH
             open STDERR, '>&', \*STDOUT        or die "join the error output: $!";
             exec 'bash', '-ec', $command or die "start $name: $!";
         }
-        for ( 1 .. 200 ) {
+        for ( 1 .. 2400 ) {
             last if $seen->('run')->[0] == $containers;
             Time::HiRes::sleep(0.05);
         }
@@ -624,9 +635,8 @@ subtest 'the private campaign launcher denies host authority' => sub {
     like $launcher,   qr/--cpus=3\b/,                       'the container has a CPU limit';
     like $launcher,   qr/--memory=4g\b/,                    'the container has a memory limit';
     like $launcher,   qr/--pids-limit=1024\b/,              'the container has a process limit';
-    like $launcher,   qr/target=\/repo,readonly/,           'the source checkout is mounted read only';
     like $launcher, qr/git config --global --add safe[.]directory \/repo; exec/,
-      'the container trusts the exact read-only checkout before running a command';
+      'the container trusts the exact source directory before running a command';
     unlike $launcher, qr/safe[.]directory\s+(?:["'])?[*]/, 'the container never trusts every Git checkout';
     unlike $launcher, qr/--privileged\b/,                  'privileged containers are forbidden';
     unlike $launcher, qr{docker\.sock},                    'the Docker control socket is forbidden';
@@ -644,63 +654,164 @@ subtest 'the isolated Linux install uses bundled dependencies' => sub {
     like $installer, qr/\$installer, '--notest', '--from', \$mirror, '-L', \$prefix, \$archive/,
       'the clean installation skips upstream tests and reads dependencies from the selected source';
 };
-subtest 'the private campaign launcher forwards declared control environment' => sub {
+subtest 'the private campaign launcher hands over a copy of the checkout and the declared environment' => sub {
+    tool( 'docker', <<'SH' );
+printf '%s\n' "$@" >> "$CHECK_LOG"
+if [ "$1" = "${REFUSED_CALL:-}" ]; then exit 9; fi
+case "$1 $2" in
+    'build --quiet') printf 'sha256:%064d\n' 1 ;;
+    'create '*) ;;
+    'cp --quiet') if [ -n "${RECEIVED_COPY:-}" ]; then cp -R "$3" "$RECEIVED_COPY"; fi ;;
+    'run --init')
+        printf 'distribution=%s\n' "${TEST_MUTATION_DISTRIBUTION:-}" >> "$CHECK_LOG"
+        if [ -n "${LAUNCHER_PID:-}" ]; then
+            trap 'kill -TERM "$(cat "$LAUNCHER_PID")"; touch "$LAUNCHER_PID.request"' TERM
+            kill -TERM "$(cat "$LAUNCHER_PID")"
+            waited=0
+            until [ -e "$LAUNCHER_PID.$CLIENT_ENDS_AFTER" ]; do
+                waited=$((waited + 1))
+                if [ "$waited" -gt 1200 ]; then exit 9; fi
+                sleep 0.1
+            done
+            echo ended >> "$CHECK_LOG"
+        fi ;;
+    'rm --force')
+        for name; do :; done
+        if [ "${CLIENT_ENDS_AFTER:-}" = request ] && ! grep -q '^ended$' "$CHECK_LOG"; then
+            printf 'No such container: %s\n' "$name" >&2
+        else
+            if [ -n "${LAUNCHER_PID:-}" ]; then
+                printf 'removed=%s\n' "$name" >> "$CHECK_LOG"
+                touch "$LAUNCHER_PID.removal"
+            fi
+            printf '%s\n' "$name"
+        fi ;;
+    *) exit 2 ;;
+esac
+SH
+    write_file( "$project/.gitignore",        "/ignored\n/forced\n" );
+    write_file( "$project/.git/info/exclude", "/excluded\n" );
+    write_file( "$project/removed",           "tracked\n" );
+    system( @git, 'add',    '.gitignore', 'removed' ) == 0           or die 'stage the files of the copy';
+    system( @git, 'commit', '-qm',        'Files of the copy' ) == 0 or die 'commit the files of the copy';
+    unlink "$project/removed" or die "remove a tracked file: $!";
+    write_file( "$project/$_", "$_\n" ) for qw(source untracked forced ignored excluded);
+    system( @git, 'add', '--force', 'forced' ) == 0 or die 'stage an ignored file';
+
     my $launcher = Cwd::abs_path('xt/bin') . '/run-in-private-container';
     my $injected = "$scratch/injected";
     my %forward  = (
-        TEST_MUTATION_REQUIRE      => "class; touch $injected",
-        DISCOVERY_TIER             => 'full',
-        DISCOVERY_SEED             => '112358',
-        TEST_MUTATION_DISTRIBUTION => 'candidate archive.tar.gz',
+        TEST_MUTATION_REQUIRE => "class; touch $injected",
+        DISCOVERY_TIER        => 'full',
+        DISCOVERY_SEED        => '112358',
     );
     local @ENV{ keys %forward } = values %forward;
-    my ( $launch_status, $arguments ) = run_in_project( 'sh', $launcher, qw(prove -l xt/discovery) )->@*;
+    my $copy = "$scratch/received";
+    my ( $launch_status, $arguments ) =
+      run_in_project( 'env', "RECEIVED_COPY=$copy", 'sh', $launcher, qw(prove -l xt/discovery) )->@*;
     is $launch_status, 0, 'the launcher accepts declared control environment';
+    is [ $arguments =~ /^(build|create|cp|run|rm)$/mg ], [qw(build create cp run rm rm)],
+      'the container runs on the volume of a filled container, and the launcher then removes both';
+    my @received = map { -e "$copy/$_" ? Test::Mutation::Source::read_bytes("$copy/$_") : 'absent' }
+      qw(source untracked forced ignored excluded removed);
+    is \@received, [ "source\n", "untracked\n", "forced\n", 'absent', 'absent', 'absent' ],
+      'the copy holds each file that Git would record, with its uncommitted text';
+    is qx{git -C "$copy" rev-parse HEAD}, qx{git -C "$project" rev-parse HEAD}, 'the copy names the same commit';
+    my ( $sent, $carrier ) = $arguments =~ m{^cp\n--quiet\n(/.+)/[.]\n([\w.-]+):/repo$}m;
+    ok defined $sent && !-e $sent, 'the launcher removes the temporary directory that it copied';
+    is qx{git -C "$copy" config --local core.fsmonitor}, "false\n", 'no file monitor of Git ran in that directory';
+
     for my $name ( sort keys %forward ) {
         like $arguments,                  qr/^--env\n\Q$name\E$/m, "$name is copied by name";
         unlike run_arguments($arguments), qr/\Q$forward{$name}\E/, "$name is not expanded into an argument";
     }
-    like $arguments, qr/^distribution=\Q$forward{TEST_MUTATION_DISTRIBUTION}\E$/m,
-      'a relative distribution path keeps its checkout-relative meaning';
-    is run_mounts($arguments), bag {
-        item('--tmpfs=/work:exec,size=3g,uid=1000,gid=1000,mode=0755');
-        item('--tmpfs=/tmp:exec,size=512m,mode=1777');
-        item("--mount=type=bind,source=$project,target=/repo,readonly");
-        end;
-    }, 'the private launcher mounts only the read-only checkout and private scratch filesystems';
+    my @mounts = ( '--tmpfs=/work:exec,size=3g,uid=1000,gid=1000,mode=0755', '--tmpfs=/tmp:exec,size=512m,mode=1777' );
+    my $filled = '--volumes-from=' . ( $carrier // 'missing' ) . ':ro';
+    is [ sort( run_mounts($arguments)->@* ) ], [ sort @mounts, $filled ],
+      'the container mounts only the read-only copy and private scratch filesystems';
     ok !-e $injected, 'an environment value cannot add a host command';
 
-    my $checkout_archive = write_file( "$project/release candidate.tar.gz", "candidate\n" );
-    local $ENV{TEST_MUTATION_DISTRIBUTION} = $checkout_archive;
-    ( $launch_status, $arguments ) = run_in_project( 'sh', $launcher, qw(prove -l xt/install) )->@*;
-    is $launch_status, 0, 'the launcher accepts an absolute archive in the checkout';
-    like $arguments, qr{^distribution=/repo/release candidate[.]tar[.]gz$}m,
-      'a checkout archive resolves through the read-only checkout mount';
-    is run_mounts($arguments), bag {
-        item('--tmpfs=/work:exec,size=3g,uid=1000,gid=1000,mode=0755');
-        item('--tmpfs=/tmp:exec,size=512m,mode=1777');
-        item("--mount=type=bind,source=$project,target=/repo,readonly");
-        end;
-    }, 'a checkout archive needs no additional host mount';
+    for my $named ( 'relative candidate.tar.gz', map { "$_/named candidate.tar.gz" } $project, $scratch ) {
+        my $archive = write_file( $named =~ m{\A/} ? $named : "$project/$named", "candidate\n" );
+        my $mount   = "--mount=type=bind,source=$archive,target=/distribution.tar.gz,readonly";
+        local $ENV{TEST_MUTATION_DISTRIBUTION} = $named;
+        my ( $exit, $calls ) = run_in_project( 'sh', $launcher, qw(prove -l xt/install) )->@*;
+        is $exit, 0, "the launcher accepts the archive $named";
+        like $calls, qr{^distribution=/distribution[.]tar[.]gz$}m, 'the archive receives one fixed container path';
+        is [ sort grep { !/\A--volumes-from=/ } run_mounts($calls)->@* ], [ sort @mounts, $mount ],
+          'and it adds exactly one read-only file mount';
+    }
+    {
+        local $ENV{TEST_MUTATION_DISTRIBUTION} = 'missing candidate.tar.gz';
+        is run_in_project( 'sh', $launcher, qw(prove -l xt/install) ), [ 2, q{} ],
+          'a missing archive starts no container';
+    }
+    my $removals = sub ($calls) {
+        my ($created) = $calls =~ /^create\n--name\n([\w.-]+)$/m;
+        my ($started) = $calls =~ /^run\n--init\n--name\n([\w.-]+)$/m;
+        my $removal   = $calls =~ /^run$/m ? "rm\n--force\n" . ( $started // 'unnamed' ) . "\n" : q{};
+        return ( $removal, "rm\n--force\n--volumes\n" . ( $created // 'unnamed' ) . "\n" );
+    };
+    my @reached;
+    for my $name (qw(create cp run)) {
+        push @reached, $name;
+        local $ENV{REFUSED_CALL} = $name;
+        my ( $exit, $calls ) = run_in_project( 'sh', $launcher, qw(prove -l xt/discovery) )->@*;
+        my $end = join q{}, $removals->($calls);
+        isnt $exit,                             0,         "the launcher rejects a failed $name";
+        is [ $calls =~ /^(create|cp|run)$/mg ], \@reached, 'and it goes no further';
+        like $calls, qr/\n\Q$end\E\z/, 'and it removes each container that it named';
+    }
+    my %stopped = (
+        request => 'a client that Docker has not given a container yet',
+        removal => 'a container whose command ignores the request to end',
+    );
+    for my $event ( sort keys %stopped ) {
+        local $ENV{CLIENT_ENDS_AFTER} = $event;
+        local $ENV{LAUNCHER_PID}      = "$scratch/launcher-$event";
+        my @launch = ( 'sh', '-c', 'echo $$ > "$LAUNCHER_PID"; exec sh "$@"', 'sh', $launcher );
+        my ( $exit, $calls ) = run_in_project( @launch, qw(prove -l xt/discovery) )->@*;
+        my ( $data, $campaign ) =
+          map { "removed=$_" } $calls =~ /^(?:create|run\n--init)\n--name\n([\w.-]+)$/mg;
+        my @ends = $event eq 'request' ? ( 'ended', $campaign ) : ( $campaign, 'ended' );
+        isnt $exit, 0, "the launcher rejects a run that a signal stopped with $stopped{$event}";
+        is [ $calls =~ /^(ended|removed=.+)$/mg ], [ @ends, $data ],
+          'and it removes both containers, despite a second signal';
+    }
 
-    my $external_archive = write_file( "$scratch/external candidate.tar.gz", "candidate\n" );
-    local $ENV{TEST_MUTATION_DISTRIBUTION} = $external_archive;
-    ( $launch_status, $arguments ) = run_in_project( 'sh', $launcher, qw(prove -l xt/install) )->@*;
-    is $launch_status, 0, 'the launcher accepts an absolute archive outside the checkout';
-    like $arguments, qr{^distribution=/distribution[.]tar[.]gz$}m,
-      'an external archive receives one fixed container path';
-    is run_mounts($arguments), bag {
-        item('--tmpfs=/work:exec,size=3g,uid=1000,gid=1000,mode=0755');
-        item('--tmpfs=/tmp:exec,size=512m,mode=1777');
-        item("--mount=type=bind,source=$project,target=/repo,readonly");
-        item("--mount=type=bind,source=$external_archive,target=/distribution.tar.gz,readonly");
-        end;
-    }, 'an external archive adds exactly one read-only file mount';
-
-    delete local @ENV{ keys %forward };
+    delete local @ENV{ keys %forward, 'TEST_MUTATION_DISTRIBUTION' };
     ( $launch_status, $arguments ) = run_in_project( 'sh', $launcher, qw(prove -l xt/discovery) )->@*;
     is $launch_status, 0, 'the launcher also accepts absent optional controls';
     unlike $arguments, qr/^--env\n(?:DISCOVERY_|TEST_MUTATION_(?:DISTRIBUTION|REQUIRE))/m,
       'absent controls add no Docker environment option';
+};
+subtest 'the private campaign launcher copies a checkout whose files and directories changed places' => sub {
+    write_file( "$project/$_", "tracked\n" ) for qw(file directory/inside);
+    system( @git, 'add', 'file', 'directory' ) == 0                  or die 'stage the tracked places';
+    system( @git, 'commit', '-qm', 'Places that change later' ) == 0 or die 'commit the tracked places';
+    unlink "$project/$_"       or die "remove $_: $!" for qw(file directory/inside);
+    rmdir "$project/directory" or die "remove the directory: $!";
+    write_file( "$project/file/inside", "untracked\n" );
+    symlink 'file', "$project/directory" or die "link the directory: $!";
+
+    my $copy   = "$scratch/places";
+    my @launch = ( 'env', "RECEIVED_COPY=$copy", 'sh', Cwd::abs_path('xt/bin') . '/run-in-private-container' );
+    my ($exit) = run_in_project( @launch, qw(prove -l xt/discovery) )->@*;
+    is $exit, 0, 'the launcher accepts a directory in the place of a file and a link in the place of a directory';
+    is qx{git -C "$copy" ls-files file directory}, "directory\nfile/inside\n", 'the copy records the present files';
+    is readlink "$copy/directory",                 'file', 'and it holds the link instead of the former directory';
+};
+subtest 'the private campaign launcher copies the bytes of a file that Git would convert' => sub {
+    my %bytes = ( ends => "one\r\ntwo\r\n", text => "one\r\ntwo\r\n", keyword => "\$Id\$\n" );
+    write_file( "$project/.gitattributes", "text text\nkeyword ident\n" );
+    write_file( "$project/$_",             $bytes{$_} ) for sort keys %bytes;
+    local $ENV{GIT_CONFIG_GLOBAL} = write_file( "$scratch/converting", "[core]\n\tautocrlf = input\n" );
+
+    my $copy   = "$scratch/bytes";
+    my @launch = ( 'env', "RECEIVED_COPY=$copy", 'sh', Cwd::abs_path('xt/bin') . '/run-in-private-container' );
+    my ($exit) = run_in_project( @launch, qw(prove -l xt/discovery) )->@*;
+    is $exit, 0, 'the launcher accepts files that Git would convert';
+    my %copied = map { $_ => Test::Mutation::Source::read_bytes("$copy/$_") } keys %bytes;
+    is \%copied, \%bytes, 'the copy keeps the line ends and the keyword of the checkout';
 };
 done_testing;

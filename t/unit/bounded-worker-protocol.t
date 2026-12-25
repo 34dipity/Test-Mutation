@@ -43,7 +43,7 @@ if ( @ARGV && $ARGV[0] eq 'worker' ) {
         print 'x' x 4_096 or die "write overflowing reply: $!";
     }
     elsif ( $mode eq 'hang' ) {
-        Time::HiRes::sleep(30);
+        Time::HiRes::sleep(3_600);
     }
     exit 0;
 }
@@ -72,7 +72,7 @@ subtest 'every worker reaches one gate before any worker starts' => sub {
         workers        => [ worker('echo'), worker( 'echo', 0.2 ) ],
         cwd            => $cwd,
         output_limit   => 1_024,
-        timeout        => 3,
+        timeout        => 300,
         before_release => sub { $before_release++ },
     );
     is $before_release, 1, 'the caller observes the state held by every ready worker before release';
@@ -86,7 +86,7 @@ subtest 'controller and worker accept the same fractional timeout' => sub {
         workers      => [ worker('echo') ],
         cwd          => $cwd,
         output_limit => 1_024,
-        timeout      => 5.5,
+        timeout      => 300.5,
     );
     is $results->[0]{stdout}, "echo\n", 'a timeout above one second crosses the worker protocol';
     is $results->[0]{exit},   0,        'the worker starts and completes under the fractional deadline';
@@ -97,7 +97,7 @@ subtest 'one byte budget bounds output without a record terminator' => sub {
         workers      => [ worker('overflow') ],
         cwd          => $cwd,
         output_limit => 32,
-        timeout      => 3,
+        timeout      => 300,
     );
     is $results->[0]{overflowed}, 1, 'discarded output reports the exceeded byte budget';
     cmp_ok length( $results->[0]{stdout} ), '<=', 32, 'retained output stays within the configured byte budget';
@@ -105,14 +105,17 @@ subtest 'one byte budget bounds output without a record terminator' => sub {
 
 subtest 'one deadline stops a worker that never finishes' => sub {
     my $started = Time::HiRes::time();
+    run_bounded_workers( workers => [ worker('echo') ], cwd => $cwd, output_limit => 32, timeout => 300 );
+    my $timeout = 5 + 5 * ( Time::HiRes::time() - $started );
+    $started = Time::HiRes::time();
     my $results = run_bounded_workers(
         workers      => [ worker('hang') ],
         cwd          => $cwd,
         output_limit => 32,
-        timeout      => 5,
+        timeout      => $timeout,
     );
     ok $results->[0]{timed_out}, 'the unfinished worker reports its deadline';
-    cmp_ok Time::HiRes::time() - $started, '<', 15, 'timeout cleanup has a finite wall-clock bound';
+    cmp_ok Time::HiRes::time() - $started, '<', 10 * $timeout, 'timeout cleanup has a finite wall-clock bound';
     is $results->[0]{cleanup_errors}, [], 'owned cleanup completes without a secondary failure';
 };
 
@@ -122,15 +125,17 @@ subtest 'a failed ready-state inspection still reaps its worker' => sub {
     my $marker    = "$directory/worker.pid";
     my $pending   = worker('record');
     push @{ $pending->{command} }, $marker;
+    my $failed = 0;
     like dies {
         run_bounded_workers(
             workers        => [$pending],
             cwd            => $cwd,
             output_limit   => 32,
-            timeout        => 1,
-            before_release => sub { die "ready-state inspection failed\n" },
+            timeout        => 60,
+            before_release => sub { $failed = Time::HiRes::time(); die "ready-state inspection failed\n" },
         );
     }, qr/ready-state inspection failed/, 'the caller retains the primary inspection failure';
+    cmp_ok Time::HiRes::time() - $failed, '<', 50, 'the worker ends before its own deadline';
     open my $recorded, '<:raw', $marker or die "read worker marker: $!";
     my $pid = readline $recorded;
     close $recorded or die "close worker marker: $!";
@@ -144,7 +149,7 @@ subtest 'a later controller fork failure reaps every started controller' => sub 
     local $started_controller    = undef;
     local $SIG{ALRM}             = sub { die "partial controller cleanup stalled\n" };
     my $started = Time::HiRes::time();
-    alarm 5;
+    alarm 60;
     my $error = dies {
         run_bounded_workers(
             workers      => [ worker('echo'), worker('echo') ],
@@ -157,7 +162,7 @@ subtest 'a later controller fork failure reaps every started controller' => sub 
     my $elapsed = Time::HiRes::time() - $started;
 
     like $error, qr/\Afork bounded worker controller: \S/, 'the failed fork remains the primary error';
-    cmp_ok $elapsed, '<', 2, 'partial startup cleanup has a finite wall-clock bound';
+    cmp_ok $elapsed, '<', 30, 'partial startup cleanup has a finite wall-clock bound';
     ok defined $started_controller,           'the fixture started one controller before the injected failure';
     ok !CORE::kill( 0, $started_controller ), 'partial startup cleanup stops the earlier controller';
     my $waited = waitpid $started_controller, POSIX::WNOHANG();

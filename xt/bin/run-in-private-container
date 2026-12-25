@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
+umask 022
 
 if [ "$#" -eq 0 ]; then
 	echo 'The private campaign launcher needs a command.' >&2
@@ -16,41 +17,26 @@ esac
 
 root=$(git rev-parse --show-toplevel)
 cd "${root}"
-distribution_mount=
+distribution=
 if [ "${TEST_MUTATION_DISTRIBUTION+x}" = x ]; then
 	case "${TEST_MUTATION_DISTRIBUTION}" in
-	"${root}"/*)
-		if [ ! -f "${TEST_MUTATION_DISTRIBUTION}" ]; then
-			echo 'The selected distribution is not a regular file.' >&2
-			exit 2
-		fi
-		TEST_MUTATION_DISTRIBUTION=/repo/${TEST_MUTATION_DISTRIBUTION#"${root}"/}
-		;;
-	/*)
-		if [ ! -f "${TEST_MUTATION_DISTRIBUTION}" ]; then
-			echo 'The selected distribution is not a regular file.' >&2
-			exit 2
-		fi
-		case "${TEST_MUTATION_DISTRIBUTION}" in
-		*,*)
-			echo 'The selected distribution path contains an unsupported comma.' >&2
-			exit 2
-			;;
-		*) ;;
-		esac
-		distribution_mount=${TEST_MUTATION_DISTRIBUTION}
-		TEST_MUTATION_DISTRIBUTION=/distribution.tar.gz
+	/*) distribution=${TEST_MUTATION_DISTRIBUTION} ;;
+	*) distribution=${root}/${TEST_MUTATION_DISTRIBUTION} ;;
+	esac
+	if [ ! -f "${distribution}" ]; then
+		echo 'The selected distribution is not a regular file.' >&2
+		exit 2
+	fi
+	case "${distribution}" in
+	*,*)
+		echo 'The selected distribution path contains an unsupported comma.' >&2
+		exit 2
 		;;
 	*) ;;
 	esac
+	TEST_MUTATION_DISTRIBUTION=/distribution.tar.gz
 	export TEST_MUTATION_DISTRIBUTION
 fi
-common=$(git rev-parse --git-common-dir)
-case "${common}" in
-/*) ;;
-*) common=${root}/${common} ;;
-esac
-common=$(cd "${common}" && pwd -P)
 
 image=$(docker build --quiet --target campaign --file xt/realworld/Dockerfile .)
 case "${image}" in
@@ -63,6 +49,50 @@ case "${digest}" in
 *) ;;
 esac
 
+scratch=$(mktemp -d)
+carrier=
+runner=
+campaign=
+remove_runner() {
+	if [ -n "${runner}" ]; then
+		removed=$(docker rm --force "${runner}") || :
+		test -z "${removed}" || runner=
+	fi
+}
+finish() {
+	trap '' HUP INT TERM
+	if [ -n "${campaign}" ]; then
+		kill -TERM "${campaign}" || :
+		remove_runner
+		wait "${campaign}" || :
+	fi
+	rm -rf -- "${scratch}"
+	remove_runner
+	if [ -n "${carrier}" ]; then
+		docker rm --force --volumes "${carrier}" >/dev/null || :
+	fi
+}
+trap finish EXIT
+trap 'exit 1' HUP INT TERM
+
+copy=${scratch}/repo
+git clone --quiet --no-local --depth 1 --no-checkout --config core.fsmonitor=false "${root}" "${copy}"
+mkdir -p "${copy}/.git/info"
+echo '* -text -ident -filter -working-tree-encoding' >"${copy}/.git/info/attributes"
+record_checkout() {
+	git --git-dir="${copy}/.git" --work-tree="${root}" "$@"
+}
+git -c core.fsmonitor=false ls-files -z --stage >"${scratch}/tracked"
+git -c core.fsmonitor=false ls-files -z --others --exclude-standard >"${scratch}/untracked"
+record_checkout update-index -z --index-info <"${scratch}/tracked"
+record_checkout add --update
+record_checkout update-index -z --add --stdin <"${scratch}/untracked"
+record_checkout checkout-index --all --prefix="${copy}/"
+carrier=test-mutation-copy-${scratch##*/}
+docker create --name "${carrier}" --volume /repo "${image}" >/dev/null
+docker cp --quiet "${copy}/." "${carrier}:/repo"
+rm -rf -- "${scratch}"
+
 run_private() {
 	set -- --entrypoint sh "${image}" -ec 'mkdir -p /work/home /work/tmp; git config --global --add safe.directory /repo; exec "$@"' sh "$@"
 	if [ "${TEST_MUTATION_REQUIRE+x}" = x ]; then
@@ -74,24 +104,29 @@ run_private() {
 	if [ "${DISCOVERY_SEED+x}" = x ]; then
 		set -- --env DISCOVERY_SEED "$@"
 	fi
-	if [ "${TEST_MUTATION_DISTRIBUTION+x}" = x ]; then
-		set -- --env TEST_MUTATION_DISTRIBUTION "$@"
+	if [ -n "${distribution}" ]; then
+		set -- --env TEST_MUTATION_DISTRIBUTION \
+			--mount "type=bind,source=${distribution},target=/distribution.tar.gz,readonly" "$@"
 	fi
-	if [ -n "${distribution_mount}" ]; then
-		set -- --mount "type=bind,source=${distribution_mount},target=/distribution.tar.gz,readonly" "$@"
-	fi
-	if [ "${common}" != "${root}" ] && [ "${common#"${root}"/}" = "${common}" ]; then
-		set -- --mount "type=bind,source=${common},target=${common},readonly" "$@"
-	fi
-	exec docker run --init --rm --network=none --read-only --cap-drop=ALL \
+	runner=test-mutation-run-${scratch##*/}
+	stopped=
+	trap 'stopped=1' HUP INT TERM
+	docker run --init --name "${runner}" --network=none --read-only --cap-drop=ALL \
 		--security-opt=no-new-privileges --user=1000:1000 \
 		--cpus=3 --memory=4g --memory-swap=4g --pids-limit=1024 \
 		--tmpfs /work:exec,size=3g,uid=1000,gid=1000,mode=0755 \
 		--tmpfs /tmp:exec,size=512m,mode=1777 \
-		--mount "type=bind,source=${root},target=/repo,readonly" \
+		--volumes-from "${carrier}:ro" \
 		--workdir /repo --env TEST_MUTATION_CAPTURE_ISOLATED=1 \
 		--env "HARNESS_PERL_SWITCHES=-Mlib=t/lib -MNoUncapturedWarnings -MNoVanishedSharedTemporaries -MNoLostWrappers" \
-		"$@"
+		"$@" &
+	campaign=$!
+	trap 'exit 1' HUP INT TERM
+	test -z "${stopped}"
+	status=0
+	wait "${campaign}" || status=$?
+	campaign=
+	return "${status}"
 }
 
 run_private "$@"
