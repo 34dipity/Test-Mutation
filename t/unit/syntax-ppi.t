@@ -321,6 +321,31 @@ PERL
       [ { computed => 1 } ], 'Perl evaluates the hash constructor after the map block';
 };
 
+subtest 'a version string in braces after a block remains a literal when the parser reads a word' => sub {
+    my $code = <<'PERL';
+my @list = (v1 => $table{v2}, $object->v3, rev4(), v5a(), map { $_ } { v6 });
+{ 7 } { v8_9 }
+PERL
+    my $parse = PPI::Document->can('new');
+    no warnings 'redefine';
+    local *PPI::Document::new = sub (@arguments) {
+        my $document = $parse->(@arguments);
+        bless $_, 'PPI::Token::Word' for @{ $document->find('PPI::Token::Number::Version') || [] };
+        return $document;
+    };
+    is [ map { $_->text } sites_of( $code, 'number' )->@* ], [qw(v6 7 v8_9)],
+      'the hash constructor and the second block hold numbers';
+    is [ map { $_->text } sites_of( $code, 'word' )->@* ], [qw(rev4 v5a map)],
+      'names of keys and methods yield no site, and other calls keep their words';
+    is [ map { $_->kind } analyze("{ 1 } { v2 }\n")->{sites}->@* ], [qw(number number)],
+      'a lone literal is no statement that a mutant can remove';
+    my $evaluated = do {
+        { 1 }
+        { v65 }
+    };
+    is $evaluated, 'A', 'Perl evaluates the version string of the second block';
+};
+
 subtest 'excluded regions produce no sites' => sub {
     is analyze("use List::Util 1.45 qw(max);\nno warnings;\npackage Foo;\nour \$VERSION = '1.2' + 0;\n")->{sites},
       [], 'imports, pragmas, package declarations, and version assignments';
