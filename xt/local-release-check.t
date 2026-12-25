@@ -754,4 +754,20 @@ SH
     unlike $arguments, qr/^--env\n(?:DISCOVERY_|TEST_MUTATION_(?:DISTRIBUTION|REQUIRE))/m,
       'absent controls add no Docker environment option';
 };
+subtest 'the private campaign launcher copies a checkout whose files and directories changed places' => sub {
+    write_file( "$project/$_", "tracked\n" ) for qw(file directory/inside);
+    system( @git, 'add', 'file', 'directory' ) == 0                  or die 'stage the tracked places';
+    system( @git, 'commit', '-qm', 'Places that change later' ) == 0 or die 'commit the tracked places';
+    unlink "$project/$_"       or die "remove $_: $!" for qw(file directory/inside);
+    rmdir "$project/directory" or die "remove the directory: $!";
+    write_file( "$project/file/inside", "untracked\n" );
+    symlink 'file', "$project/directory" or die "link the directory: $!";
+
+    my $copy   = "$scratch/places";
+    my @launch = ( 'env', "RECEIVED_COPY=$copy", 'sh', Cwd::abs_path('xt/bin') . '/run-in-private-container' );
+    my ($exit) = run_in_project( @launch, qw(prove -l xt/discovery) )->@*;
+    is $exit, 0, 'the launcher accepts a directory in the place of a file and a link in the place of a directory';
+    is qx{git -C "$copy" ls-files file directory}, "directory\nfile/inside\n", 'the copy records the present files';
+    is readlink "$copy/directory",                 'file', 'and it holds the link instead of the former directory';
+};
 done_testing;
