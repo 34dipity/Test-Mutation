@@ -58,7 +58,7 @@ PERL
 }
 
 subtest 'the helper rejects a process that runs without Devel::Cover' => sub {
-    my $pid = IPC::Open3::open3( my $input, my $output, undef, $^X, "-I$tools", '-MCoverageAtExit=t/e2e', '-e', '1' );
+    my $pid = IPC::Open3::open3( my $input, my $output, undef, $^X, "-I$tools", '-MCoverageAtExit', '-e', '1' );
     close $input or die "close the input of the child: $!";
     my $message = do { local $/ = undef; <$output> };
     waitpid( $pid, 0 ) == $pid or die "wait for the child: $!";
