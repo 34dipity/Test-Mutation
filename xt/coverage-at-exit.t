@@ -45,7 +45,7 @@ PERL
     die "fork: $!" unless defined $pid;
     if ( !$pid ) {
         chdir $scratch or POSIX::_exit(126);
-        exec {$^X} $^X, '-MDevel::Cover', "-I$tools", '-MCoverageAtExit=t/e2e', "$directory/spawn.t"
+        exec {$^X} $^X, '-MDevel::Cover', "-I$tools", '-MCoverageAtExit=t/unit/spawn.t', "$directory/spawn.t"
           or POSIX::_exit(127);
     }
     waitpid $pid, 0;
@@ -58,7 +58,7 @@ PERL
 }
 
 subtest 'the helper rejects a process that runs without Devel::Cover' => sub {
-    my $pid = IPC::Open3::open3( my $input, my $output, undef, $^X, "-I$tools", '-MCoverageAtExit=t/e2e', '-e', '1' );
+    my $pid = IPC::Open3::open3( my $input, my $output, undef, $^X, "-I$tools", '-MCoverageAtExit', '-e', '1' );
     close $input or die "close the input of the child: $!";
     my $message = do { local $/ = undef; <$output> };
     waitpid( $pid, 0 ) == $pid or die "wait for the child: $!";
@@ -66,20 +66,28 @@ subtest 'the helper rejects a process that runs without Devel::Cover' => sub {
     like $message, qr/^load Devel::Cover before CoverageAtExit$/m, 'the failure names the missing instrumentation';
 };
 
-subtest 'a forked child skips its run before an exec only under a named directory' => sub {
-    is runs_from('t/e2e'),  1, 'a forked child of an end-to-end test writes no run before its exec';
-    is runs_from('t/unit'), 2, 'a forked child of another test still writes its run before its exec';
+subtest 'a forked child writes its run before an exec only in a named test' => sub {
+    is runs_from('t/unit'), 2, 'a forked child of the named test writes its run before its exec';
+    is runs_from('t/e2e'),  1, 'a forked child of another test writes no run before its exec';
 };
 
-subtest 'a forked child that exits writes its run under a named directory' => sub {
-    is runs_from( 't/e2e', 'exit' ), 2, 'a forked child of an end-to-end test keeps the run of its own exit';
+subtest 'a forked child that exits writes its run outside the named test' => sub {
+    is runs_from( 't/e2e', 'exit' ), 2, 'a forked child of another test keeps the run of its own exit';
+};
+
+subtest 'the coverage stage names a test that exists' => sub {
+    open my $stage, '<', 'xt/bin/measure-coverage' or die "read the coverage stage: $!";
+    my $source = do { local $/ = undef; <$stage> };
+    close $stage or die "close the coverage stage: $!";
+    my ($named) = $source =~ /-MCoverageAtExit=([^\s']+)/;
+    ok defined $named && -f $named, 'a renamed test cannot drop the lines before an exec unnoticed', $named;
 };
 
 subtest 'a process that the test starts keeps Devel::Cover without the module' => sub {
     my $scratch = File::Temp::tempdir( CLEANUP => 1 );
-    local $ENV{HARNESS_PERL_SWITCHES} = "-MDevel::Cover -Mlib=$tools -MCoverageAtExit=t/e2e";
+    local $ENV{HARNESS_PERL_SWITCHES} = "-MDevel::Cover -Mlib=$tools -MCoverageAtExit=t/unit/spawn.t";
     local $ENV{DEVEL_COVER_OPTIONS}   = "-db,$scratch/cover_db,-silent,1";
-    open my $child, '-|', $^X, '-MDevel::Cover', "-Mlib=$tools", '-MCoverageAtExit=t/e2e', '-e',
+    open my $child, '-|', $^X, '-MDevel::Cover', "-Mlib=$tools", '-MCoverageAtExit=t/unit/spawn.t', '-e',
       'print $ENV{HARNESS_PERL_SWITCHES}'
       or die "start the child: $!";
     my $inherited = do { local $/ = undef; <$child> };
