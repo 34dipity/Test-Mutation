@@ -694,8 +694,8 @@ SH
     my ( $launch_status, $arguments ) =
       run_in_project( 'env', "RECEIVED_COPY=$copy", 'sh', $launcher, qw(prove -l xt/discovery) )->@*;
     is $launch_status, 0, 'the launcher accepts declared control environment';
-    is [ $arguments =~ /^(build|create|cp|run|rm)$/mg ], [qw(build create cp run rm)],
-      'the container runs on the volume of a filled container, which the launcher then removes';
+    is [ $arguments =~ /^(build|create|cp|run|rm)$/mg ], [qw(build create cp run rm rm)],
+      'the container runs on the volume of a filled container, and the launcher then removes both';
     my @received = map { -e "$copy/$_" ? Test::Mutation::Source::read_bytes("$copy/$_") : 'absent' }
       qw(source untracked forced ignored excluded removed);
     is \@received, [ "source\n", "untracked\n", "forced\n", 'absent', 'absent', 'absent' ],
@@ -732,15 +732,19 @@ SH
     }
     my $removal = sub ($calls) {
         my ($created) = $calls =~ /^create\n--name\n([\w.-]+)$/m;
-        return "rm\n--force\n--volumes\n" . ( $created // 'unnamed' ) . "\n";
+        my ($started) = $calls =~ /^run\n--init\n--name\n([\w.-]+)$/m;
+        my $end       = "rm\n--force\n--volumes\n" . ( $created // 'unnamed' ) . "\n";
+        return $calls =~ /^run$/m ? "rm\n--force\n" . ( $started // 'unnamed' ) . "\n$end" : $end;
     };
-    for my $name (qw(create cp)) {
+    my @reached;
+    for my $name (qw(create cp run)) {
+        push @reached, $name;
         local $ENV{REFUSED_CALL} = $name;
         my ( $exit, $calls ) = run_in_project( 'sh', $launcher, qw(prove -l xt/discovery) )->@*;
         my $end = $removal->($calls);
-        isnt $exit, 0, "the launcher rejects a failed $name";
-        like $calls,   qr/\n\Q$end\E\z/, 'and it removes the volume';
-        unlike $calls, qr/^run$/m,       'and it starts no container';
+        isnt $exit,                             0,         "the launcher rejects a failed $name";
+        is [ $calls =~ /^(create|cp|run)$/mg ], \@reached, 'and it goes no further';
+        like $calls, qr/\n\Q$end\E\z/, 'and it removes each container that it named';
     }
     {
         local $ENV{LAUNCHER_PID} = "$scratch/launcher";

@@ -51,6 +51,7 @@ esac
 
 scratch=$(mktemp -d)
 carrier=
+runner=
 campaign=
 finish() {
 	trap '' HUP INT TERM
@@ -59,6 +60,9 @@ finish() {
 		wait "${campaign}" || :
 	fi
 	rm -rf -- "${scratch}"
+	if [ -n "${runner}" ]; then
+		docker rm --force "${runner}" >/dev/null || :
+	fi
 	if [ -n "${carrier}" ]; then
 		docker rm --force --volumes "${carrier}" >/dev/null || :
 	fi
@@ -99,7 +103,8 @@ run_private() {
 		set -- --env TEST_MUTATION_DISTRIBUTION \
 			--mount "type=bind,source=${distribution},target=/distribution.tar.gz,readonly" "$@"
 	fi
-	docker run --init --rm --network=none --read-only --cap-drop=ALL \
+	runner=test-mutation-run-${scratch##*/}
+	docker run --init --name "${runner}" --network=none --read-only --cap-drop=ALL \
 		--security-opt=no-new-privileges --user=1000:1000 \
 		--cpus=3 --memory=4g --memory-swap=4g --pids-limit=1024 \
 		--tmpfs /work:exec,size=3g,uid=1000,gid=1000,mode=0755 \
