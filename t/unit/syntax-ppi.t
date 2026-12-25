@@ -364,6 +364,37 @@ PERL
     is $called, 'called', 'Perl calls the declared subroutine in the second block';
 };
 
+subtest 'a version string names a subroutine after the declaration in its package' => sub {
+    my $code = <<'PERL';
+package Scoped;
+our (@literal, @call, $depth);
+push @literal, v70;
+sub v70 { push @literal, v70; return 'called' }
+push @call, v70;
+sub Other::v71 { return 'called' }
+push @literal, v71;
+my sub v72 { return 'called' }
+push @literal, v72;
+our sub v73 { return 'called' }
+push @call, v73;
+sub v74;
+sub v74 { push @call, v74 if !$depth++; return 'called' }
+push @call, v74;
+package Other;
+push @literal, v70;
+push @call, v71;
+PERL
+    my %kinds;
+    for my $site ( grep { $_->text =~ /\Av/ } analyze($code)->{sites}->@* ) {
+        my ($list) = substr( $code, 0, $site->start ) =~ /\@(\w+), \z/;
+        push $kinds{$list}->@*, $site->kind;
+    }
+    is \%kinds, { literal => [ ('number') x 5 ], call => [ ('word') x 5 ] },
+      'a name is a call behind the end of its declaration in the same package, and a literal elsewhere';
+    my $values = eval "$code; [ \@literal, \@call ]" or die $@;    ## no critic (BuiltinFunctions::ProhibitStringyEval)
+    is $values, [ qw(F F G H F), ('called') x 5 ], 'Perl reads each name in the same way';
+};
+
 subtest 'excluded regions produce no sites' => sub {
     is analyze("use List::Util 1.45 qw(max);\nno warnings;\npackage Foo;\nour \$VERSION = '1.2' + 0;\n")->{sites},
       [], 'imports, pragmas, package declarations, and version assignments';
