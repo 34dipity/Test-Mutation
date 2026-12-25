@@ -770,4 +770,17 @@ subtest 'the private campaign launcher copies a checkout whose files and directo
     is qx{git -C "$copy" ls-files file directory}, "directory\nfile/inside\n", 'the copy records the present files';
     is readlink "$copy/directory",                 'file', 'and it holds the link instead of the former directory';
 };
+subtest 'the private campaign launcher copies the bytes of a file that Git would convert' => sub {
+    my %bytes = ( ends => "one\r\ntwo\r\n", text => "one\r\ntwo\r\n", keyword => "\$Id\$\n" );
+    write_file( "$project/.gitattributes", "text text\nkeyword ident\n" );
+    write_file( "$project/$_",             $bytes{$_} ) for sort keys %bytes;
+    local $ENV{GIT_CONFIG_GLOBAL} = write_file( "$scratch/converting", "[core]\n\tautocrlf = input\n" );
+
+    my $copy   = "$scratch/bytes";
+    my @launch = ( 'env', "RECEIVED_COPY=$copy", 'sh', Cwd::abs_path('xt/bin') . '/run-in-private-container' );
+    my ($exit) = run_in_project( @launch, qw(prove -l xt/discovery) )->@*;
+    is $exit, 0, 'the launcher accepts files that Git would convert';
+    my %copied = map { $_ => Test::Mutation::Source::read_bytes("$copy/$_") } keys %bytes;
+    is \%copied, \%bytes, 'the copy keeps the line ends and the keyword of the checkout';
+};
 done_testing;

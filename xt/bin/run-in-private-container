@@ -68,6 +68,8 @@ trap 'exit 1' HUP INT TERM
 
 copy=${scratch}/repo
 git clone --quiet --no-local --depth 1 --no-checkout --config core.fsmonitor=false "${root}" "${copy}"
+mkdir -p "${copy}/.git/info"
+echo '* -text -ident -filter -working-tree-encoding' >"${copy}/.git/info/attributes"
 record_checkout() {
 	git --git-dir="${copy}/.git" --work-tree="${root}" "$@"
 }
