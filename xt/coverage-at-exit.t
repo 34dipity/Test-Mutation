@@ -85,9 +85,9 @@ subtest 'the coverage stage names a test that exists' => sub {
 
 subtest 'a process that the test starts keeps Devel::Cover without the module' => sub {
     my $scratch = File::Temp::tempdir( CLEANUP => 1 );
-    local $ENV{HARNESS_PERL_SWITCHES} = "-MDevel::Cover -Mlib=$tools -MCoverageAtExit=t/e2e";
+    local $ENV{HARNESS_PERL_SWITCHES} = "-MDevel::Cover -Mlib=$tools -MCoverageAtExit=t/unit/spawn.t";
     local $ENV{DEVEL_COVER_OPTIONS}   = "-db,$scratch/cover_db,-silent,1";
-    open my $child, '-|', $^X, '-MDevel::Cover', "-Mlib=$tools", '-MCoverageAtExit=t/e2e', '-e',
+    open my $child, '-|', $^X, '-MDevel::Cover', "-Mlib=$tools", '-MCoverageAtExit=t/unit/spawn.t', '-e',
       'print $ENV{HARNESS_PERL_SWITCHES}'
       or die "start the child: $!";
     my $inherited = do { local $/ = undef; <$child> };
