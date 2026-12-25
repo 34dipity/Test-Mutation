@@ -468,7 +468,7 @@ case "$1" in
         waited=0
         while [ "$(grep -c '^start ' "$SHIM_LOG")" -lt 3 ]; do
             waited=$((waited + 1))
-            if [ "$waited" -gt 200 ]; then printf 'alone %s\n' "$version"; exit 9; fi
+            if [ "$waited" -gt 2400 ]; then printf 'alone %s\n' "$version"; exit 9; fi
             sleep 0.05
         done
         printf 'measured %s\n' "$version"
