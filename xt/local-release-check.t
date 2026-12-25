@@ -651,8 +651,10 @@ subtest 'the isolated Linux install uses bundled dependencies' => sub {
       'the offline runtime names its read-only dependency bundle';
     like $installer, qr/\$ENV\{TEST_MUTATION_CPAN_MIRROR\}.*https:\/\/cpan[.]metacpan[.]org/,
       'native installs retain CPAN as the default source';
-    like $installer, qr/\$installer, '--notest', '--from', \$mirror, '-L', \$prefix, \$archive/,
-      'the clean installation skips upstream tests and reads dependencies from the selected source';
+    like $installer, qr/\$installer, '--from', \$mirror, '-L', \$prefix \);/,
+      'the clean installation reads dependencies from the selected source';
+    like $installer, qr/\[ '--notest', '--installdeps' \], \\\@tests \)/,
+      'the installation skips the tests of the dependencies before it runs those of the archive';
 };
 subtest 'the private campaign launcher hands over a copy of the checkout and the declared environment' => sub {
     tool( 'docker', <<'SH' );
