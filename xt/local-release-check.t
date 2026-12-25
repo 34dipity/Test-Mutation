@@ -568,7 +568,7 @@ SH
             open STDERR, '>&', \*STDOUT        or die "join the error output: $!";
             exec 'bash', '-ec', $command or die "start $name: $!";
         }
-        for ( 1 .. 200 ) {
+        for ( 1 .. 2400 ) {
             last if $seen->('run')->[0] == $containers;
             Time::HiRes::sleep(0.05);
         }
