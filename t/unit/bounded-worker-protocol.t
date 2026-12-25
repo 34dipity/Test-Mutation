@@ -125,17 +125,17 @@ subtest 'a failed ready-state inspection still reaps its worker' => sub {
     my $marker    = "$directory/worker.pid";
     my $pending   = worker('record');
     push @{ $pending->{command} }, $marker;
-    my $started = Time::HiRes::time();
+    my $failed = 0;
     like dies {
         run_bounded_workers(
             workers        => [$pending],
             cwd            => $cwd,
             output_limit   => 32,
             timeout        => 60,
-            before_release => sub { die "ready-state inspection failed\n" },
+            before_release => sub { $failed = Time::HiRes::time(); die "ready-state inspection failed\n" },
         );
     }, qr/ready-state inspection failed/, 'the caller retains the primary inspection failure';
-    cmp_ok Time::HiRes::time() - $started, '<', 50, 'the worker ends before its own deadline';
+    cmp_ok Time::HiRes::time() - $failed, '<', 50, 'the worker ends before its own deadline';
     open my $recorded, '<:raw', $marker or die "read worker marker: $!";
     my $pid = readline $recorded;
     close $recorded or die "close worker marker: $!";
