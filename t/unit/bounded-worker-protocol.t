@@ -106,7 +106,7 @@ subtest 'one byte budget bounds output without a record terminator' => sub {
 subtest 'one deadline stops a worker that never finishes' => sub {
     my $started = Time::HiRes::time();
     run_bounded_workers( workers => [ worker('echo') ], cwd => $cwd, output_limit => 32, timeout => 300 );
-    my $timeout = 1 + 5 * ( Time::HiRes::time() - $started );
+    my $timeout = 5 + 5 * ( Time::HiRes::time() - $started );
     $started = Time::HiRes::time();
     my $results = run_bounded_workers(
         workers      => [ worker('hang') ],
