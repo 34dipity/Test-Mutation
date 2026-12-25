@@ -660,7 +660,7 @@ printf '%s\n' "$@" >> "$CHECK_LOG"
 if [ "$1" = "${REFUSED_CALL:-}" ]; then exit 9; fi
 case "$1 $2" in
     'build --quiet') printf 'sha256:%064d\n' 1 ;;
-    'create --volume') echo carrier ;;
+    'create '*) ;;
     'cp --quiet') if [ -n "${RECEIVED_COPY:-}" ]; then cp -R "$3" "$RECEIVED_COPY"; fi ;;
     'run --init')
         printf 'distribution=%s\n' "${TEST_MUTATION_DISTRIBUTION:-}" >> "$CHECK_LOG"
@@ -701,7 +701,7 @@ SH
     is \@received, [ "source\n", "untracked\n", "forced\n", 'absent', 'absent', 'absent' ],
       'the copy holds each file that Git would record, with its uncommitted text';
     is qx{git -C "$copy" rev-parse HEAD}, qx{git -C "$project" rev-parse HEAD}, 'the copy names the same commit';
-    my ($sent) = $arguments =~ m{^cp\n--quiet\n(/.+)/[.]\ncarrier:/repo$}m;
+    my ( $sent, $carrier ) = $arguments =~ m{^cp\n--quiet\n(/.+)/[.]\n([\w.-]+):/repo$}m;
     ok defined $sent && !-e $sent, 'the launcher removes the temporary directory that it copied';
     is qx{git -C "$copy" config --local core.fsmonitor}, "false\n", 'no file monitor of Git ran in that directory';
 
@@ -709,12 +709,9 @@ SH
         like $arguments,                  qr/^--env\n\Q$name\E$/m, "$name is copied by name";
         unlike run_arguments($arguments), qr/\Q$forward{$name}\E/, "$name is not expanded into an argument";
     }
-    my @mounts = (
-        '--tmpfs=/work:exec,size=3g,uid=1000,gid=1000,mode=0755',
-        '--tmpfs=/tmp:exec,size=512m,mode=1777',
-        '--volumes-from=carrier:ro',
-    );
-    is [ sort( run_mounts($arguments)->@* ) ], [ sort @mounts ],
+    my @mounts = ( '--tmpfs=/work:exec,size=3g,uid=1000,gid=1000,mode=0755', '--tmpfs=/tmp:exec,size=512m,mode=1777' );
+    my $filled = '--volumes-from=' . ( $carrier // 'missing' ) . ':ro';
+    is [ sort( run_mounts($arguments)->@* ) ], [ sort @mounts, $filled ],
       'the container mounts only the read-only copy and private scratch filesystems';
     ok !-e $injected, 'an environment value cannot add a host command';
 
@@ -725,26 +722,33 @@ SH
         my ( $exit, $calls ) = run_in_project( 'sh', $launcher, qw(prove -l xt/install) )->@*;
         is $exit, 0, "the launcher accepts the archive $named";
         like $calls, qr{^distribution=/distribution[.]tar[.]gz$}m, 'the archive receives one fixed container path';
-        is [ sort( run_mounts($calls)->@* ) ], [ sort @mounts, $mount ], 'and it adds exactly one read-only file mount';
+        is [ sort grep { !/\A--volumes-from=/ } run_mounts($calls)->@* ], [ sort @mounts, $mount ],
+          'and it adds exactly one read-only file mount';
     }
     {
         local $ENV{TEST_MUTATION_DISTRIBUTION} = 'missing candidate.tar.gz';
         is run_in_project( 'sh', $launcher, qw(prove -l xt/install) ), [ 2, q{} ],
           'a missing archive starts no container';
     }
-    {
-        local $ENV{REFUSED_CALL} = 'cp';
+    my $removal = sub ($calls) {
+        my ($created) = $calls =~ /^create\n--name\n([\w.-]+)$/m;
+        return "rm\n--force\n--volumes\n" . ( $created // 'unnamed' ) . "\n";
+    };
+    for my $name (qw(create cp)) {
+        local $ENV{REFUSED_CALL} = $name;
         my ( $exit, $calls ) = run_in_project( 'sh', $launcher, qw(prove -l xt/discovery) )->@*;
-        isnt $exit, 0, 'the launcher rejects a failed copy';
-        like $calls, qr{/repo\nrm\n--force\n--volumes\ncarrier\n\z},
-          'and it removes the volume and starts no container';
+        my $end = $removal->($calls);
+        isnt $exit, 0, "the launcher rejects a failed $name";
+        like $calls,   qr/\n\Q$end\E\z/, 'and it removes the volume';
+        unlike $calls, qr/^run$/m,       'and it starts no container';
     }
     {
         local $ENV{LAUNCHER_PID} = "$scratch/launcher";
         my @launch = ( 'sh', '-c', 'echo $$ > "$LAUNCHER_PID"; exec sh "$@"', 'sh', $launcher );
         my ( $exit, $calls ) = run_in_project( @launch, qw(prove -l xt/discovery) )->@*;
+        my $end = $removal->($calls);
         isnt $exit, 0, 'the launcher rejects a stopped run whose client reports success';
-        like $calls, qr{\nstopped\nrm\n--force\n--volumes\ncarrier\n\z},
+        like $calls, qr/\nstopped\n\Q$end\E\z/,
           'and it removes the volume after the container stopped, despite a second signal';
     }
 

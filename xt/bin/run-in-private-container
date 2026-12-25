@@ -79,7 +79,8 @@ record_checkout update-index -z --index-info <"${scratch}/tracked"
 record_checkout add --update
 record_checkout update-index -z --add --stdin <"${scratch}/untracked"
 record_checkout checkout-index --all --prefix="${copy}/"
-carrier=$(docker create --volume /repo "${image}")
+carrier=test-mutation-copy-${scratch##*/}
+docker create --name "${carrier}" --volume /repo "${image}" >/dev/null
 docker cp --quiet "${copy}/." "${carrier}:/repo"
 rm -rf -- "${scratch}"
 
