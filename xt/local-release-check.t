@@ -665,7 +665,7 @@ case "$1 $2" in
     'run --init')
         printf 'distribution=%s\n' "${TEST_MUTATION_DISTRIBUTION:-}" >> "$CHECK_LOG"
         if [ -n "${LAUNCHER_PID:-}" ]; then
-            trap 'echo stopped >> "$CHECK_LOG"; exit 0' TERM
+            trap 'kill -TERM "$(cat "$LAUNCHER_PID")"; echo stopped >> "$CHECK_LOG"; exit 0' TERM
             kill -TERM "$(cat "$LAUNCHER_PID")"
             for second in 1 2 3 4 5 6 7 8 9 10; do sleep 1; done
         fi ;;
@@ -745,7 +745,7 @@ SH
         my ( $exit, $calls ) = run_in_project( @launch, qw(prove -l xt/discovery) )->@*;
         isnt $exit, 0, 'the launcher rejects a stopped run whose client reports success';
         like $calls, qr{\nstopped\nrm\n--force\n--volumes\ncarrier\n\z},
-          'and it removes the volume after the container stopped';
+          'and it removes the volume after the container stopped, despite a second signal';
     }
 
     delete local @ENV{ keys %forward, 'TEST_MUTATION_DISTRIBUTION' };

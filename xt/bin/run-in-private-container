@@ -53,6 +53,7 @@ scratch=$(mktemp -d)
 carrier=
 campaign=
 finish() {
+	trap '' HUP INT TERM
 	if [ -n "${campaign}" ]; then
 		kill -TERM "${campaign}" || :
 		wait "${campaign}" || :
