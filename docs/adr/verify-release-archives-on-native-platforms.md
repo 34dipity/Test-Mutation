@@ -15,8 +15,8 @@ The shared Linux-container task can't validate macOS or Windows.
 The hosted release gate runs `verify-install-linux` in the private Linux container, then uploads its archive as an immutable Actions artifact.
 The [local release gate](run-heavy-checks-locally.md) runs `verify-install` on macOS and on a Windows machine.
 Both gates build the archive from the candidate commit, and the hosted gate compares every published file with that commit.
-Use cpanm `--notest` with the selected mirror.
-`make disttest` owns distribution tests, and the probe checks installed module origins, command, and API behavior.
+Outside the container, the installation [tests the archive with the newest dependencies](test-the-archive-with-the-newest-dependencies.md).
+The probe checks installed module origins, command, and API behavior.
 
 ## Alternatives
 
