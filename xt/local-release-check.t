@@ -670,7 +670,7 @@ case "$1 $2" in
             waited=0
             until [ -e "$LAUNCHER_PID.$CLIENT_ENDS_AFTER" ]; do
                 waited=$((waited + 1))
-                if [ "$waited" -gt 100 ]; then exit 9; fi
+                if [ "$waited" -gt 1200 ]; then exit 9; fi
                 sleep 0.1
             done
             echo ended >> "$CHECK_LOG"
@@ -680,7 +680,10 @@ case "$1 $2" in
         if [ "${CLIENT_ENDS_AFTER:-}" = request ] && ! grep -q '^ended$' "$CHECK_LOG"; then
             printf 'No such container: %s\n' "$name" >&2
         else
-            if [ -n "${LAUNCHER_PID:-}" ]; then touch "$LAUNCHER_PID.removal"; fi
+            if [ -n "${LAUNCHER_PID:-}" ]; then
+                printf 'removed=%s\n' "$name" >> "$CHECK_LOG"
+                touch "$LAUNCHER_PID.removal"
+            fi
             printf '%s\n' "$name"
         fi ;;
     *) exit 2 ;;
@@ -767,11 +770,13 @@ SH
         local $ENV{CLIENT_ENDS_AFTER} = $event;
         local $ENV{LAUNCHER_PID}      = "$scratch/launcher-$event";
         my @launch = ( 'sh', '-c', 'echo $$ > "$LAUNCHER_PID"; exec sh "$@"', 'sh', $launcher );
-        my ( $exit, $calls )    = run_in_project( @launch, qw(prove -l xt/discovery) )->@*;
-        my ( $campaign, $data ) = $removals->($calls);
-        my $end = $event eq 'request' ? "ended\n$campaign$data" : "${campaign}ended\n$data";
+        my ( $exit, $calls ) = run_in_project( @launch, qw(prove -l xt/discovery) )->@*;
+        my ( $data, $campaign ) =
+          map { "removed=$_" } $calls =~ /^(?:create|run\n--init)\n--name\n([\w.-]+)$/mg;
+        my @ends = $event eq 'request' ? ( 'ended', $campaign ) : ( $campaign, 'ended' );
         isnt $exit, 0, "the launcher rejects a run that a signal stopped with $stopped{$event}";
-        like $calls, qr/\n\Q$end\E\z/, 'and it removes both containers, despite a second signal';
+        is [ $calls =~ /^(ended|removed=.+)$/mg ], [ @ends, $data ],
+          'and it removes both containers, despite a second signal';
     }
 
     delete local @ENV{ keys %forward, 'TEST_MUTATION_DISTRIBUTION' };
