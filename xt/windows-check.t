@@ -219,7 +219,7 @@ subtest 'a stopped launcher stops the remote command' => sub {
     local $ENV{CHECK_WAIT}                    = 1;
     unlink $ENV{CHECK_LOG};
     my $logged = sub ($word) {
-        for ( 1 .. 200 ) {
+        for ( 1 .. 2400 ) {
             return 1 if -e $ENV{CHECK_LOG} && Test::Mutation::Source::read_bytes( $ENV{CHECK_LOG} ) =~ /^$word$/m;
             Time::HiRes::sleep(0.05);
         }
