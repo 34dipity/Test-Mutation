@@ -673,12 +673,14 @@ case "$1 $2" in
     *) exit 2 ;;
 esac
 SH
-    write_file( "$project/.gitignore", "/ignored\n" );
-    write_file( "$project/removed",    "tracked\n" );
+    write_file( "$project/.gitignore",        "/ignored\n/forced\n" );
+    write_file( "$project/.git/info/exclude", "/excluded\n" );
+    write_file( "$project/removed",           "tracked\n" );
     system( @git, 'add',    '.gitignore', 'removed' ) == 0           or die 'stage the files of the copy';
     system( @git, 'commit', '-qm',        'Files of the copy' ) == 0 or die 'commit the files of the copy';
     unlink "$project/removed" or die "remove a tracked file: $!";
-    write_file( "$project/$_", "$_\n" ) for qw(source untracked ignored);
+    write_file( "$project/$_", "$_\n" ) for qw(source untracked forced ignored excluded);
+    system( @git, 'add', '--force', 'forced' ) == 0 or die 'stage an ignored file';
 
     my $launcher = Cwd::abs_path('xt/bin') . '/run-in-private-container';
     my $injected = "$scratch/injected";
@@ -695,8 +697,8 @@ SH
     is [ $arguments =~ /^(build|create|cp|run|rm)$/mg ], [qw(build create cp run rm)],
       'the container runs on the volume of a filled container, which the launcher then removes';
     my @received = map { -e "$copy/$_" ? Test::Mutation::Source::read_bytes("$copy/$_") : 'absent' }
-      qw(source untracked ignored removed);
-    is \@received, [ "source\n", "untracked\n", 'absent', 'absent' ],
+      qw(source untracked forced ignored excluded removed);
+    is \@received, [ "source\n", "untracked\n", "forced\n", 'absent', 'absent', 'absent' ],
       'the copy holds each file that Git would record, with its uncommitted text';
     is qx{git -C "$copy" rev-parse HEAD}, qx{git -C "$project" rev-parse HEAD}, 'the copy names the same commit';
     my ($sent) = $arguments =~ m{^cp\n--quiet\n(/.+)/[.]\ncarrier:/repo$}m;

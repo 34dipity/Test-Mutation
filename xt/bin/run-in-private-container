@@ -70,8 +70,8 @@ git clone --quiet --no-local --depth 1 --no-checkout --config core.fsmonitor=fal
 record_checkout() {
 	git --git-dir="${copy}/.git" --work-tree="${root}" "$@"
 }
-record_checkout read-tree HEAD
-record_checkout add --all
+git -c core.fsmonitor=false ls-files -z --cached --others --exclude-standard >"${scratch}/paths"
+record_checkout update-index -z --add --remove --stdin <"${scratch}/paths"
 record_checkout checkout-index --all --prefix="${copy}/"
 carrier=$(docker create --volume /repo "${image}")
 docker cp --quiet "${copy}/." "${carrier}:/repo"
