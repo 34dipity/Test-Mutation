@@ -44,7 +44,8 @@ A failed connection to the Windows machine stops the gate.
 The gate also checks the whole mutation inventory, test coverage, the shim on its oldest interpreters, and real Perl distributions.
 The self-measurement runs in a Linux container with a private PID namespace, no network, and a read-only source bundle.
 Run `mise run mutation` for an isolated measurement of the committed source or `mise run discover-mutants` for the isolated corpus checks.
-The gate builds the archive, runs `make disttest`, and tests a fresh installation.
+The gate builds the archive and runs `make disttest` with the pinned modules.
+It then installs the archive as a user would, with the newest modules from CPAN, and runs its tests again.
 The full self-measurement starts after the compatibility, installation, and corpus checks pass.
 
 ```sh
@@ -72,6 +73,7 @@ It runs only on macOS, because the gate installs the archive on its own host.
 It refuses a candidate whose `Makefile.PL` names another repository, because CPAN keeps the metadata of a release.
 GitHub verifies that the repository account recorded the status.
 The hosted release gate requires the recorded status, builds the archive, compares every file in it with the candidate commit, and installs it on Linux.
+It repeats the installation with the newest modules, so a dependency that changed after the local check can stop the publication.
 The comparison applies the packing rules of `main`, so it can refuse a candidate from before a change of those rules.
 A merged release proposal passes the pull request check before release-please creates its tag.
 A push that changes the release version without a merged release proposal fails.

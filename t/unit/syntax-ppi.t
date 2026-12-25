@@ -321,6 +321,80 @@ PERL
       [ { computed => 1 } ], 'Perl evaluates the hash constructor after the map block';
 };
 
+subtest 'a version string in braces after a block remains a literal when the parser reads a word' => sub {
+    my $code = <<'PERL';
+my @list = (v1 => $table{v2}, $object->v3, rev4(), v5a(), map { $_ } { v6 });
+{ 7 } { v8_9 }
+PERL
+    my $parse = PPI::Document->can('new');
+    no warnings 'redefine';
+    local *PPI::Document::new = sub (@arguments) {
+        my $document = $parse->(@arguments);
+        bless $_, 'PPI::Token::Word' for @{ $document->find('PPI::Token::Number::Version') || [] };
+        return $document;
+    };
+    is [ map { $_->text } sites_of( $code, 'number' )->@* ], [qw(v6 7 v8_9)],
+      'the hash constructor and the second block hold numbers';
+    is [ map { $_->text } sites_of( $code, 'word' )->@* ], [qw(rev4 v5a map)],
+      'names of keys and methods yield no site, and other calls keep their words';
+    is [ map { $_->kind } analyze("{ 1 } { v2 }\n")->{sites}->@* ], [qw(number number)],
+      'a lone literal is no statement that a mutant can remove';
+    my $evaluated = do {
+        { 1 }
+        { v65 }
+    };
+    is $evaluated, 'A', 'Perl evaluates the version string of the second block';
+};
+
+sub v68 () { return 'called' }
+
+subtest 'a declared subroutine keeps its calls although its name reads as a version string' => sub {
+    my $code = <<'PERL';
+sub v65 { 1 }
+my @list = (v65(), v66, lc v65, $table{v65}, map { $_ } { v65 });
+PERL
+    is summary( $code, 'word' ), [ map { [ $_, 'call' ] } qw(v65 lc v65 map v65) ],
+      'each use of the subroutine is a call, and the key of the hash yields no site';
+    is [ map { $_->text } sites_of( $code, 'number' )->@* ], [qw(1 v66)],
+      'the body and the version string without a subroutine hold numbers';
+    my $called = do {
+        { 1 }
+        { v68 }
+    };
+    is $called, 'called', 'Perl calls the declared subroutine in the second block';
+};
+
+subtest 'a version string names a subroutine after the declaration in its package' => sub {
+    my $code = <<'PERL';
+package Scoped;
+our (@literal, @call, $depth);
+push @literal, v70;
+sub v70 { push @literal, v70; return 'called' }
+push @call, v70;
+sub Other::v71 { return 'called' }
+push @literal, v71;
+my sub v72 { return 'called' }
+push @literal, v72;
+our sub v73 { return 'called' }
+push @call, v73;
+sub v74;
+sub v74 { push @call, v74 if !$depth++; return 'called' }
+push @call, v74;
+package Other;
+push @literal, v70;
+push @call, v71;
+PERL
+    my %kinds;
+    for my $site ( grep { $_->text =~ /\Av/ } analyze($code)->{sites}->@* ) {
+        my ($list) = substr( $code, 0, $site->start ) =~ /\@(\w+), \z/;
+        push $kinds{$list}->@*, $site->kind;
+    }
+    is \%kinds, { literal => [ ('number') x 5 ], call => [ ('word') x 5 ] },
+      'a name is a call behind the end of its declaration in the same package, and a literal elsewhere';
+    my $values = eval "$code; [ \@literal, \@call ]" or die $@;    ## no critic (BuiltinFunctions::ProhibitStringyEval)
+    is $values, [ qw(F F G H F), ('called') x 5 ], 'Perl reads each name in the same way';
+};
+
 subtest 'excluded regions produce no sites' => sub {
     is analyze("use List::Util 1.45 qw(max);\nno warnings;\npackage Foo;\nour \$VERSION = '1.2' + 0;\n")->{sites},
       [], 'imports, pragmas, package declarations, and version assignments';

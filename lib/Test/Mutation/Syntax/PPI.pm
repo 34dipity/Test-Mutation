@@ -110,6 +110,7 @@ sub analyze ($source) {
         return _problem( 'PPI cannot parse the file: ' . ( defined $reason ? $reason : 'unknown error' ) );
     }
     _split_subtractions($document);
+    _resolve_version_strings($document);
     return _problem('PPI does not reproduce the file') if $document->serialize ne $copy;
 
     my $context = {
@@ -652,6 +653,31 @@ sub _split_subtractions ($document) {
         $number->set_content( substr $text, 1 );
     }
     return;
+}
+
+sub _resolve_version_strings ($document) {
+    my %declarations;
+    for my $element ( @{ $document->find( \&_has_version_name ) || [] } ) {
+        if ( $element->isa('PPI::Statement::Sub') ) {
+            my $name = $element->name =~ /::/ ? $element->name : _package_of($element) . '::' . $element->name;
+            push $declarations{$name}->@*, $element;
+            next;
+        }
+        next if _is_data_word( $element, scalar $element->sprevious_sibling, scalar $element->snext_sibling );
+        my $subs    = $declarations{ _package_of($element) . '::' . $element->content } || [];
+        my $called  = grep { !$_->ancestor_of($element) } $subs->@*;
+        my $reading = $called ? 'PPI::Token::Word' : 'PPI::Token::Number::Version';
+        $element->insert_before( $reading->new( $element->content ) );
+        $element->delete;
+    }
+    return;
+}
+
+sub _has_version_name ( $document, $element ) {
+    return $element->content =~ /\Av[0-9][0-9_]*\z/ ? 1 : 0
+      if $element->isa('PPI::Token::Word') || $element->isa('PPI::Token::Number::Version');
+    return 0 if !$element->isa('PPI::Statement::Sub') || ( $element->type || 'our' ) ne 'our';
+    return $element->name =~ /(?:\A|::)v[0-9][0-9_]*\z/ ? 1 : 0;
 }
 
 sub _ends_operand ($element) {

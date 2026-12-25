@@ -136,6 +136,10 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
+      - name: Install and test the archive with the newest modules
+        run: mise run verify-install
+        env:
+          TEST_MUTATION_DISTRIBUTION: ${{ steps.tested.outputs.archive }}
 
   verified:
     name: Bind the tested archive to its source and build

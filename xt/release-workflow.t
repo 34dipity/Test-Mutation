@@ -123,11 +123,13 @@ subtest 'the candidate rejects a different version or checkout' => sub {
 subtest 'the hosted gate builds and installs the selected distribution' => sub {
     is $jobs->{release}{needs}, 'candidate', 'the Linux build waits for the local checks';
     my @commands = map { $_->{run} } grep { ( $_->{run} || q{} ) =~ /\bmise\s/ } $jobs->{release}{steps}->@*;
-    is \@commands, [ 'mise run setup', 'mise run dist', 'mise run verify-install-linux' ],
-      'Linux builds and installs the archive';
-    my ($install) = grep { ( $_->{run} || q{} ) eq 'mise run verify-install-linux' } $jobs->{release}{steps}->@*;
-    is $install->{env}{TEST_MUTATION_DISTRIBUTION}, q{${{ steps.tested.outputs.archive }}},
-      'Linux installs the named candidate archive';
+    is \@commands, [ 'mise run setup', 'mise run dist', 'mise run verify-install-linux', 'mise run verify-install' ],
+      'Linux installs the archive with the pinned modules and then with the newest ones';
+    my @installs = grep { ( $_->{run} || q{} ) =~ /\Amise run verify-install/ } $jobs->{release}{steps}->@*;
+    is $_->{env}{TEST_MUTATION_DISTRIBUTION}, q{${{ steps.tested.outputs.archive }}},
+      "$_->{run} installs the named candidate archive"
+      for @installs;
+    is $jobs->{release}{steps}[-1], $installs[-1], 'code from CPAN runs after the upload of the archive';
 };
 
 subtest 'the hosted gate leaves every other check to the local release gate' => sub {
