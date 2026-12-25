@@ -127,8 +127,8 @@ subtest 'every measured mutant starts before its verdict reaches the observer' =
         return;
     };
     my $exit;
+    my $capture = BoundedOutput->new( limit => 4_194_304 );
     {
-        my $capture = BoundedOutput->new( limit => 4_194_304 );
         my ( $output, $errors ) = $capture->handles;
         local *STDOUT = $output;
         local *STDERR = $errors;
@@ -137,7 +137,7 @@ subtest 'every measured mutant starts before its verdict reaches the observer' =
         close STDERR or die "close diagnostic: $!";
         close STDOUT or die "close report: $!";
     }
-    is $exit, 0, 'the real measurement completed';
+    is $exit, 0, 'the real measurement completed', $capture->stdout, $capture->stderr;
     my @verdicts = map { $_->[1] } grep { $_->[0] eq 'mutant' } @timeline;
     ok @verdicts, 'the fixture measured at least one mutant';
     is \@timeline, [ map { ( [ 'mutant_started', $_ ], [ 'mutant', $_ ] ) } @verdicts ],
