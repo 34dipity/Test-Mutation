@@ -107,16 +107,30 @@ my $home_status    = run_in_project( $^X, '-e', $effective_home );
 is [ $home_status, read_text("$scratch/command.log") ], [ 0, "$scratch/home" ],
   'the installer receives null input and a private home directory'
   or bail_out('the installer input or home directory is not isolated');
-my @extract   = $windows ? ('-x') : ();
-my $installed = run_in_project( $^X, @extract, $installer, '--notest', '--from', $mirror, '-L', $prefix, $archive );
-if ($installed) {
-    diag read_text("$scratch/command.log");
-    if ( -f "$scratch/cpanm/build.log" ) {
-        my @lines = split /\n/, read_text("$scratch/cpanm/build.log");
-        diag join "\n", @lines[ ( @lines > 80 ? @lines - 80 : 0 ) .. $#lines ];
+subtest 'the clean installation passes the tests of the archive with the modules that it selects' => sub {
+    my @extract = $windows ? ('-x') : ();
+    my @install = ( $^X, @extract, $installer, '--from', $mirror, '-L', $prefix );
+
+    # SAFETY: The component tests run beside this file on Windows, and a second run would compete with their time limits.
+    my @tests = $windows ? ('--notest') : ();
+    my $report;
+    local $environment{HARNESS_OPTIONS} = 'j4';
+    for my $options ( [ '--notest', '--installdeps' ], \@tests ) {
+        my $status = run_in_project( @install, @$options, $archive );
+        $report = read_text("$scratch/command.log");
+        note join "\n", $report =~ /^(Successfully installed \S+)/mg;
+        next unless $status;
+        diag $report;
+        if ( -f "$scratch/cpanm/build.log" ) {
+            my @lines = split /\n/, read_text("$scratch/cpanm/build.log");
+            diag join "\n", @lines[ ( @lines > 80 ? @lines - 80 : 0 ) .. $#lines ];
+        }
+        bail_out("the clean installation exited with $status");
     }
-    bail_out("the clean installation exited with $installed");
-}
+    my $stage = $windows ? 'Building' : 'Building and testing';
+    like $report, qr/^$stage Test-Mutation-\S+ [.]{3} OK\r?$/m,
+      'the installer reports the tests that this platform runs';
+};
 is run_in_project( $^X, $origins ), 0, 'the installed driver loads its JSON and database modules'
   or diag read_text("$scratch/command.log");
 my @origins = map { Cwd::abs_path($_) } split /\r?\n/, read_text("$scratch/command.log");
