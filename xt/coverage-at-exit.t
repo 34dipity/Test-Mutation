@@ -45,7 +45,7 @@ PERL
     die "fork: $!" unless defined $pid;
     if ( !$pid ) {
         chdir $scratch or POSIX::_exit(126);
-        exec {$^X} $^X, '-MDevel::Cover', "-I$tools", '-MCoverageAtExit=t/e2e', "$directory/spawn.t"
+        exec {$^X} $^X, '-MDevel::Cover', "-I$tools", '-MCoverageAtExit=t/unit/spawn.t', "$directory/spawn.t"
           or POSIX::_exit(127);
     }
     waitpid $pid, 0;
@@ -66,9 +66,9 @@ subtest 'the helper rejects a process that runs without Devel::Cover' => sub {
     like $message, qr/^load Devel::Cover before CoverageAtExit$/m, 'the failure names the missing instrumentation';
 };
 
-subtest 'a forked child skips its run before an exec only under a named directory' => sub {
-    is runs_from('t/e2e'),  1, 'a forked child of an end-to-end test writes no run before its exec';
-    is runs_from('t/unit'), 2, 'a forked child of another test still writes its run before its exec';
+subtest 'a forked child writes its run before an exec only in a named test' => sub {
+    is runs_from('t/unit'), 2, 'a forked child of the named test writes its run before its exec';
+    is runs_from('t/e2e'),  1, 'a forked child of another test writes no run before its exec';
 };
 
 subtest 'a forked child that exits writes its run under a named directory' => sub {
