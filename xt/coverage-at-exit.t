@@ -71,8 +71,8 @@ subtest 'a forked child writes its run before an exec only in a named test' => s
     is runs_from('t/e2e'),  1, 'a forked child of another test writes no run before its exec';
 };
 
-subtest 'a forked child that exits writes its run under a named directory' => sub {
-    is runs_from( 't/e2e', 'exit' ), 2, 'a forked child of an end-to-end test keeps the run of its own exit';
+subtest 'a forked child that exits writes its run outside the named test' => sub {
+    is runs_from( 't/e2e', 'exit' ), 2, 'a forked child of another test keeps the run of its own exit';
 };
 
 subtest 'the coverage stage names a test that exists' => sub {
