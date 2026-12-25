@@ -53,16 +53,21 @@ scratch=$(mktemp -d)
 carrier=
 runner=
 campaign=
+remove_runner() {
+	if [ -n "${runner}" ]; then
+		removed=$(docker rm --force "${runner}") || :
+		test -z "${removed}" || runner=
+	fi
+}
 finish() {
 	trap '' HUP INT TERM
 	if [ -n "${campaign}" ]; then
 		kill -TERM "${campaign}" || :
+		remove_runner
 		wait "${campaign}" || :
 	fi
 	rm -rf -- "${scratch}"
-	if [ -n "${runner}" ]; then
-		docker rm --force "${runner}" >/dev/null || :
-	fi
+	remove_runner
 	if [ -n "${carrier}" ]; then
 		docker rm --force --volumes "${carrier}" >/dev/null || :
 	fi
@@ -104,6 +109,8 @@ run_private() {
 			--mount "type=bind,source=${distribution},target=/distribution.tar.gz,readonly" "$@"
 	fi
 	runner=test-mutation-run-${scratch##*/}
+	stopped=
+	trap 'stopped=1' HUP INT TERM
 	docker run --init --name "${runner}" --network=none --read-only --cap-drop=ALL \
 		--security-opt=no-new-privileges --user=1000:1000 \
 		--cpus=3 --memory=4g --memory-swap=4g --pids-limit=1024 \
@@ -114,6 +121,8 @@ run_private() {
 		--env "HARNESS_PERL_SWITCHES=-Mlib=t/lib -MNoUncapturedWarnings -MNoVanishedSharedTemporaries -MNoLostWrappers" \
 		"$@" &
 	campaign=$!
+	trap 'exit 1' HUP INT TERM
+	test -z "${stopped}"
 	status=0
 	wait "${campaign}" || status=$?
 	campaign=

@@ -665,11 +665,24 @@ case "$1 $2" in
     'run --init')
         printf 'distribution=%s\n' "${TEST_MUTATION_DISTRIBUTION:-}" >> "$CHECK_LOG"
         if [ -n "${LAUNCHER_PID:-}" ]; then
-            trap 'kill -TERM "$(cat "$LAUNCHER_PID")"; echo stopped >> "$CHECK_LOG"; exit 0' TERM
+            trap 'kill -TERM "$(cat "$LAUNCHER_PID")"; touch "$LAUNCHER_PID.request"' TERM
             kill -TERM "$(cat "$LAUNCHER_PID")"
-            for second in 1 2 3 4 5 6 7 8 9 10; do sleep 1; done
+            waited=0
+            until [ -e "$LAUNCHER_PID.$CLIENT_ENDS_AFTER" ]; do
+                waited=$((waited + 1))
+                if [ "$waited" -gt 100 ]; then exit 9; fi
+                sleep 0.1
+            done
+            echo ended >> "$CHECK_LOG"
         fi ;;
-    'rm --force') ;;
+    'rm --force')
+        for name; do :; done
+        if [ "${CLIENT_ENDS_AFTER:-}" = request ] && ! grep -q '^ended$' "$CHECK_LOG"; then
+            printf 'No such container: %s\n' "$name" >&2
+        else
+            if [ -n "${LAUNCHER_PID:-}" ]; then touch "$LAUNCHER_PID.removal"; fi
+            printf '%s\n' "$name"
+        fi ;;
     *) exit 2 ;;
 esac
 SH
@@ -730,30 +743,35 @@ SH
         is run_in_project( 'sh', $launcher, qw(prove -l xt/install) ), [ 2, q{} ],
           'a missing archive starts no container';
     }
-    my $removal = sub ($calls) {
+    my $removals = sub ($calls) {
         my ($created) = $calls =~ /^create\n--name\n([\w.-]+)$/m;
         my ($started) = $calls =~ /^run\n--init\n--name\n([\w.-]+)$/m;
-        my $end       = "rm\n--force\n--volumes\n" . ( $created // 'unnamed' ) . "\n";
-        return $calls =~ /^run$/m ? "rm\n--force\n" . ( $started // 'unnamed' ) . "\n$end" : $end;
+        my $removal   = $calls =~ /^run$/m ? "rm\n--force\n" . ( $started // 'unnamed' ) . "\n" : q{};
+        return ( $removal, "rm\n--force\n--volumes\n" . ( $created // 'unnamed' ) . "\n" );
     };
     my @reached;
     for my $name (qw(create cp run)) {
         push @reached, $name;
         local $ENV{REFUSED_CALL} = $name;
         my ( $exit, $calls ) = run_in_project( 'sh', $launcher, qw(prove -l xt/discovery) )->@*;
-        my $end = $removal->($calls);
+        my $end = join q{}, $removals->($calls);
         isnt $exit,                             0,         "the launcher rejects a failed $name";
         is [ $calls =~ /^(create|cp|run)$/mg ], \@reached, 'and it goes no further';
         like $calls, qr/\n\Q$end\E\z/, 'and it removes each container that it named';
     }
-    {
-        local $ENV{LAUNCHER_PID} = "$scratch/launcher";
+    my %stopped = (
+        request => 'a client that Docker has not given a container yet',
+        removal => 'a container whose command ignores the request to end',
+    );
+    for my $event ( sort keys %stopped ) {
+        local $ENV{CLIENT_ENDS_AFTER} = $event;
+        local $ENV{LAUNCHER_PID}      = "$scratch/launcher-$event";
         my @launch = ( 'sh', '-c', 'echo $$ > "$LAUNCHER_PID"; exec sh "$@"', 'sh', $launcher );
-        my ( $exit, $calls ) = run_in_project( @launch, qw(prove -l xt/discovery) )->@*;
-        my $end = $removal->($calls);
-        isnt $exit, 0, 'the launcher rejects a stopped run whose client reports success';
-        like $calls, qr/\nstopped\n\Q$end\E\z/,
-          'and it removes the volume after the container stopped, despite a second signal';
+        my ( $exit, $calls )    = run_in_project( @launch, qw(prove -l xt/discovery) )->@*;
+        my ( $campaign, $data ) = $removals->($calls);
+        my $end = $event eq 'request' ? "ended\n$campaign$data" : "${campaign}ended\n$data";
+        isnt $exit, 0, "the launcher rejects a run that a signal stopped with $stopped{$event}";
+        like $calls, qr/\n\Q$end\E\z/, 'and it removes both containers, despite a second signal';
     }
 
     delete local @ENV{ keys %forward, 'TEST_MUTATION_DISTRIBUTION' };
