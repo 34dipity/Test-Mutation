@@ -44,6 +44,7 @@ The child still writes a run when it exits, and the test process itself keeps ev
 
 A supervisor leaves through C<POSIX::_exit> and writes no run of its own.
 The lines that a child runs before its C<exec> reach the database through the named tests alone.
+Name a test whose commands have a limit far beyond the few seconds that a run takes.
 
 The module removes itself and its library from C<HARNESS_PERL_SWITCHES>.
 A process that the test starts, such as a nested prove in a fixture project, keeps Devel::Cover without this module.

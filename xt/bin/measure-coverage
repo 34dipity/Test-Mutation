@@ -10,7 +10,8 @@ my $scratch   = Cwd::abs_path( File::Temp::tempdir( CLEANUP => 1 ) );
 my $directory = "$scratch/cover_db";
 {
     # Loading the encoding layer before instrumentation keeps its generated BEGIN out of the calling CLI source.
-    local $ENV{HARNESS_PERL_SWITCHES} = '-MPerlIO::encoding -MDevel::Cover -Mlib=xt/lib -MCoverageAtExit=t/e2e';
+    local $ENV{HARNESS_PERL_SWITCHES} =
+      '-MPerlIO::encoding -MDevel::Cover -Mlib=xt/lib -MCoverageAtExit=t/unit/pool-capture.t';
 
     # Devel::Cover derives branch outcomes for guards without an else from condition counts.
     local $ENV{DEVEL_COVER_OPTIONS} = join ',', '-db', $directory, '-coverage', 'statement', 'branch', 'condition',

@@ -75,6 +75,14 @@ subtest 'a forked child that exits writes its run under a named directory' => su
     is runs_from( 't/e2e', 'exit' ), 2, 'a forked child of an end-to-end test keeps the run of its own exit';
 };
 
+subtest 'the coverage stage names a test that exists' => sub {
+    open my $stage, '<', 'xt/bin/measure-coverage' or die "read the coverage stage: $!";
+    my $source = do { local $/ = undef; <$stage> };
+    close $stage or die "close the coverage stage: $!";
+    my ($named) = $source =~ /-MCoverageAtExit=([^\s']+)/;
+    ok defined $named && -f $named, 'a renamed test cannot drop the lines before an exec unnoticed', $named;
+};
+
 subtest 'a process that the test starts keeps Devel::Cover without the module' => sub {
     my $scratch = File::Temp::tempdir( CLEANUP => 1 );
     local $ENV{HARNESS_PERL_SWITCHES} = "-MDevel::Cover -Mlib=$tools -MCoverageAtExit=t/e2e";
