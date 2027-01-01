@@ -16,6 +16,13 @@ subtest 'the gate rejects missing contracts' => sub {
     is TypeContractGate::violations("has width => ( is => 'ro', required => 1 );\n"),
       ['the attribute width has no isa type'],
       'an attribute without a type';
+    my $untyped =
+      "has 'width' => ( is => 'ro' );\nhas( 'height', is => 'ro' );\nhas [ qw(depth colour), 'name' ] => ();\n";
+    is TypeContractGate::violations($untyped),
+      [ map { "the attribute $_ has no isa type" } qw(width height depth colour name) ],
+      'attributes that a string or a list names';
+    is TypeContractGate::violations("signature_for 'area' => ( positional => [] );\nsub area () { return 1 }\n"),
+      ['the signature_for declaration of area has no returns type'], 'a signature of a subroutine that a string names';
 };
 
 subtest 'the gate accepts complete contracts and private helpers' => sub {

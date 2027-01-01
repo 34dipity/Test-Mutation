@@ -9,10 +9,6 @@ sub _document ($code) {
     return PPI::Document->new( \$code, feature_mods => { signatures => 1 } ) || die "the code does not parse\n";
 }
 
-sub _first_words ($statement) {
-    return map { $_->content } grep { $_->isa('PPI::Token::Word') } $statement->schildren;
-}
-
 sub _has_key ( $statement, $key ) {
     my $words = $statement->find( sub { $_[1]->isa('PPI::Token::Word') && $_[1]->content eq $key } );
     return scalar grep {
@@ -30,9 +26,26 @@ sub _public_subs ($document) {
 
 sub _declarations ( $document, $word ) {
     return grep {
-        my ($first) = _first_words($_);
-        defined $first && $first eq $word
+        my $first = $_->schild(0);
+        $first && $first->isa('PPI::Token::Word') && $first->content eq $word
     } @{ $document->find('PPI::Statement') || [] };
+}
+
+sub _names ($token) {
+    return $token->literal if $token->isa('PPI::Token::QuoteLike::Words');
+    return $token->string  if $token->isa('PPI::Token::Quote');
+    return $token->isa('PPI::Token::Word') ? $token->content : ();
+}
+
+sub _declared ($statement) {
+    my ( undef, @parts ) = $statement->schildren;
+    @parts = map { $_->schildren } $parts[0]->schildren if @parts && $parts[0]->isa('PPI::Structure::List');
+    my @naming;
+    for my $part (@parts) {
+        last if $part->isa('PPI::Token::Operator');
+        push @naming, $part;
+    }
+    return map { _names($_) } map { $_->tokens } @naming;
 }
 
 sub violations ( $code, @callbacks ) {
@@ -40,13 +53,11 @@ sub violations ( $code, @callbacks ) {
     my %callbacks = map { $_ => 1 } @callbacks;
     my ( %signature, @violations );
     for my $statement ( _declarations( $document, 'signature_for' ) ) {
-        my ( undef, $declared ) = _first_words($statement);
-        $signature{$declared} = _has_key( $statement, 'returns' ) ? 'complete' : 'partial' if defined $declared;
+        my $state = _has_key( $statement, 'returns' ) ? 'complete' : 'partial';
+        $signature{$_} = $state for _declared($statement);
     }
-    for my $statement ( _declarations( $document, 'has' ) ) {
-        my ( undef, $declared ) = _first_words($statement);
-        push @violations, "the attribute $declared has no isa type"
-          if defined $declared && !_has_key( $statement, 'isa' );
+    for my $statement ( grep { !_has_key( $_, 'isa' ) } _declarations( $document, 'has' ) ) {
+        push @violations, map { "the attribute $_ has no isa type" } _declared($statement);
     }
     for my $name ( map { $_->name } _public_subs($document) ) {
         next if $callbacks{$name};
@@ -81,9 +92,7 @@ sub value_role ($code) {
     my $document = _document($code);
     my $moo      = grep { $_->module eq 'Moo' } @{ $document->find('PPI::Statement::Include') || [] };
     return [] if !$moo;
-    my @tokens = grep { $_->isa('PPI::Token::Quote') || $_->isa('PPI::Token::QuoteLike::Words') }
-      map { $_->schildren } _declarations( $document, 'with' );
-    my @roles = map { $_->isa('PPI::Token::Quote') ? $_->string : $_->literal } @tokens;
+    my @roles = map { _names($_) } map { $_->tokens } _declarations( $document, 'with' );
     return ['composes no Value role'] if !grep { $_ eq 'Test::Mutation::Value' } @roles;
     my $named = $document->find_first(
         sub { $_[1]->isa('PPI::Token') && $_[1]->significant && $_[1]->content =~ /\bBUILDARGS\b/ } );
