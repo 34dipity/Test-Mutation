@@ -303,4 +303,116 @@ private theorem startBesideItself {beside : Nat → Nat → Bool} {s : State} {t
   have quiet := List.any_eq_false.mp noRepeat.2 old other
   simpa using quiet
 
+private theorem takeKeepsSound {beside : Nat → Nat → Bool} {s after : State} {t : Ticket} (sound : Sound s)
+    (taken : take everyRule beside s = some (t, after)) : Sound after := by
+  obtain ⟨member, allowed, issued, apart, waiting, running⟩ := takenTicket taken
+  have conserved := (everyTicketStartsOnce everyRule beside s after t taken).map (·.number)
+  simp only [List.map_cons] at conserved
+  cases kind : t.test with
+  | none =>
+    rw [kind] at running
+    refine ⟨⟨?_, ?_⟩, ?_, ?_⟩
+    · have all := sound.unique.1
+      unfold numbers at all ⊢
+      rw [running]
+      have moved := (conserved.append_right (s.running.map (·.number))).nodup_iff.mpr all
+      simpa using (List.nodup_cons.mp moved).2
+    · intro n h
+      rw [issued]
+      apply sound.unique.2 n
+      unfold numbers at h ⊢
+      rw [running] at h
+      rw [List.mem_append] at h ⊢
+      rcases h with h | h
+      · obtain ⟨u, hu, same⟩ := List.mem_map.mp h
+        exact .inl (List.mem_map.mpr ⟨u, waiting u hu, same⟩)
+      · exact .inr h
+    · intro a ha b hb
+      rw [running] at ha hb
+      exact sound.marked a ha b hb
+    · intro a ha b hb
+      rw [running] at ha hb
+      rw [apart]
+      exact sound.apart a ha b hb
+  | some test =>
+    rw [kind] at running
+    have begunNumbers : after.running.map (·.number) = s.running.map (·.number) ++ [t.number] := by
+      rw [running]
+      simp only [begun, List.map_append, List.map_map, List.map_cons, List.map_nil]
+      congr 1
+      exact List.map_congr_left fun run _ => markedNumber everyRule test run
+    have rearranged : (numbers after).Perm (numbers s) := by
+      unfold numbers
+      rw [begunNumbers, ← List.append_assoc]
+      refine List.perm_append_comm.trans ?_
+      simp only [List.singleton_append]
+      exact conserved.append_right _
+    refine ⟨⟨rearranged.nodup_iff.mpr sound.unique.1, ?_⟩, ?_, ?_⟩
+    · intro n h
+      rw [issued]
+      exact sound.unique.2 n (rearranged.mem_iff.mp h)
+    · intro a ha b hb different same
+      rw [running] at ha hb
+      rcases runOfBegun ha with ⟨a₀, ma, rfl⟩ | rfl <;> rcases runOfBegun hb with ⟨b₀, mb, rfl⟩ | rfl
+      · rw [markedNumber, markedNumber] at different
+        rw [markedTest, markedTest] at same
+        have old := sound.marked a₀ ma b₀ mb different same
+        exact ⟨markedKeepsTheMark _ _ _ old.1, by rw [markedAlone]; exact old.2⟩
+      · rw [markedTest] at same
+        have facts := startBesideItself kind allowed ma same
+        refine ⟨?_, by rw [markedAlone]; exact facts.2.1⟩
+        simp [marked, everyRule, same]
+      · rw [markedTest] at same
+        have facts := startBesideItself kind allowed mb same.symm
+        refine ⟨?_, facts.1⟩
+        simp only [everyRule, Bool.true_and]
+        exact List.any_eq_true.mpr ⟨b₀, mb, by simp [same.symm]⟩
+      · exact absurd rfl different
+    · intro a ha b hb kept same
+      rw [running] at ha hb
+      rw [apart] at kept
+      rcases runOfBegun ha with ⟨a₀, ma, rfl⟩ | rfl <;> rcases runOfBegun hb with ⟨b₀, mb, rfl⟩ | rfl
+      · rw [markedNumber, markedNumber]
+        rw [markedTest] at kept
+        rw [markedTest, markedTest] at same
+        exact sound.apart a₀ ma b₀ mb kept same
+      · rw [markedTest] at same kept
+        have same : a₀.test = test := same
+        exact absurd (same ▸ kept) (startBesideItself kind allowed ma same).2.2
+      · rw [markedTest] at same
+        exact absurd kept (startBesideItself kind allowed mb same.symm).2.2
+      · rfl
+
+private theorem endKeepsSound {s : State} (sound : Sound s) (number : Nat) (result : Result) :
+    Sound (ended everyRule s number result).2 := by
+  rcases endedRun everyRule s number result with ⟨same, _⟩ | ⟨run, member, _, same⟩ <;> rw [same]
+  · exact sound
+  have kept : ∀ a ∈ s.running.eraseP (·.number == number), a ∈ s.running := fun a ha => List.mem_of_mem_eraseP ha
+  have fewer : (s.ready.map (·.number) ++ (s.running.eraseP (·.number == number)).map (·.number)).Sublist
+      (numbers s) := (List.Sublist.refl _).append (List.eraseP_sublist.map _)
+  refine ⟨⟨sound.unique.1.sublist fewer, fun n hn => sound.unique.2 n (fewer.subset hn)⟩, ?_, ?_⟩
+  · intro a ha b hb
+    exact sound.marked a (kept a ha) b (kept b hb)
+  · intro a ha b hb listed same
+    dsimp only at ha hb listed
+    split at listed
+    · next conflict =>
+      rw [List.mem_append, List.mem_singleton] at listed
+      rcases listed with listed | listed
+      · exact sound.apart a (kept a ha) b (kept b hb) listed same
+      · have alone : run.alone = true := by
+          cases one : run.alone with
+          | true => rfl
+          | false =>
+            cases over : run.overlapped <;> cases result <;> simp [actionOf, everyRule, one, over] at conflict
+        have numberOf : ∀ other ∈ s.running, other.test = run.test → other.number = run.number := by
+          intro other ho equal
+          by_cases different : run.number = other.number
+          · exact different.symm
+          · have marks := sound.marked run member other ho different equal.symm
+            rw [alone] at marks
+            exact absurd marks.2 (by decide)
+        rw [numberOf a (kept a ha) listed, numberOf b (kept b hb) (same ▸ listed)]
+    · exact sound.apart a (kept a ha) b (kept b hb) listed same
+
 end Scheduler
