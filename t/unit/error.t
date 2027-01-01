@@ -1,4 +1,5 @@
 use v5.36;
+use Encode ();
 use Test2::V0;
 use Test::Mutation::Error;
 use Test::Mutation::Interrupted;
@@ -29,6 +30,7 @@ subtest 'an error keeps its letters and prints them in UTF-8' => sub {
     };
     my $letters = Test::Mutation::NativePath::text("caf\xc3\xa9");
     is $native->message, "cannot enter $letters: \x{65e5}", 'the native bytes of a name show their letters';
+    is "$native", Encode::encode( 'UTF-8', "cannot enter $letters: \x{65e5}\n" ), 'and the line holds them in UTF-8';
 };
 
 subtest 'raise refuses what is no error of the catalog' => sub {
