@@ -266,7 +266,7 @@ verify_axioms( 'OutcomeContracts', 'Outcome',
 job_progress_rules('JobProgressRules');
 checked('JobProgress');
 verify_axioms( 'JobProgressContracts', 'JobProgress',
-    qw(stepDecreases runsBounded tasksOfEveryJobAreBounded firstResultMayAskForTheRetry noJobIssuesTasksForever fixedPointRunsForever everyRuleIsNeeded idleQueueStartsATask everyJobIsTakenOnce poolStopsOnlyWhenIdle decliningCheckpointStaysPending idlePoolWaitsOnlyForATask isolatedRepeatRunsOnceIsSourceBound controlRepeatRunsOnceIsSourceBound readCheckRunsOnceIsSourceBound syntaxChecksRunOnceIsSourceBound recordAdvancesTheIndexIsSourceBound confirmationRunsOnceIsSourceBound discardDropsTheDetectorIsSourceBound codeComparisonRunsOnceIsSourceBound compilerRetryRunsOnceIsSourceBound isolatedRepeatSkipsTheWaitIsSourceBound retryingCountsIsolatedRepeatsIsSourceBound finishedTestLeavesTheActiveSetIsSourceBound everyTaskReachesThePoolIsSourceBound spreadJobsKeepTheInventoryIsSourceBound poolStopsWhenIdleIsSourceBound flushWaitsWhenNoTaskRunsIsSourceBound checkpointPublishesWhenItMayWaitIsSourceBound jobEdgesAreKnownIsSourceBound resultFollowsItsTaskIsSourceBound subroutinesKeepTheirReviewedTextIsSourceBound)
+    qw(stepDecreases runsBounded tasksOfEveryJobAreBounded firstResultMayAskForTheRetry noJobIssuesTasksForever fixedPointRunsForever everyRuleIsNeeded isolatedRepeatAsksForNoOther idleQueueStartsATask everyJobIsTakenOnce poolStopsOnlyWhenIdle decliningCheckpointStaysPending idlePoolWaitsOnlyForATask isolatedRepeatRunsOnceIsSourceBound controlRepeatRunsOnceIsSourceBound readCheckRunsOnceIsSourceBound syntaxChecksRunOnceIsSourceBound recordAdvancesTheIndexIsSourceBound confirmationRunsOnceIsSourceBound discardDropsTheDetectorIsSourceBound codeComparisonRunsOnceIsSourceBound compilerRetryRunsOnceIsSourceBound everyTaskReachesThePoolIsSourceBound inventoryKeepsEachJobIsSourceBound poolStopsWhenIdleIsSourceBound flushWaitsWhenNoTaskRunsIsSourceBound checkpointPublishesWhenItMayWaitIsSourceBound jobEdgesAreKnownIsSourceBound resultFollowsItsTaskIsSourceBound subroutinesKeepTheirReviewedTextIsSourceBound)
 );
 replayed(qw(Scheduler SchedulerContracts)) == 0 or die "scheduler kernel replay failed: $?";
 replayed(
@@ -1221,7 +1221,14 @@ for my $case (
 }
 my $job_progress_declaration = declarations('JobProgress.lean');
 for my $case (
-    [ IsolatedRepeatUnmarked     => 'tasksOfEveryJobAreBounded', 'isolatedRepeatRunsOnceIsSourceBound' ],
+    [
+        IsolatedRepeatUnmarked => 'tasksOfEveryJobAreBounded',
+        'isolatedRepeatAsksForNoOther', 'isolatedRepeatRunsOnceIsSourceBound'
+    ],
+    [
+        RepeatOfferedUnmarked => 'tasksOfEveryJobAreBounded',
+        'isolatedRepeatAsksForNoOther', 'isolatedRepeatRunsOnceIsSourceBound'
+    ],
     [ ControlRepeatsAlways       => 'tasksOfEveryJobAreBounded', 'controlRepeatRunsOnceIsSourceBound' ],
     [ ReadCheckUnmarked          => 'tasksOfEveryJobAreBounded', 'readCheckRunsOnceIsSourceBound' ],
     [ RequestedRepeatUnmarked    => 'tasksOfEveryJobAreBounded', 'jobEdgesAreKnownIsSourceBound' ],
@@ -1231,8 +1238,6 @@ for my $case (
     [ DiscardKeepsDetector       => 'tasksOfEveryJobAreBounded', 'discardDropsTheDetectorIsSourceBound' ],
     [ CodeNeverSettles           => 'tasksOfEveryJobAreBounded', 'codeComparisonRunsOnceIsSourceBound' ],
     [ RetryWithImports           => 'tasksOfEveryJobAreBounded', 'compilerRetryRunsOnceIsSourceBound' ],
-    [ IsolatedRepeatWaits        => 'idleQueueStartsATask',      'isolatedRepeatSkipsTheWaitIsSourceBound' ],
-    [ IsolatedRepeatUncounted    => 'idleQueueStartsATask',      'retryingCountsIsolatedRepeatsIsSourceBound' ],
     [ StopWithPendingCheckpoints => 'poolStopsOnlyWhenIdle',     'poolStopsWhenIdleIsSourceBound' ],
     [
         CheckpointDeclinesWhenItMayWait => 'poolStopsOnlyWhenIdle',
@@ -1255,14 +1260,14 @@ for my $case (
     [ ReadCheckForgottenByIsolation    => 'tasksOfEveryJobAreBounded', 'readCheckRunsOnceIsSourceBound' ],
     [ ReadOperandKindZero              => 'tasksOfEveryJobAreBounded', 'compilerRetryRunsOnceIsSourceBound' ],
     [ CompilationWithoutCause          => 'tasksOfEveryJobAreBounded', 'syntaxChecksRunOnceIsSourceBound' ],
-    [ FinishedTestStaysActive          => 'idleQueueStartsATask',      'finishedTestLeavesTheActiveSetIsSourceBound' ],
-    [ FinishedTestKeepsItsEntry        => 'idleQueueStartsATask',      'finishedTestLeavesTheActiveSetIsSourceBound' ],
+    [ FinishedTestStaysActive          => 'idleQueueStartsATask',      'everyTaskReachesThePoolIsSourceBound' ],
+    [ OfferedTaskForgotten             => 'idleQueueStartsATask',      'everyTaskReachesThePoolIsSourceBound' ],
     [ PreparedTaskDropped              => 'idleQueueStartsATask',      'everyTaskReachesThePoolIsSourceBound' ],
     [ PublishedJobStaysUnfinished      => 'idleQueueStartsATask',      'everyTaskReachesThePoolIsSourceBound' ],
-    [ WaitingJobReplaced               => 'everyJobIsTakenOnce',       'spreadJobsKeepTheInventoryIsSourceBound' ],
-    [ WaitingMutantPassedOver          => 'everyJobIsTakenOnce',       'spreadJobsKeepTheInventoryIsSourceBound' ],
-    [ AnotherMutantPrepared            => 'everyJobIsTakenOnce',       'spreadJobsKeepTheInventoryIsSourceBound' ],
-    [ InterruptionForgetsWaitingJobs   => 'everyJobIsTakenOnce',       'spreadJobsKeepTheInventoryIsSourceBound' ],
+    [ DrawnJobStartsTwice              => 'everyJobIsTakenOnce',       'inventoryKeepsEachJobIsSourceBound' ],
+    [ WaitingMutantPassedOver          => 'everyJobIsTakenOnce',       'inventoryKeepsEachJobIsSourceBound' ],
+    [ AnotherMutantPrepared            => 'everyJobIsTakenOnce',       'inventoryKeepsEachJobIsSourceBound' ],
+    [ InterruptionForgetsWaitingJobs   => 'everyJobIsTakenOnce',       'inventoryKeepsEachJobIsSourceBound' ],
     [ IndexAdvancesInDeadCode          => 'tasksOfEveryJobAreBounded', 'recordAdvancesTheIndexIsSourceBound' ],
     [ AnotherTestReachesTheTask        => 'tasksOfEveryJobAreBounded', 'resultFollowsItsTaskIsSourceBound' ],
     [ KindChoosesTheSwitchOfAnOriginal => 'tasksOfEveryJobAreBounded', 'resultFollowsItsTaskIsSourceBound' ],

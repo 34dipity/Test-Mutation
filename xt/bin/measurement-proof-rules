@@ -2060,9 +2060,8 @@ for my $case (
         RetryWithImports => runner => 'if ( defined $original && !length $payload->{imports} &&',
         'if ( defined $original &&'
     ],
-    [ IsolatedRepeatWaits        => runner => '&& !$payload->{isolated};',           ';' ],
-    [ IsolatedRepeatUncounted    => runner => "\$schedule->{retrying}{\$test}--;\n", q{} ],
-    [ StopWithPendingCheckpoints => pool   => q[return 'stop' unless $pending;],     q[return 'stop' if !$active;] ],
+    [ RepeatOfferedUnmarked      => runner => '$payload->{test}, $payload->{isolated} )', '$payload->{test}, 0 )' ],
+    [ StopWithPendingCheckpoints => pool   => q[return 'stop' unless $pending;], q[return 'stop' if !$active;] ],
     [
         CheckpointDeclinesWhenItMayWait => store => 'return 0 if defined $may_wait && !$may_wait;',
         'return 0 if defined $may_wait;'
@@ -2106,25 +2105,24 @@ for my $case (
     [ ControlForgottenByIsolation   => runner => 'qw(confirm_read controlled)',  'qw(confirm_read)' ],
     [ ReadCheckForgottenByIsolation => runner => 'qw(confirm_read controlled)',  'qw(controlled)' ],
     [ ReadOperandKindZero     => syntax => '[ file => substr( $path, 1, -1 ) ]', '[ 0 => substr( $path, 1, -1 ) ]' ],
-    [ CompilationWithoutCause => attribution => q[return 'compile-phase';],                    'return;' ],
-    [ FinishedTestStaysActive => runner      => "    delete \$active->{\$test}{\$payload};\n", q{} ],
+    [ CompilationWithoutCause => attribution => q[return 'compile-phase';],      'return;' ],
     [
-        FinishedTestKeepsItsEntry => runner => "    delete \$active->{\$test} unless keys \$active->{\$test}->%*;\n",
-        q{}
+        FinishedTestStaysActive => runner =>
+          '$moved->( Test::Mutation::Scheduler::ended( $state, $number, _ending($result) ) )->{action};',
+        'Test::Mutation::Scheduler::ended( $state, $number, _ending($result) )->{action};'
     ],
+    [ OfferedTaskForgotten        => runner => "            \$task_of{ \$step->{number} } = \$task;\n", q{} ],
     [ PreparedTaskDropped         => runner => 'return $prepared if $prepared;',         'return if $prepared;' ],
     [ PublishedJobStaysUnfinished => runner => "        delete \$unfinished->{\$id};\n", q{} ],
-    [
-        WaitingJobReplaced => runner => 'push $waiting{$test}->@*, { place => ++$drawn, mutant => $job->{mutant} };',
-        '$waiting{$test} = [ { place => ++$drawn, mutant => $job->{mutant} } ];'
-    ],
-    [ WaitingMutantPassedOver => runner => 'return $inventory->( $next->{mutant} );', 'return $inventory->();' ],
+    [ DrawnJobStartsTwice     => runner => "            undef \$fresh;\n            return \$job;\n", 'return $job;' ],
+    [ WaitingMutantPassedOver => runner => '$fresh || $inventory->($mutant);', '$fresh || $inventory->();' ],
     [
         AnotherMutantPrepared => runner => 'while ( !defined $mutant && $position < @$mutants ) {',
         'while ( $position < @$mutants ) {'
     ],
     [
-        InterruptionForgetsWaitingJobs => runner => '_pending_jobs( $next_job, $entries, values %unfinished );',
+        InterruptionForgetsWaitingJobs => runner =>
+          '_pending_jobs( $order->{next_job}, $entries, values %unfinished );',
         '_pending_jobs( $inventory, $entries, values %unfinished );'
     ],
     [
