@@ -13,15 +13,15 @@ sub _taken ($specs) {
     };
 }
 
-sub BUILD ( $self, $given ) {
-    my $class = ref $self;
+sub BUILDARGS ( $class, @arguments ) {
+    my $given = $class->Moo::Object::BUILDARGS(@arguments);
     my $specs = Moo->_constructor_maker_for($class)->all_attribute_specs;    ## no critic (Subroutines::ProtectPrivateSubs)
 
     my @other = grep { !$specs->{$_} || ( $specs->{$_}{init_arg} // q{} ) ne $_ } keys $given->%*;
-    return if !@other;
+    return $given if !@other;
     my $taken   = _taken($specs);
     my @unknown = sort grep { !$taken->{$_} } @other;
-    return if !@unknown;
+    return $given if !@unknown;
 
     # The catalog is itself a class with this role, so it loads when a class first needs a message.
     require Test::Mutation::Message;
@@ -48,6 +48,7 @@ Test::Mutation::Value - the role of a value that refuses an argument it lacks
 A class that composes the role dies when its constructor gets an argument that names none of its attributes.
 The error is a defect of the code that builds the value, so its message comes from the catalog as an internal error.
 Every class of the library composes the role, so a misspelt name fails where it is written.
-The role checks the arguments in C<BUILD>, and a class with a C<BUILD> of its own would lose that check.
+The check runs before the object exists, so a refused call leaves nothing for a destructor to clean up.
+It is the C<BUILDARGS> of the class, and a class with a C<BUILDARGS> of its own would lose it.
 
 =cut

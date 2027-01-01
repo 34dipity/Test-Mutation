@@ -1,5 +1,9 @@
 use v5.36;
 use Test2::V0;
+use lib 't/lib';
+use Gate;
+use Library;
+use Test::Mutation::CompilerInputs ();
 use Test::Mutation::Exit;
 use Test::Mutation::Mutant::Validity;
 use Test::Mutation::Mutator;
@@ -49,16 +53,16 @@ subtest 'the cost of a value depends on its own arguments alone' => sub {
 };
 
 subtest 'each class of the library refuses an argument that it lacks' => sub {
-    my @classes = map { "Test::Mutation::$_" } (
-        qw(Clock Command Config Coverage Error Exit Interrupted Message Mutant Mutant::Validity Mutator),
-        qw(Report::Publication::Failure Result Selection Setting Site Source Status Workspace)
-    );
+    my @classes;
+    for my $file ( grep { $_ ne 'lib/Test/Mutation/Shim.pm' } Library::modules()->@* ) {
+        require $file =~ s{\Alib/}{}r;
+        my $class = Library::package_of($file);
+        push @classes, $class if $class ne 'Test::Mutation::Value' && $class->DOES('Test::Mutation::Value');
+    }
+    Gate::checked( 'classes with the role', scalar @classes, at_least => 21 );
     for my $class (@classes) {
-        my $file = ( $class =~ s{::}{/}gr ) . '.pm';
-        require $file;
-        my $value = bless {}, $class;
-        is refusal( sub { $value->BUILD( { colour => 'red' } ) } ), "the class $class takes no argument colour\n",
-          "$class has no other check of its arguments";
+        is refusal( sub { $class->BUILDARGS( colour => 'red' ) } ), "the class $class takes no argument colour\n",
+          "$class refuses it before an object exists that a destructor would clean up";
     }
 };
 
