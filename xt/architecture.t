@@ -131,6 +131,11 @@ sub both            { ( $COUNT, my $rest ) = ( 1, 2 ); return $rest }
 sub memo            { state $value = compute(); return $value }
 sub tune            { local $Data::Dumper::Indent = 1; return render() }
 sub read ($key) { my %copy = %CACHE; my $local = $LIMIT; $local++; return $TABLE->{$key} + $local + $COUNT }
+for my $depth ( 1, 2 ) { my $index = $depth; }
+sub climb ($limit)  { my ( $index, $depth ) = ( 1, 2 ); $index++; $depth = $limit; return $index }
+my $each = sub ($COUNT) { $COUNT++; return $COUNT };
+{ my $NEXT = 0; sub next_id { return $NEXT++ } }
+sub reset_level     { our $LEVEL = 0; return }
 PERL
     is Architecture::shared_state($source),
       [
@@ -144,8 +149,10 @@ PERL
         'line 15: $COUNT',
         'line 16: state',
         'line 17: $Data::Dumper::Indent',
+        'line 22: $NEXT',
+        'line 23: $LEVEL',
       ],
-      'each change that a sub makes counts, and a change while the source loads counts as none';
+      'each change that a sub makes counts, and a change while the source loads or of its own variable counts as none';
 };
 
 subtest 'the gate rejects no reading of a source that its rules judge' => sub {

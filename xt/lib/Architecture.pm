@@ -151,17 +151,39 @@ sub _is_anonymous_sub ($block) {
     return 0;
 }
 
-sub _in_sub ($element) {
+sub _sub_parts ($element) {
+    my @parts;
     while ( $element = $element->parent ) {
-        return 1 if $element->isa('PPI::Statement::Sub')   && !$element->isa('PPI::Statement::Scheduled');
-        return 1 if $element->isa('PPI::Structure::Block') && _is_anonymous_sub($element);
+        @parts = ($element) if $element->isa('PPI::Statement::Sub') && !$element->isa('PPI::Statement::Scheduled');
+        @parts = ( $element, $element->sprevious_sibling )
+          if $element->isa('PPI::Structure::Block') && _is_anonymous_sub($element);
     }
-    return 0;
+    return grep { $_->isa('PPI::Node') } @parts;
+}
+
+my %DECLARES = map { $_ => 1 } qw(my our state sub);
+
+sub _declarator ($symbol) {
+    my $before = $symbol->sprevious_sibling;
+    return $before->content if $before && $DECLARES{ $before->content };
+    my $list = $symbol->parent->parent;
+    return 'my' if $list->isa('PPI::Structure::Signature');
+    my $opener = $list->isa('PPI::Structure::List') && $list->sprevious_sibling or return q{};
+    return $DECLARES{ $opener->content } ? $opener->content : q{};
 }
 
 sub _outlives_a_call ($document) {
-    my @declared = grep { $_->type ne 'local' && !_in_sub($_) } _all( $document, 'PPI::Statement::Variable' );
-    return map { $_ => 1 } map { $_->variables } @declared;
+    my %shared;
+    for my $symbol ( _all( $document, 'PPI::Token::Symbol' ) ) {
+        my $word = _declarator($symbol);
+        $shared{ $symbol->symbol } = 1 if $word eq 'our' || $word =~ /\A(?:my|state)\z/ && !_sub_parts($symbol);
+    }
+    return %shared;
+}
+
+sub _is_its_own ( $symbol, @parts ) {
+    my @declared = grep { _declarator($_) =~ /\A(?:my|state|sub)\z/ } map { _all( $_, 'PPI::Token::Symbol' ) } @parts;
+    return scalar grep { $_->symbol eq $symbol->symbol } @declared;
 }
 
 sub _after_its_element ($symbol) {
@@ -185,10 +207,11 @@ sub _shared_change ( $token, $shared ) {
     my $statement = $token->statement;
     my $declares  = $statement && $statement->isa('PPI::Statement::Variable') ? $statement->type : q{};
     return 'state' if $declares eq 'state' && $token->content eq 'state';
-    return if !$token->isa('PPI::Token::Symbol') || !_in_sub($token);
-    my $name = $token->symbol;
-    return if $declares =~ /\A(?:my|our)\z/ && grep { $_ eq $name } $statement->variables;
-    return ( $shared->{$name} || $name =~ /::/ ) && _is_changed($token) ? $name : undef;
+    return if !$token->isa('PPI::Token::Symbol') || _declarator($token) =~ /\A(?:my|state)\z/;
+    my $name  = $token->symbol;
+    my @parts = _sub_parts($token) or return;
+    return if !( $shared->{$name} || $name =~ /::/ ) || !_is_changed($token);
+    return _is_its_own( $token, @parts ) ? undef : $name;
 }
 
 sub facts ( $code, $modules ) {
