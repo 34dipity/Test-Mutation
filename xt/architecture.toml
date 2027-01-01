@@ -76,6 +76,7 @@ modules = [
   "Test::Mutation::Report::Terminal",
   "Test::Mutation::Result",
   "Test::Mutation::Schedule",
+  "Test::Mutation::Scheduler",
   "Test::Mutation::Score",
   "Test::Mutation::Selection",
   "Test::Mutation::Setting",
