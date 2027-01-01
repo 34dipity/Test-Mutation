@@ -1,7 +1,7 @@
 package Test::Mutation::Scheduler;
 use v5.36;
 use List::Util      ();
-use Types::Standard qw(ArrayRef Bool CodeRef Dict Enum HashRef Int Maybe Str);
+use Types::Standard qw(Any ArrayRef Bool CodeRef Dict Enum HashRef Int Maybe Str);
 use Type::Params    qw(signature_for);
 
 our $VERSION = '0.001';
@@ -97,6 +97,58 @@ sub _action ( $run, $result ) {
     return 'record';
 }
 
+signature_for next_job => (
+    positional => [ $STATE, CodeRef, CodeRef ],
+    returns    => Maybe [ Dict [ item => Any, state => $STATE ] ],
+);
+
+sub next_job ( $state, $beside, $draw ) {
+    my $idle = sub ($test) {
+        return !grep { $_->{test} eq $test || !$beside->( $test, $_->{test} ) } $state->{running}->@*;
+    };
+    my $waiting = List::Util::first { $idle->($_) } _in_order( $state->{line} );
+    return _served( $state, $waiting ) if defined $waiting;
+    my @drawn;
+    while ( my $job = $draw->() ) {
+        return { item => $job->{item}, state => _joined( $state, @drawn ) }
+          if !defined $job->{test} || $idle->( $job->{test} );
+        push @drawn, $job;
+    }
+    my $joined = _joined( $state, @drawn );
+    my ($busy) = _in_order( $joined->{line} );
+    return defined $busy ? _served( $joined, $busy ) : ();
+}
+
+sub _in_order ($line) {
+    my @tests = sort { $line->{$a}{front}[0]{place} <=> $line->{$b}{front}[0]{place} } keys %$line;
+    return @tests;
+}
+
+sub _joined ( $state, @drawn ) {
+    my ( $place, %line ) = ( $state->{drawn}, $state->{line}->%* );
+    for my $job (@drawn) {
+        my $last  = { place => $place++, item => $job->{item} };
+        my $queue = $line{ $job->{test} };
+        $line{ $job->{test} } = $queue ? { %$queue, back => [ $last, $queue->{back} ] } : { front => [$last] };
+    }
+    return { %$state, drawn => $place, line => \%line };
+}
+
+sub _served ( $state, $test ) {
+    my %line   = $state->{line}->%*;
+    my $queue  = delete $line{$test};
+    my $others = _behind($queue);
+    $line{$test} = $others if $others;
+    return { item => $queue->{front}[0]{item}, state => { %$state, line => \%line } };
+}
+
+sub _behind ($queue) {
+    my ( $front, $back ) = ( $queue->{front}[1], $queue->{back} );
+    return { front => $front, back => $back } if $front;
+    ( $front, $back ) = ( [ $back->[0], $front ], $back->[1] ) while $back;
+    return $front && { front => $front };
+}
+
 1;
 
 __END__
@@ -127,6 +179,7 @@ Returns the state before any task.
 A state has the keys C<issued>, C<ready>, C<running>, C<apart>, C<drawn>, and C<line>.
 C<issued> is the number of the next task, C<ready> holds the tasks that wait, and C<running> holds the tests that run.
 C<apart> names each test that conflicted with itself.
+C<line> holds the jobs that wait for their first test, and C<drawn> counts the jobs that joined it.
 
 =head2 offer
 
@@ -158,5 +211,17 @@ C<$result> is C<pass>, C<fail>, C<timeout>, or C<overflow>, the end at the outpu
 C<again> asks for a repeat: another run of the same test overlapped this one, and either of them can have caused the failure or the timeout.
 C<conflict> follows a repeat that passes, because its test fails only beside itself.
 Any other result gives C<record>, the result of a repeat and of a compilation included.
+
+=head2 next_job
+
+    my $turn = Test::Mutation::Scheduler::next_job( $state, $beside, $draw );
+
+Returns the C<item> of the job that starts next, with the C<state>, or nothing after the last job.
+C<$draw> gives the next job of the inventory as a hash with its C<item> and its first C<test>, and nothing at the end.
+The first test of a job without a test is undefined.
+
+A job whose first test could start now beside every running test goes first.
+A drawn job with a busy first test waits in line, and the line keeps the order of the inventory.
+Only after the last draw does a job start beside a run of its own first test.
 
 =cut
