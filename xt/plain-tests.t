@@ -43,13 +43,14 @@ close $trace or die "close trace: $!";
 PERL
 );
 
-sub project () {
+sub project (%more) {
     my $root = File::Temp->newdir;
-    for my $path ( sort keys %FILE ) {
+    my %text = ( %FILE, %more );
+    for my $path ( sort keys %text ) {
         my ($directory) = $path =~ m{\A(.*)/};
         File::Path::make_path("$root/tree/$directory");
         open my $handle, '>', "$root/tree/$path" or die "write $path: $!";
-        print {$handle} $FILE{$path} or die "write $path: $!";
+        print {$handle} $text{$path} or die "write $path: $!";
         close $handle                or die "close $path: $!";
         chmod oct '444', "$root/tree/$path" or die "chmod $path: $!";
     }
