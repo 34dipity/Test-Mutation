@@ -111,4 +111,39 @@ require 5.036;
 PERL
 };
 
+subtest 'the gate rejects state that the subs of a source share' => sub {
+    my $source = <<'PERL';
+package Example::Core;
+my %CACHE;
+my $COUNT = 0;
+my @SEEN;
+our $LEVEL = 1;
+my $TABLE = { one => 1 };
+my $LIMIT = 10;
+sub remember ($key) { return $CACHE{$key} //= compute($key) }
+sub count           { $COUNT++; return --$COUNT }
+sub mark ($name)    { push @SEEN, $name; return }
+sub deeper          { local $LEVEL = $LEVEL + 1; return inner() }
+sub extend ($key)   { $TABLE->{$key} = 1; delete $CACHE{$key}; return }
+sub both            { ( $COUNT, my $rest ) = ( 1, 2 ); return $rest }
+sub memo            { state $value = compute(); return $value }
+sub tune            { local $Data::Dumper::Indent = 1; return render() }
+sub read ($key) { my %copy = %CACHE; my $local = $LIMIT; $local++; return $TABLE->{$key} + $local + $COUNT }
+PERL
+    is Architecture::shared_state($source),
+      [
+        'line 8: %CACHE',
+        'line 9: $COUNT',
+        'line 9: $COUNT',
+        'line 10: @SEEN',
+        'line 11: $LEVEL',
+        'line 12: $TABLE',
+        'line 12: %CACHE',
+        'line 13: $COUNT',
+        'line 14: state',
+        'line 15: $Data::Dumper::Indent',
+      ],
+      'an assignment, a count, a change of a list, a scoped value, and a variable that outlives its call';
+};
+
 done_testing;

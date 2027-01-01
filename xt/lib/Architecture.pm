@@ -138,4 +138,67 @@ sub effects ($code) {
     return \@found;
 }
 
+my %ASSIGNS = map { $_ => 1 } qw(= += -= *= /= .= x= %= **= ||= &&= //= |= &= ^= <<= >>= ++ --);
+my %CHANGES = map { $_ => 1 } qw(push unshift pop shift splice delete undef local chomp chop);
+
+sub _is_anonymous_sub ($block) {
+    my $before = $block;
+    while ( $before = $before->sprevious_sibling ) {
+        return 1 if $before->isa('PPI::Token::Word') && $before->content eq 'sub';
+        return 0 if !$before->isa('PPI::Structure')  && !$before->isa('PPI::Token::Prototype');
+    }
+    return 0;
+}
+
+sub _in_sub ($element) {
+    while ( $element = $element->parent ) {
+        return 1 if $element->isa('PPI::Statement::Sub');
+        return 1 if $element->isa('PPI::Structure::Block') && _is_anonymous_sub($element);
+    }
+    return 0;
+}
+
+sub _outlives_a_call ($document) {
+    my @declared = grep { $_->type ne 'local' && !_in_sub($_) } _all( $document, 'PPI::Statement::Variable' );
+    return map { $_ => 1 } map { $_->variables } @declared;
+}
+
+sub _after_its_element ($symbol) {
+    my $after = $symbol->snext_sibling;
+    $after = $after->snext_sibling
+      while $after && ( $after->isa('PPI::Structure::Subscript') || $after->content eq '->' );
+    return $after;
+}
+
+sub _is_changed ($symbol) {
+    my $before = $symbol->sprevious_sibling;
+    my $after  = _after_its_element($symbol);
+    return 1 if $after  && $ASSIGNS{ $after->content };
+    return 1 if $before && ( $CHANGES{ $before->content } || $before->content =~ /\A(?:[+][+]|--)\z/ );
+    my $list = $symbol->parent->parent;
+    return 0 if !$list->isa('PPI::Structure::List');
+    return _followed_by( $list, q{=} ) || $CHANGES{ ( $list->sprevious_sibling || return 0 )->content } ? 1 : 0;
+}
+
+sub _shared_change ( $token, $shared ) {
+    my $statement = $token->statement;
+    my $declares  = $statement && $statement->isa('PPI::Statement::Variable') ? $statement->type : q{};
+    return 'state' if $declares eq 'state' && $token->content eq 'state';
+    return if !$token->isa('PPI::Token::Symbol');
+    my $name = $token->symbol;
+    return if $declares =~ /\A(?:my|our)\z/ && grep { $_ eq $name } $statement->variables;
+    return ( $shared->{$name} || $name =~ /::/ ) && _is_changed($token) ? $name : undef;
+}
+
+sub shared_state ($code) {
+    my $document = _document($code);
+    my %shared   = _outlives_a_call($document);
+    my @found;
+    for my $token ( _all( $document, 'PPI::Token' ) ) {
+        my $name = _shared_change( $token, \%shared ) or next;
+        push @found, sprintf 'line %d: %s', $token->line_number, $name;
+    }
+    return \@found;
+}
+
 1;
