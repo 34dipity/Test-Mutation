@@ -1,7 +1,7 @@
 package Test::Mutation::Scheduler;
 use v5.36;
 use List::Util      ();
-use Types::Standard qw(ArrayRef Bool CodeRef Dict HashRef Int Maybe Str);
+use Types::Standard qw(ArrayRef Bool CodeRef Dict Enum HashRef Int Maybe Str);
 use Type::Params    qw(signature_for);
 
 our $VERSION = '0.001';
@@ -16,6 +16,8 @@ my $STATE  = Dict [
     drawn   => Int,
     line    => HashRef,
 ];
+my $RESULT = Enum [qw(pass fail timeout overflow)];
+my $ACTION = Enum [qw(record again conflict)];
 
 signature_for start => ( positional => [], returns => $STATE );
 
@@ -75,6 +77,26 @@ sub _begun ( $running, $ticket ) {
     return [ @others, { %$ticket, overlapped => %beside ? 1 : 0 } ];
 }
 
+signature_for ended => (
+    positional => [ $STATE, Int, $RESULT ],
+    returns    => Dict [ action => $ACTION, state => $STATE ],
+);
+
+sub ended ( $state, $number, $result ) {
+    my $run = List::Util::first { $_->{number} == $number } $state->{running}->@*;
+    return { action => 'record', state => $state } if !$run;
+    my $action = _action( $run, $result );
+    my %next   = ( %$state, running => _without( $state->{running}, $number ) );
+    $next{apart} = [ $state->{apart}->@*, $run->{test} ] if $action eq 'conflict';
+    return { action => $action, state => \%next };
+}
+
+sub _action ( $run, $result ) {
+    return 'conflict' if $run->{alone}      && $result eq 'pass';
+    return 'again'    if $run->{overlapped} && ( $result eq 'fail' || $result eq 'timeout' );
+    return 'record';
+}
+
 1;
 
 __END__
@@ -88,6 +110,7 @@ Test::Mutation::Scheduler - decide which task of a measurement starts next
     my $state   = Test::Mutation::Scheduler::start();
     my $offered = Test::Mutation::Scheduler::offer( $state, 't/a.t', 0 );
     my $taken   = Test::Mutation::Scheduler::take( $offered->{state}, sub ( $test, $other ) { return 1 } );
+    my $ended   = Test::Mutation::Scheduler::ended( $taken->{state}, $taken->{number}, 'fail' );
 
 =head1 DESCRIPTION
 
@@ -124,5 +147,16 @@ A compilation starts at once.
 C<$beside> receives a test that waits and a test that runs, and a false answer keeps the first one waiting.
 A run waits while a repeat of its test waits or runs, and a repeat waits until no other run of its test is left.
 A test that conflicted with itself waits for its own run.
+
+=head2 ended
+
+    my $ended = Test::Mutation::Scheduler::ended( $state, $number, $result );
+
+Returns the C<action> that follows the end of a task, with the C<state>.
+C<$result> is C<pass>, C<fail>, C<timeout>, or C<overflow>, the end at the output limit.
+
+C<again> asks for a repeat: another run of the same test overlapped this one, and either of them can have caused the failure or the timeout.
+C<conflict> follows a repeat that passes, because its test fails only beside itself.
+Any other result gives C<record>, the result of a repeat and of a compilation included.
 
 =cut

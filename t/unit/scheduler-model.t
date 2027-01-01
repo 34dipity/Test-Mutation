@@ -124,6 +124,12 @@ subtest 'the code starts the ticket of every state of the model' => sub {
     is first_wrong_start( \&Test::Mutation::Scheduler::take ), undef, 'every start agrees';
 };
 
+subtest 'the code ends every run as the model' => sub {
+    my $ended = Test::Mutation::Scheduler->can('ended');
+    ok $ended, 'the scheduler ends a run' or return;
+    is first_wrong_end($ended), undef, 'every end agrees';
+};
+
 my $take = Test::Mutation::Scheduler->can('take');
 
 sub with_state ( $step, %field ) {
