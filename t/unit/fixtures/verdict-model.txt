@@ -101,6 +101,15 @@ state	41	status=- served=1 tests=0 by=- reason=- waiting=Timeout:time-limit:earl
 state	42	status=- served=1 tests=0 by=- reason=- waiting=Timeout:output-limit:earlier timeouts=0
 state	43	status=- served=1 tests=0 by=- reason=- waiting=Timeout:output-limit:earlier timeouts=1
 start	status=- served=0 tests=0 by=- reason=- waiting=- timeouts=0
+anomaly	loaded-around-hook	status=NoVerdict tests=1 by=current reason=loaded-around-hook
+anomaly	outside-copy	status=NoVerdict tests=1 by=current reason=outside-copy
+anomaly	no-record	status=NoVerdict tests=1 by=current reason=no-record
+anomaly	shim-error	status=NoVerdict tests=1 by=current reason=shim-error
+anomaly	unstable-test	status=NoVerdict tests=1 by=current reason=unstable-test
+anomaly	conflicting-test	tests=1 waiting=NoVerdict:conflicting-test:current
+anomaly	project-changed	status=NoVerdict tests=1 by=current reason=project-changed
+anomaly	build-copy-not-updated	status=NoVerdict tests=1 by=current reason=build-copy-not-updated
+anomaly	slot-not-restored	status=NoVerdict tests=1 by=current reason=slot-not-restored
 step	0	a	tests=2
 step	0	b	status=NoVerdict tests=2 by=current reason=unstable-test
 step	0	c	status=Killed tests=2 by=current

@@ -15,7 +15,7 @@ open VerdictCore
 /-! ## The observations of the abstraction
 
 Each list names the values of one field in the spelling of the Perl code.
-The reason `no-record` stands for every reason that is no conflict of tests. -/
+The reason `no-record` stands for every reason that is no conflict of tests, and `missingVerdicts` names each of them. -/
 
 def results : List (String × Result) :=
   [("pass", .pass), ("fail", .fail), ("timeout", .timeout), ("overflow", .overflow)]
@@ -24,6 +24,11 @@ def flags : List (String × Bool) := [("0", false), ("1", true)]
 
 def anomalies : List (String × Option Reason) :=
   [("-", none), ("conflicting-test", some .conflictingTest), ("no-record", some .noRecord)]
+
+/-- The reasons of `NoVerdict` in the catalog, which an anomaly carries. -/
+def missingVerdicts : List Reason :=
+  [.loadedAroundHook, .outsideCopy, .noRecord, .shimError, .unstableTest, .conflictingTest, .projectChanged,
+    .buildCopyNotUpdated, .slotNotRestored]
 
 def invalidCalls : List (String × Option Nat) := [("-", none), ("named", some 0)]
 
@@ -239,6 +244,9 @@ def main : IO UInt32 := do
   for (s, number) in states.zipIdx do
     IO.println s!"state\t{number}\t{spellFields (fieldsOf s)}"
   IO.println s!"start\t{spellFields (fieldsOf start)}"
+  for reason in missingVerdicts do
+    let observation := { quiet 0 with anomaly := some reason }
+    IO.println s!"anomaly\t{spellReason reason}\t{changes start (step sourceRules start observation)}"
   for (s, number) in stepped.zipIdx do
     for ((_, _, o), index) in effects.zipIdx do
       IO.println s!"step\t{number}\t{letter index}\t{changes s (step sourceRules s o)}"
