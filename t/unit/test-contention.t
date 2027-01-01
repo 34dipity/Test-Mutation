@@ -33,24 +33,19 @@ subtest 'the order of the runs gives the task whose number the core names' => su
 
 subtest 'a repeated observation preserves the read check and waits for successful restoration' => sub {
     for my $case (
-        [ 'failed',         1, 0, 0, 0, 'confirm_read' ],
-        [ 'failed again',   1, 0, 0, 0, 'controlled' ],
-        [ 'timed out',      1, 0, 0, 1 ],
-        [ 'passed',         1, 1, 0, 0 ],
-        [ 'overflowed',     1, 0, 1, 0 ],
-        [ 'uncontended',    0, 0, 0, 0 ],
-        [ 'restore failed', 1, 0, 0, 0, 'confirm_read' ],
-        [ 'no next task',   1, 0, 0, 0, 'confirm_read' ],
+        [ 'failed',         'again', 'confirm_read' ],
+        [ 'failed again',   'again', 'controlled' ],
+        [ 'recorded',       'record' ],
+        [ 'restore failed', 'again', 'confirm_read' ],
+        [ 'no next task',   'again', 'confirm_read' ],
       )
     {
-        my ( $label, $overlapped, $passed, $overflow, $timed_out, @marks ) = @$case;
-        my %mark     = map { $_ => 1 } @marks;
-        my $run      = { stats => { verifications => 0 } };
-        my $job      = { spec  => 'previous.spec', duration => 2 };
-        my $task     = test_task( 'a.t', overlapped => $overlapped, %mark, job => $job );
-        my $payload  = $task->{payload};
-        my $schedule = { active => { 'a.t' => { $payload => $payload } } };
-        my @steps;
+        my ( $label, $action, @marks ) = @$case;
+        my %mark = map { $_ => 1 } @marks;
+        my $run  = { stats => { verifications => 0 } };
+        my $job  = { spec  => 'previous.spec', duration => 2 };
+        my $task = test_task( 'a.t', %mark, job => $job );
+        my ( $next, @steps );
         no warnings 'redefine';
         local *Test::Mutation::Runner::_collect = sub { push @steps, 'collect'; return };
         local *Test::Mutation::Runner::_release = sub {
@@ -64,18 +59,17 @@ subtest 'a repeated observation preserves the read check and waits for successfu
             return test_task('a.t');
         };
         local *Test::Mutation::Runner::_after_task = sub { push @steps, 'verdict'; return 'processed' };
-        my $next = Test::Mutation::Runner::_scheduled_result( $run, {}, $schedule, $task,
-            { passed => $passed, overflowed => $overflow, timed_out => $timed_out, duration => 3 } );
-        my $retry     = $overlapped && !$passed && !$overflow;
-        my $scheduled = $label =~ /\A(?:failed|timed)\b/;
+        ok lives { $next = Test::Mutation::Runner::_scheduled_result( $run, {}, $action, $task, { duration => 3 } ) },
+          "the action $action has a next step"
+          or return;
+        my $retry     = $action eq 'again';
+        my $scheduled = $label =~ /\Afailed\b/;
         is \@steps,
           !$retry ? ['verdict'] : $label eq 'restore failed' ? [qw(collect restore)] : [qw(collect restore schedule)],
           "$label follows the required completion path";
         is $job->{duration}, $retry ? 5     : 2, 'the elapsed time of the discarded observation is counted once';
-        is $job->{spec},     $retry ? undef : 'previous.spec',    'a repeat exchanges the original test specification';
-        is $run->{stats}{verifications},      $scheduled ? 1 : 0, 'only a scheduled retry counts';
-        is $schedule->{retrying}{'a.t'} || 0, $scheduled ? 1 : 0, 'the pending retry owns one reservation';
-        is $schedule->{active}, {},           'the completed task has released the last active invocation';
+        is $job->{spec},     $retry ? undef : 'previous.spec', 'a repeat exchanges the original test specification';
+        is $run->{stats}{verifications}, $scheduled ? 1 : 0,   'only a scheduled retry counts';
         is $next, $scheduled ? test_task( 'a.t', isolated => 1, %mark ) : $retry ? undef : 'processed',
           'the isolated repeat keeps the mark of the observation that it replaces';
     }
