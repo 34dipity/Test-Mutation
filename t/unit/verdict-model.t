@@ -173,4 +173,85 @@ subtest 'the catalog gives each status the role of the model' => sub {
     is \%role, { map { $_->@* } $model->{role}->@* }, 'every status has its side of the score';
 };
 
+my ( $step, $conclude, $inventory ) = map { Test::Mutation::Verdict->can($_) } qw(step conclude conclude_inventory);
+my %OTHER = (
+    timeout            => 'overflow',
+    overflow           => 'timeout',
+    'conflicting-test' => 'no-record',
+    'no-record'        => 'conflicting-test',
+);
+my %MISREAD = (
+    'a limit before the load'        => sub ($test) { ( result => $test->{served} ? $test->{result} : 'pass' ) },
+    'the limit'                      => sub ($test) { ( result => $OTHER{ $test->{result} } || $test->{result} ) },
+    'a failed load of a failed test' => sub ($test) { $test->{result} eq 'fail' ? ( load_failed => 0 ) : () },
+    'a bypass with an invalid call'  => sub ($test) { $test->{invalid_call} ? ( bypassed => 0 ) : () },
+    'an invalid call before a check' => sub ($test) { defined $test->{read_check} ? ( invalid_call => undef ) : () },
+    'a conflict of tests'            => sub ($test) {
+        my $anomaly = $test->{anomaly};
+        return $anomaly ? ( anomaly => { %$anomaly, reason => $OTHER{ $anomaly->{reason} } } ) : ();
+    },
+);
+my %WRONG_STEP = (
+    'ends the work at the first timeout' => sub ( $state, $test ) {
+        my $next = $step->( $state, $test );
+        return $next->{timeouts} > $state->{timeouts} ? $conclude->($next) : $next;
+    },
+    'waits after the second timeout' => sub ( $state, $test ) {
+        my $next = $step->( { %$state, timeouts => 0 }, $test );
+        return { %$next, timeouts => $state->{timeouts} + $next->{timeouts} };
+    },
+    'replaces a waiting timeout' => sub ( $state, $test ) {
+        return $step->( { %$state, waiting => $OTHER{ $test->{result} } ? undef : $state->{waiting} }, $test );
+    },
+    'reads the limit before the read check' => sub ( $state, $test ) {
+        my %unread = %$test;
+        delete $unread{read_check} if $OTHER{ $test->{result} };
+        return $step->( $state, \%unread );
+    },
+    'counts no timeout' => sub ( $state, $test ) {
+        return { $step->( $state, $test )->%*, timeouts => $state->{timeouts} };
+    },
+    'counts a load of each test' => sub ( $state, $test ) {
+        return { $step->( $state, $test )->%*, served => 1 };
+    },
+    'changes a decided state' => sub ( $state, $test ) {
+        return $step->( { %$state, status => undef }, $test );
+    },
+);
+my %WRONG_CONCLUSION = (
+    'reads a test as a load' => sub ($state) {
+        return { $conclude->( { %$state, served => $state->{tests} } )->%*, served => $state->{served} };
+    },
+    'swaps the reasons of a missing coverage' => sub ($state) {
+        return { $conclude->( { %$state, tests => $state->{tests} ? 0 : 1 } )->%*, tests => $state->{tests} };
+    },
+);
+my %WRONG_INVENTORY = (
+    'ignores a detected duplicate' => sub ($entries) {
+        my $result = $inventory->( [ map { +{ %$_, status => 'Survived', reason => undef } } @$entries ] );
+        return [ map { $result->[$_]{status} eq 'Ignored' ? $result->[$_] : $entries->[$_] } keys @$entries ];
+    },
+    'keeps a duplicate beside its ignored entry' => sub ($entries) {
+        my $result = $inventory->($entries);
+        return [ @$result, $entries->@[ grep { $result->[$_]{status} eq 'Ignored' } keys @$entries ] ];
+    },
+);
+
+subtest 'the table refuses each known wrong rule' => sub {
+    for my $field ( sort keys %MISREAD ) {
+        my $change = $MISREAD{$field};
+        my $wrong  = first_wrong_step( sub ( $state, $test ) { $step->( $state, { %$test, $change->($test) } ) } );
+        like $wrong, qr/: (?!refused)/, "a step that misreads $field";
+    }
+    for my $rule ( sort keys %WRONG_STEP ) {
+        like first_wrong_step( $WRONG_STEP{$rule} ), qr/: (?!refused)/, "a step that $rule";
+    }
+    for my $rule ( sort keys %WRONG_CONCLUSION ) {
+        like first_wrong_conclusion( $WRONG_CONCLUSION{$rule} ), qr/: status=/, "a conclusion that $rule";
+    }
+    for my $rule ( sort keys %WRONG_INVENTORY ) {
+        like first_wrong_inventory( $WRONG_INVENTORY{$rule} ), qr/: .*Ignored/, "an inventory that $rule";
+    }
+};
+
 done_testing;
