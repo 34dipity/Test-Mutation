@@ -302,8 +302,10 @@ subtest 'the errors of a run end the command with one line and the status of the
     is $failing->( sub { die "\n" } ), [ 6, q{}, "mutation: internal error: \n" ], 'an error without a text';
     is $failing->( sub { die bless {}, 'Some::Exception' } ), [ 6, q{}, "mutation: internal error: Some::Exception\n" ],
       'an exception object without a text names its class';
-    is $failing->( sub { die Test::Mutation::Interrupted->new( signal => 'TERM' ) } ),
-      [ 143, q{}, "mutation: interrupted by SIGTERM\n" ], 'an interruption';
+    my $interruption = sub { die Test::Mutation::Interrupted->new( signal => 'TERM' ) };
+    is $failing->($interruption), [ 143, q{}, "mutation: interrupted by SIGTERM\n" ], 'an interruption';
+    is $failing->( $interruption, 'list', 'lib/Calc.pm' ), [ 143, q{}, "mutation: interrupted by SIGTERM\n" ],
+      'an interruption of the plan, which resolves the operands of a list';
 
     my @exec = ( 'exec', 'zzzz', q{--}, 'true' );
     is $failing->( $usage, @exec ), [ 2, q{}, "mutation: unknown mutator: nonesuch\n" ],

@@ -20,11 +20,11 @@ my @ROWS = (
     [ 125, 'exec-failed',     undef, 'mutation exec failed apart from the command that it runs' ],
     [ 126, 'command-not-runnable', undef,  'the command of mutation exec exists, and the system refuses to run it' ],
     [ 127, 'command-not-found',    undef,  'mutation exec finds no command of the given name' ],
-    [ 129, 'hangup',               'HUP',  'the signal HUP ended the run' ],
-    [ 130, 'interrupt',            'INT',  'the signal INT ended the run' ],
-    [ 131, 'quit',                 'QUIT', 'the signal QUIT ended the run' ],
-    [ 141, 'pipe',                 'PIPE', 'the signal PIPE ended the run' ],
-    [ 143, 'termination',          'TERM', 'the signal TERM ended the run' ],
+    [ 129, 'hangup',               'HUP',  'the signal HUP ended the command' ],
+    [ 130, 'interrupt',            'INT',  'the signal INT ended the command' ],
+    [ 131, 'quit',                 'QUIT', 'the signal QUIT ended the command' ],
+    [ 141, 'pipe',                 'PIPE', 'the signal PIPE ended the command' ],
+    [ 143, 'termination',          'TERM', 'the signal TERM ended the command' ],
 );
 my @SIGNALS = map { $_->[2] } grep { defined $_->[2] } @ROWS;
 

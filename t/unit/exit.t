@@ -40,6 +40,9 @@ subtest 'the signal exit statuses use the same numbers on every platform' => sub
     is [ map { $_->signal } grep { defined $_->signal } @rows ], Test::Mutation::Exit::signals(),
       'the rows of the signals name them';
     is [ grep { defined $_->signal } @rows[ 0 .. 9 ] ], [], 'and no other row names a signal';
+    is [ map { $_->meaning } grep { defined $_->signal } @rows ],
+      [ map { "the signal $_ ended the command" } qw(HUP INT QUIT PIPE TERM) ],
+      'a signal ends every command with its status, a command without a run included';
     like dies { Test::Mutation::Exit::of_signal('termination') }, qr/did not pass type constraint/,
       'the signal lookup refuses the name of the corresponding outcome';
     like dies { Test::Mutation::Exit::of_signal('KILL') }, qr/did not pass type constraint/,

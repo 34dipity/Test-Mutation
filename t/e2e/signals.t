@@ -6,6 +6,7 @@ use PhysicalPath;
 use BoundedProcessCapture qw(capture_owned_process);
 use Capability;
 use Fixture qw(copy_of leftovers ran run_fixture);
+use Test::Mutation::CLI;
 use Test::Mutation::Settings;
 use Test::Mutation::Runner;
 use Test::Mutation::Signals;
@@ -38,6 +39,18 @@ subtest 'a signal ends the analysis between two files' => sub {
       'the analysis dies with the interruption';
     is scalar Test::Mutation::Runner::analyze($config)->{mutants}->@*, 21,
       'and the same analysis without a signal ends';
+};
+
+subtest 'a signal ends the analysis of named files with its status' => sub {
+    my $root = copy_of('calc');
+    my $list = sub {
+        chdir $root or die "chdir: $!";
+        return Test::Mutation::Signals::watch(
+            sub { kill 'TERM', $$; return Test::Mutation::CLI::main( 'list', 'lib/Calc.pm' ) } );
+    };
+    my $run = capture_owned_process( output_limit => $OUTPUT_LIMIT, timeout => $TIMEOUT, code => $list );
+    is [ $run->@{qw(exit signal stdout stderr)} ], [ 143, 0, q{}, "mutation: interrupted by SIGTERM\n" ],
+      'the plan that resolves the files ends the command with the line of the signal';
 };
 
 subtest 'a signal ends the copy of the project, and the run removes what it copied' => sub {
