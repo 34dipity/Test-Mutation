@@ -112,6 +112,19 @@ subtest 'the tests of a project answer for each mutant in a fresh copy' => sub {
       'the project keeps its files, and no copy stays';
 };
 
+subtest 'a project is built with the mutant in its source' => sub {
+    my $root  = project();
+    my @built = ( [qw(mkdir blib)], [qw(cp -R lib blib/lib)] );
+    my %ask   = ( tree => "$root/tree", command => [qw(prove -br t)], place => "$root/place", jobs => 2 );
+    my $plus  = mutant( 'killed', 'Killed', 4, q{+}, q{-}, killed_by => 't/sum.t' );
+    my $asked = PlainTests::verdicts( %ask, build => \@built, mutants => [$plus] );
+    is VerdictCheck::disputes( [$plus], $asked ), [], 'the tests of the built files find the mutant';
+    my $failed = PlainTests::verdicts( %ask, build => [ @built, [qw(mkdir blib)] ], mutants => [$plus] );
+    is [ $failed->{controls}{'t/sum.t'}->@{qw(limit files)} ], [ 0, undef ], 'a build that fails runs no test';
+    is [ map { $_->{kind} } VerdictCheck::disputes( [$plus], $failed )->@* ],
+      ['a test that answers for a mutant fails without it'], 'and its tests answer nothing';
+};
+
 subtest 'the tests of a project reject a false verdict' => sub {
     my $root    = project();
     my @mutants = (

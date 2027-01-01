@@ -59,16 +59,25 @@ sub _answer ( $tree, $command, $seconds ) {
     };
 }
 
-sub _answer_with_mutant ( $tree, $mutant, $command, $seconds ) {
+sub _answer_after_build ( $tree, $build, $command, $seconds ) {
+    for my $step ( $build->@* ) {
+        my $built = _answer( $tree, $step, $CONTROL_SECONDS );
+        return { $built->%*, limit => 0 } if $built->{exit} || $built->{limit};
+    }
+    return _answer( $tree, $command, $seconds );
+}
+
+sub _put_mutant ( $tree, $mutant ) {
     my $path  = "$tree/$mutant->{file}";
     my $bytes = VerdictCheck::bytes_with_mutant( _slurp($path), $mutant );
-    return { misplaced => 1 } if !defined $bytes;
+    return 0 if !defined $bytes;
     _spew( $path, $bytes );
-    return _answer( $tree, $command, $seconds );
+    return 1;
 }
 
 sub verdicts (%arg) {
     my ( $tree, $place, $jobs ) = @arg{qw(tree place jobs)};
+    my $build   = $arg{build}         || [];
     my $spare   = $arg{spare_seconds} || $SPARE_SECONDS;
     my @mutants = grep { defined VerdictCheck::tests_to_ask($_) } $arg{mutants}->@*;
     my @tests   = List::Util::uniq( map { VerdictCheck::tests_to_ask($_) } @mutants );
@@ -76,7 +85,7 @@ sub verdicts (%arg) {
 
     my $without = sub ( $tests, $worker ) {
         return _in_a_copy( $tree, "$place/$worker",
-            sub ($copy) { _answer( $copy, $command{$tests}, $CONTROL_SECONDS ) } );
+            sub ($copy) { _answer_after_build( $copy, $build, $command{$tests}, $CONTROL_SECONDS ) } );
     };
     my ( %control, %answer );
     @control{@tests} = Workers::results( \@tests, $jobs, $without )->@*;
@@ -84,8 +93,14 @@ sub verdicts (%arg) {
     my $with = sub ( $mutant, $worker ) {
         my $tests   = VerdictCheck::tests_to_ask($mutant);
         my $seconds = $spare + $SLOWDOWN * $control{$tests}{seconds};
-        return _in_a_copy( $tree, "$place/$worker",
-            sub ($copy) { _answer_with_mutant( $copy, $mutant, $command{$tests}, $seconds ) } );
+        return _in_a_copy(
+            $tree,
+            "$place/$worker",
+            sub ($copy) {
+                return { misplaced => 1 } if !_put_mutant( $copy, $mutant );
+                return _answer_after_build( $copy, $build, $command{$tests}, $seconds );
+            }
+        );
     };
     @answer{ map { $_->{id} } @mutants } = Workers::results( \@mutants, $jobs, $with )->@*;
     return { controls => \%control, answers => \%answer };
