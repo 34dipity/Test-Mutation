@@ -1,23 +1,13 @@
 use v5.36;
 use Test2::V0;
 use List::Util qw(mesh);
+use lib 't/lib';
+use ModelTable;
 use Test::Mutation::Mutant;
 use Test::Mutation::Status;
 use Test::Mutation::Verdict;
 
 my @FIELDS = qw(status served tests by reason waiting timeouts);
-
-sub rows ($path) {
-    open my $file, '<', $path or die "read $path: $!";
-    my %rows;
-    while ( defined( my $line = readline $file ) ) {
-        chomp $line;
-        my ( $kind, @cells ) = split /\t/, $line;
-        push $rows{$kind}->@*, \@cells;
-    }
-    close $file or die "close $path: $!";
-    return \%rows;
-}
 
 sub product (@columns) {
     my @tuples = ( [] );
@@ -71,7 +61,7 @@ sub after ( $before, $change ) {
     return join q{ }, map { "$_=$field{$_}" } @FIELDS;
 }
 
-my $model        = rows('t/unit/fixtures/verdict-model.txt');
+my $model        = ModelTable::rows('t/unit/fixtures/verdict-model.txt');
 my @observations = map { observation($_) } combinations( $model->{column} );
 my @effects      = map { split //, $_->[1] } $model->{effects}->@*;
 my @states       = map { +{ fields( $_->[1] ) } } $model->{state}->@*;
