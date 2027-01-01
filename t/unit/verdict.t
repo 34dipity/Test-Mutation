@@ -257,6 +257,26 @@ subtest 'a compile error names what failed to compile' => sub {
     }, 'the original source alone';
 };
 
+subtest 'the detail of a decision names its evidence' => sub {
+    my %failed = ( result => 'fail', served => 0 );
+    for my $case (
+        [ 'Perl rejected the generated replacement', %failed, read_check => 'compile-error', syntax => 'parse' ],
+        [ 'the introduced function main::absent is undefined', invalid_call => 'main::absent' ],
+        [ 't/a.t failed twice with the changed source',        %failed, read_check => 'fail' ],
+        (
+            map { [ "t/a.t failed before loading the module and its repeat ended with $_", %failed, read_check => $_ ] }
+              qw(pass timeout overflow)
+        ),
+        [ 'no evidence came back', anomaly => { reason => 'no-record',        detail => 'no evidence came back' } ],
+        [ 'passed only alone',     anomaly => { reason => 'conflicting-test', detail => 'passed only alone' } ],
+      )
+    {
+        my ( $detail, %fields ) = @$case;
+        my $state = Test::Mutation::Verdict::conclude( folded( outcome(%fields) ) );
+        is [ $state->@{qw(by detail)} ], [ 't/a.t', $detail ], $detail;
+    }
+};
+
 subtest 'pairs of outcomes over the whole input domain' => sub {
     my @domain;
     for my $bits ( 0 .. 7 ) {
