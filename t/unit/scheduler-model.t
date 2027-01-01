@@ -45,14 +45,16 @@ sub others ( $tasks, $number ) {
     return [ grep { $_->{number} != $number } @$tasks ];
 }
 
-sub task_text ($task) {
-    return join q{ }, map { "$_=" . ( $task->{$_} // q{-} ) } sort keys %$task;
+sub text_of_tasks ($tasks) {
+    my @texts;
+    for my $task (@$tasks) {
+        push @texts, join q{ }, map { "$_=" . ( $task->{$_} // q{-} ) } sort keys %$task;
+    }
+    return join q{, }, @texts;
 }
 
 sub text_of ($state) {
-    my ( $ready, $running ) = map {
-        join q{, }, map { task_text($_) } $state->{$_}->@*
-    } qw(ready running);
+    my ( $ready, $running ) = map { text_of_tasks( $state->{$_} ) } qw(ready running);
     return "issued $state->{issued}, ready ($ready), running ($running), apart (@{ $state->{apart} })";
 }
 
@@ -82,6 +84,8 @@ sub first_wrong_start ($take) {
     return;
 }
 
+my $anywhere = sub ( $test, $other ) { return 1 };
+
 subtest 'the table holds every state of its letters' => sub {
     is [ map { scalar @$_ } $queues, $lines, $inventories ], [ 85, 13, 21 ],
       'three tickets wait at most, and two jobs at most wait or remain in the inventory';
@@ -96,14 +100,62 @@ subtest 'the table holds every state of its letters' => sub {
 };
 
 subtest 'the code starts the ticket of every state of the model' => sub {
-    my $take = Test::Mutation::Scheduler->can('take');
-    ok $take, 'the scheduler starts a ticket' or return;
-    is first_wrong_start($take), undef, 'every start agrees';
+    is first_wrong_start( \&Test::Mutation::Scheduler::take ), undef, 'every start agrees';
 };
 
+my $take = Test::Mutation::Scheduler->can('take');
+
+sub with_state ( $step, %field ) {
+    return { %$step, state => { $step->{state}->%*, %field } };
+}
+
+my %WRONG_START = (
+    yieldsToRepeat => [
+        'ar beside -, apart -, kept -: 0: ' => sub ( $state, $beside ) {
+            my @ordinary = grep { !$_->{alone} } $state->{ready}->@*;
+            my $got      = $take->( { %$state, ready => \@ordinary }, $beside ) or return $take->( $state, $beside );
+            return with_state( $got, ready => others( $state->{ready}, $got->{number} ) );
+        }
+    ],
+    repeatRunsAlone => [
+        'r beside a, apart -, kept -: 1: ' => sub ( $state, $beside ) {
+            return $take->( $state, $beside ) || $take->( { %$state, running => [] }, $beside );
+        }
+    ],
+    keepsApart => [
+        'a beside a, apart A, kept -: 1: ' => sub ( $state, $beside ) {
+            my $got = $take->( { %$state, apart => [] }, $beside ) or return;
+            return with_state( $got, apart => $state->{apart} );
+        }
+    ],
+    followsProject => [
+        'a beside a, apart -, kept AA: 1: ' => sub ( $state, $beside ) {
+            return $take->( $state, $anywhere );
+        }
+    ],
+    marksOthers => [
+        'a beside a, apart -, kept -: 1: ' => sub ( $state, $beside ) {
+            my $got     = $take->( $state, $beside ) or return;
+            my $earlier = $state->{running};
+            my @running = $got->{state}{running}->@*;
+            return with_state( $got, running => [ @$earlier, @running[ @$earlier .. $#running ] ] );
+        }
+    ],
+    marksItself => [
+        'a beside a, apart -, kept -: 1: ' => sub ( $state, $beside ) {
+            my $got     = $take->( $state, $beside ) or return;
+            my @running = $got->{state}{running}->@*;
+            $running[-1] = { $running[-1]->%*, overlapped => 0 } if @running > $state->{running}->@*;
+            return with_state( $got, running => \@running );
+        }
+    ],
+);
+
 subtest 'the table refuses each known wrong start' => sub {
-    like first_wrong_start( sub ( $state, $beside ) { return } ), qr/\Ac beside -, apart -, kept -: none, not 0: /,
-      'a scheduler that starts no ticket';
+    for my $rule ( sort keys %WRONG_START ) {
+        my ( $witness, $wrong ) = $WRONG_START{$rule}->@*;
+        like first_wrong_start($wrong), qr/\A\Q$witness\E/, "a start without $rule";
+    }
 };
 
 done_testing;
