@@ -245,8 +245,8 @@ subtest 'the CPAN archive leaves out the release tools' => sub {
     my @scripts = map { Test::Mutation::Source::read_bytes($_) =~ m{\bxt/bin/[\w-]+}g }
       File::Glob::bsd_glob('.github/workflows/*.yml');
     is [ grep { $packed{"$prefix/$_"} } @scripts ], [], 'the CPAN archive leaves out the scripts of the workflows';
-    is [ grep { !$packed{"$prefix/$_"} } qw(xt/reach.t xt/lib/TaskGraph.pm xt/interpreters.toml) ], [],
-      'the archive keeps the files that its own author tests read';
+    my @read = qw(xt/reach.t xt/lib/TaskGraph.pm xt/interpreters.toml xt/lib/Architecture.pm xt/architecture.toml);
+    is [ grep { !$packed{"$prefix/$_"} } @read ], [], 'the archive keeps the files that its own author tests read';
 };
 is [ grep { $packed{"$prefix/$_"} } @compiled ], [], 'the source archive leaves out generated native code and objects';
 Gate::checked( 'members of the archive', scalar( keys %packed ), at_least => 150 );
