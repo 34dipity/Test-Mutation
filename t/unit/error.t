@@ -2,6 +2,7 @@ use v5.36;
 use Test2::V0;
 use Test::Mutation::Error;
 use Test::Mutation::Interrupted;
+use Test::Mutation::NativePath;
 
 # A failure that the tool reports is a value with a kind, an identifier, and a message from the catalog.
 
@@ -23,6 +24,11 @@ subtest 'an error keeps its letters and prints them in UTF-8' => sub {
     my $error = dies { Test::Mutation::Error::raise( 'mutant-unknown', identifier => "\x{65e5}\x{e9}" ) };
     is $error->message, "no mutant has the identifier \x{65e5}\x{e9}",         'the message holds characters';
     is "$error",        "no mutant has the identifier \xe6\x97\xa5\xc3\xa9\n", 'the line holds the bytes for a stream';
+    my $native = dies {
+        Test::Mutation::Error::raise( 'directory-closed', directory => "caf\xc3\xa9", reason => "\x{65e5}" )
+    };
+    my $letters = Test::Mutation::NativePath::text("caf\xc3\xa9");
+    is $native->message, "cannot enter $letters: \x{65e5}", 'the native bytes of a name show their letters';
 };
 
 subtest 'raise refuses what is no error of the catalog' => sub {
