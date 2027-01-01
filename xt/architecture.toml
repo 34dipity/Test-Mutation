@@ -1,0 +1,305 @@
+[layer.core]
+uses = ["core"]
+pure = true
+outside = [
+  "Digest::SHA::sha256_hex",
+  "Encode::FB_CROAK",
+  "Encode::FB_QUIET",
+  "Encode::LEAVE_SRC",
+  "Encode::PERLQQ",
+  "Encode::STOP_AT_PARTIAL",
+  "Encode::decode",
+  "Encode::decode_utf8",
+  "Encode::encode",
+  "Encode::encode_utf8",
+  "List::Util::all",
+  "List::Util::any",
+  "List::Util::first",
+  "List::Util::max",
+  "List::Util::mesh_longest",
+  "List::Util::min",
+  "List::Util::sum0",
+  "List::Util::uniq",
+  "List::Util::uniqstr",
+  "Moo",
+  "Scalar::Util::blessed",
+  "Scalar::Util::refaddr",
+  "Type::Library",
+  "Type::Params",
+  "Type::Tiny",
+  "Type::Utils",
+  "Types::Common::Numeric",
+  "Types::Standard",
+]
+modules = [
+  "Test::Mutation::Attribution",
+  "Test::Mutation::CLI::Arguments",
+  "Test::Mutation::Command",
+  "Test::Mutation::CommandOutcome",
+  "Test::Mutation::Commands",
+  "Test::Mutation::Config",
+  "Test::Mutation::Coverage",
+  "Test::Mutation::Diff",
+  "Test::Mutation::Error",
+  "Test::Mutation::Evidence",
+  "Test::Mutation::Exit",
+  "Test::Mutation::Host",
+  "Test::Mutation::Interrupted",
+  "Test::Mutation::Launch",
+  "Test::Mutation::Merge",
+  "Test::Mutation::Message",
+  "Test::Mutation::Mutant",
+  "Test::Mutation::Mutant::Fingerprint",
+  "Test::Mutation::Mutant::Generator",
+  "Test::Mutation::Mutant::Refusal",
+  "Test::Mutation::Mutant::Validity",
+  "Test::Mutation::Mutator",
+  "Test::Mutation::Mutator::Catalog",
+  "Test::Mutation::Mutator::Declined",
+  "Test::Mutation::Mutator::Providers",
+  "Test::Mutation::NativePath",
+  "Test::Mutation::Once",
+  "Test::Mutation::Outcome",
+  "Test::Mutation::Pool::Posix::Lifecycle",
+  "Test::Mutation::Project",
+  "Test::Mutation::Record",
+  "Test::Mutation::Report::Comparison",
+  "Test::Mutation::Report::GitHub",
+  "Test::Mutation::Report::Html",
+  "Test::Mutation::Report::Json",
+  "Test::Mutation::Report::Markdown",
+  "Test::Mutation::Report::Patch",
+  "Test::Mutation::Report::Progress",
+  "Test::Mutation::Report::Publication::Failure",
+  "Test::Mutation::Report::Results",
+  "Test::Mutation::Report::Sarif",
+  "Test::Mutation::Report::Terminal",
+  "Test::Mutation::Result",
+  "Test::Mutation::Schedule",
+  "Test::Mutation::Score",
+  "Test::Mutation::Selection",
+  "Test::Mutation::Setting",
+  "Test::Mutation::Settings",
+  "Test::Mutation::Site",
+  "Test::Mutation::Source",
+  "Test::Mutation::Status",
+  "Test::Mutation::Suppression",
+  "Test::Mutation::Syntax::PPI",
+  "Test::Mutation::Syntax::PatternFlags",
+  "Test::Mutation::Syntax::Precedence",
+  "Test::Mutation::Tap",
+  "Test::Mutation::Try",
+  "Test::Mutation::Types",
+  "Test::Mutation::Value",
+  "Test::Mutation::Verdict",
+]
+
+[layer.core.only]
+"Test::Mutation::Host" = ["POSIX::ceil"]
+"Test::Mutation::Launch" = ["Text::ParseWords::shellwords"]
+"Test::Mutation::Mutator::Catalog" = ["Math::BigInt"]
+"Test::Mutation::Report::Json" = ["Cpanel::JSON::XS", "JSON::PP"]
+"Test::Mutation::Report::Sarif" = ["Cpanel::JSON::XS", "JSON::PP"]
+"Test::Mutation::Schedule" = ["TAP::Parser::Scheduler"]
+"Test::Mutation::Settings" = ["TOML::Tiny::from_toml"]
+"Test::Mutation::Syntax::PPI" = ["PPI", "PPIx::QuoteLike", "PPIx::Regexp"]
+"Test::Mutation::Tap" = ["TAP::Parser::YAMLish::Reader"]
+"Test::Mutation::Types" = ["POSIX::INT_MAX"]
+
+[layer.adapter]
+uses = ["core", "adapter", "shim"]
+modules = [
+  "Test::Mutation::Build",
+  "Test::Mutation::Clock",
+  "Test::Mutation::Environment",
+  "Test::Mutation::Event",
+  "Test::Mutation::Git",
+  "Test::Mutation::Pool",
+  "Test::Mutation::Pool::Linux",
+  "Test::Mutation::Pool::Posix",
+  "Test::Mutation::Pool::Windows",
+  "Test::Mutation::Report::Events",
+  "Test::Mutation::Report::Live",
+  "Test::Mutation::Report::Publication",
+  "Test::Mutation::Report::Publication::Lock",
+  "Test::Mutation::Report::Windows",
+  "Test::Mutation::Signals",
+  "Test::Mutation::Store",
+  "Test::Mutation::Store::Analysis",
+  "Test::Mutation::Store::History",
+  "Test::Mutation::Store::Key",
+  "Test::Mutation::Store::PrivateDirectory",
+  "Test::Mutation::Tree",
+  "Test::Mutation::Windows::FileTime",
+  "Test::Mutation::Windows::Path",
+  "Test::Mutation::Witness",
+  "Test::Mutation::Witness::MarkerLease",
+  "Test::Mutation::Workspace",
+  "Test::Mutation::Workspace::Processes",
+  "Test::Mutation::Workspace::Slot",
+]
+
+[layer.shell]
+uses = ["core", "adapter", "shell", "shim"]
+subs = 183
+modules = ["Test::Mutation::Runner", "Test::Mutation::Select"]
+
+[layer.entry]
+uses = ["core", "adapter", "shell", "entry", "shim"]
+subs = 54
+modules = ["Test::Mutation", "Test::Mutation::CLI"]
+
+[layer.shim]
+uses = ["shim"]
+modules = [
+  "Test::Mutation::CompilerInputs",
+  "Test::Mutation::Shim",
+  "Test::Mutation::Windows::LexicalPath",
+]
+
+[[departure]]
+module = "Test::Mutation::Exit"
+until = "the table of rows by name is built while the module loads"
+findings = ["shares the state $by_name"]
+
+[[departure]]
+module = "Test::Mutation::Host"
+until = "an adapter reads the texts of the platform and passes them to the count"
+findings = [
+  "holds the effect $/ (stream)",
+  "holds the effect -x (file)",
+  "holds the effect close (file)",
+  "holds the effect open (file)",
+  "holds the effect readline (file)",
+]
+
+[[departure]]
+module = "Test::Mutation::Launch"
+until = "an adapter reads the launch defaults of the project, and the shell passes the platform, the version of the harness, and the product libraries as values"
+findings = [
+  "holds the effect $^O (environment)",
+  "holds the effect %ENV (environment)",
+  "holds the effect -e (file)",
+  "names App::Prove outside the library",
+  "names Config outside the library",
+  "names Getopt::Long::Configure outside the library",
+  "names TAP::Harness outside the library",
+  "names TAP::Parser::SourceHandler::Perl outside the library",
+  "shares the state $harness_version",
+  "uses Test::Mutation::Build",
+  "uses Test::Mutation::Tree",
+]
+
+[[departure]]
+module = "Test::Mutation::Mutant::Fingerprint"
+until = "the framed digest lives in the core"
+findings = ["uses Test::Mutation::Store::Key"]
+
+[[departure]]
+module = "Test::Mutation::NativePath"
+until = "a native path carries the platform and the code page that an adapter read"
+findings = [
+  "holds the effect $^O (environment)",
+  "names Win32 outside the library",
+  "names Win32::GetACP outside the library",
+  "uses Test::Mutation::Windows::Path",
+]
+
+[[departure]]
+module = "Test::Mutation::Project"
+until = "an adapter walks the tree and reads the first line of a script, and the matcher takes the platform as a value"
+findings = [
+  "holds the effect $^O (environment)",
+  "holds the effect -d (file)",
+  "holds the effect -f (file)",
+  "holds the effect close (file)",
+  "holds the effect open (file)",
+  "holds the effect sysread (file)",
+  "names File::Find::dir outside the library",
+  "names File::Find::name outside the library",
+  "names File::Find::prune outside the library",
+  "shares the state $File::Find::prune",
+  "uses Test::Mutation::Tree",
+]
+
+[[departure]]
+module = "Test::Mutation::Record"
+until = "an adapter reads the record files and passes their lines to the parser"
+findings = [
+  "holds the effect $/ (stream)",
+  "holds the effect close (file)",
+  "holds the effect closedir (file)",
+  "holds the effect open (file)",
+  "holds the effect opendir (file)",
+  "holds the effect readdir (file)",
+  "holds the effect readline (file)",
+]
+
+[[departure]]
+module = "Test::Mutation::Report::Html"
+until = "an adapter reads the viewer and passes its text to the page"
+findings = [
+  "holds the effect $/ (stream)",
+  "holds the effect close (file)",
+  "holds the effect open (file)",
+  "holds the effect readline (file)",
+]
+
+[[departure]]
+module = "Test::Mutation::Report::Sarif"
+until = "the report takes the platform as a value"
+findings = ["holds the effect $^O (environment)"]
+
+[[departure]]
+module = "Test::Mutation::Schedule"
+until = "an adapter reads the rules file of the harness and passes its rules"
+findings = [
+  "holds the effect %ENV (environment)",
+  "holds the effect -r (file)",
+  "names TAP::Harness outside the library",
+  "uses Test::Mutation::Tree",
+]
+
+[[departure]]
+module = "Test::Mutation::Selection"
+until = "an adapter reads the copy and passes its digests to the comparison"
+findings = ["holds the effect -f (file)"]
+
+[[departure]]
+module = "Test::Mutation::Settings"
+until = "the shell reads the configuration file, the environment, and the interpreter, and passes them as facts"
+findings = [
+  "holds the effect $/ (stream)",
+  "holds the effect $^X (environment)",
+  "holds the effect %ENV (environment)",
+  "holds the effect -e (file)",
+  "holds the effect close (file)",
+  "holds the effect open (file)",
+  "holds the effect readline (file)",
+  "uses Test::Mutation::Tree",
+]
+
+[[departure]]
+module = "Test::Mutation::Source"
+until = "an adapter reads the bytes of a file"
+findings = [
+  "holds the effect $/ (stream)",
+  "holds the effect close (file)",
+  "holds the effect open (file)",
+  "holds the effect readline (file)",
+]
+
+[[departure]]
+module = "Test::Mutation::Tap"
+until = "the parser takes the platform as a value"
+findings = ["holds the effect $^O (environment)"]
+
+[[departure]]
+module = "Test::Mutation::Try"
+until = "the cleanup of an interrupted attempt lives in an adapter"
+findings = ["holds the effect $$ (environment)", "uses Test::Mutation::Signals"]
+
+[[departure]]
+module = "Test::Mutation::Value"
+until = "a class names its attributes once while it loads"
+findings = ["shares the state %TAKEN"]
