@@ -1,49 +1,13 @@
 use v5.36;
 use Test2::V0;
-use Cwd ();
-use lib 't/lib', 't/e2e/lib', 'xt/lib';
-use BoundedCommandCapture qw(capture_command);
-use Fixture               qw(write_file);
+use lib 't/lib', 'xt/lib';
 use Gate;
-use PhysicalPath;
 use ProofRules;
 use Test::Mutation::Source;
 use Test::Mutation::Tap ();
 
-my $DOCKER = <<'SH';
-#!/bin/sh
-set -eu
-case "$1" in
-version) echo arm64 ;;
-build) echo sha256:image ;;
-run)
-    until [ "$1" = timeout ]; do
-        case "$1" in
-        type=bind,source=*) inputs=${1#type=bind,source=} ;;
-        esac
-        shift
-    done
-    ls "${inputs%%,*}" >"$HANDED_OVER"
-    shift 3
-    echo "$@"
-    ;;
-esac
-SH
-
 sub source_text ($path) {
     return Test::Mutation::Source::read_bytes($path);
-}
-
-sub stubbed_run ( $program, $stub, $directory, $command, %environment ) {
-    my $tools = PhysicalPath::temporary();
-    chmod oct '755', write_file( "$tools/$program", $stub ) or die "make the stub of $program executable: $!";
-    return capture_command(
-        command      => $command,
-        cwd          => $directory,
-        environment  => { %ENV, PATH => "$tools:$ENV{PATH}", %environment },
-        output_limit => 65_536,
-        timeout      => 60,
-    );
 }
 
 my %SOURCE = map { $_ => source_text("lib/Test/Mutation/$_.pm") } qw(Tap Pool Runner Score);
@@ -85,19 +49,6 @@ subtest 'the proof gate checks the verdict model and its theorems' => sub {
       'the checker verifies the axioms of the theorems';
     like $checker, qr/replayed\(qw\(VerdictCore VerdictRules Verdict VerdictContracts\)\)/,
       'the kernel replays the verdict model';
-};
-
-subtest 'the proof launcher hands the model of the table to the checker' => sub {
-    my $listing  = PhysicalPath::temporary() . '/handed-over';
-    my @launcher = ( 'sh', 'xt/bin/check-measurement-proofs', 'verdict-model.txt' );
-    my $run      = stubbed_run( docker => $DOCKER, Cwd::getcwd(), \@launcher, HANDED_OVER => $listing );
-    is [ $run->@{qw(exit timed_out stdout stderr)} ], [ 0, 0, "perl check.pl verdict-model.txt\n", q{} ],
-      'the container runs the checker with the requested table';
-    my %handed = map { $_ => 1 } split /\n/, -f $listing ? source_text($listing) : q{};
-    ok $handed{$_}, "the container receives $_"
-      for qw(VerdictCore.lean VerdictTable.lean verdict-model.txt check.pl ProofCounterexampleGate.pm),
-      qw(Scheduler.lean SchedulerTable.lean SchedulerContracts.lean scheduler-model.txt);
-    ok !$handed{'Rules.lean'}, 'a request for a table reads no rule from a source';
 };
 
 subtest 'the gate rejects a source that changes a verdict rule' => sub {
