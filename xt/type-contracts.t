@@ -74,13 +74,21 @@ subtest 'the gate rejects a Moo class without the role that refuses an unknown a
     is TypeContractGate::value_role("package Role;\nuse v5.36;\nuse Moo::Role;\n"), [], 'a role';
 
     my $value = $class . "with 'Test::Mutation::Value';\n";
-    my $lost  = ['defines a BUILDARGS in place of the one of the Value role'];
-    is TypeContractGate::value_role( $value . "sub BUILDARGS (\$class, %given) { return \\%given }\n" ), $lost,
-      'a class whose own method hides the check of the role';
-    is TypeContractGate::value_role( $value . "around BUILDARGS => sub { return {} };\n" ), $lost,
-      'a class that wraps the constructor before the role can';
+    my $lost  = ['names BUILDARGS, which belongs to the Value role'];
+    my %form  = (
+        'a method of its own'           => "sub BUILDARGS (\$class, %given) { return \\%given }\n",
+        'a wrapper named by a word'     => "around BUILDARGS => sub { return {} };\n",
+        'a wrapper named by a string'   => "around( 'BUILDARGS' => sub { return {} } );\n",
+        'a wrapper named by a list'     => "around qw(BUILDARGS) => sub { return {} };\n",
+        'a wrapper among other methods' => "around [ 'width', 'BUILDARGS' ] => sub { return {} };\n",
+        'an assignment to the name'     => "*BUILDARGS = sub { return {} };\n",
+    );
+    is TypeContractGate::value_role( $value . $form{$_} ), $lost, "a class loses the check of the role by $_"
+      for sort keys %form;
     is TypeContractGate::value_role( $value . "sub BUILD (\$self, \$args) { return }\n" ), [],
       'a class that prepares its object after the check';
+    is TypeContractGate::value_role( $value . "# the BUILDARGS of the role\n\n=head2 BUILDARGS\n\n=cut\n" ), [],
+      'a comment and a heading that name the method of the role';
 };
 
 subtest 'the gate counts the contracts it reads' => sub {
