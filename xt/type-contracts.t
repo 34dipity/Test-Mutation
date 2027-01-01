@@ -16,6 +16,13 @@ subtest 'the gate rejects missing contracts' => sub {
     is TypeContractGate::violations("has width => ( is => 'ro', required => 1 );\n"),
       ['the attribute width has no isa type'],
       'an attribute without a type';
+    my $untyped =
+      "has 'width' => ( is => 'ro' );\nhas( 'height', is => 'ro' );\nhas [ qw(depth colour), 'name' ] => ();\n";
+    is TypeContractGate::violations($untyped),
+      [ map { "the attribute $_ has no isa type" } qw(width height depth colour name) ],
+      'attributes that a string or a list names';
+    is TypeContractGate::violations("signature_for 'area' => ( positional => [] );\nsub area () { return 1 }\n"),
+      ['the signature_for declaration of area has no returns type'], 'a signature of a subroutine that a string names';
 };
 
 subtest 'the gate accepts complete contracts and private helpers' => sub {
@@ -74,13 +81,21 @@ subtest 'the gate rejects a Moo class without the role that refuses an unknown a
     is TypeContractGate::value_role("package Role;\nuse v5.36;\nuse Moo::Role;\n"), [], 'a role';
 
     my $value = $class . "with 'Test::Mutation::Value';\n";
-    my $lost  = ['defines a BUILDARGS in place of the one of the Value role'];
-    is TypeContractGate::value_role( $value . "sub BUILDARGS (\$class, %given) { return \\%given }\n" ), $lost,
-      'a class whose own method hides the check of the role';
-    is TypeContractGate::value_role( $value . "around BUILDARGS => sub { return {} };\n" ), $lost,
-      'a class that wraps the constructor before the role can';
+    my $lost  = ['names BUILDARGS, which belongs to the Value role'];
+    my %form  = (
+        'a method of its own'           => "sub BUILDARGS (\$class, %given) { return \\%given }\n",
+        'a wrapper named by a word'     => "around BUILDARGS => sub { return {} };\n",
+        'a wrapper named by a string'   => "around( 'BUILDARGS' => sub { return {} } );\n",
+        'a wrapper named by a list'     => "around qw(BUILDARGS) => sub { return {} };\n",
+        'a wrapper among other methods' => "around [ 'width', 'BUILDARGS' ] => sub { return {} };\n",
+        'an assignment to the name'     => "*BUILDARGS = sub { return {} };\n",
+    );
+    is TypeContractGate::value_role( $value . $form{$_} ), $lost, "a class loses the check of the role by $_"
+      for sort keys %form;
     is TypeContractGate::value_role( $value . "sub BUILD (\$self, \$args) { return }\n" ), [],
       'a class that prepares its object after the check';
+    is TypeContractGate::value_role( $value . "# the BUILDARGS of the role\n\n=head2 BUILDARGS\n\n=cut\n" ), [],
+      'a comment and a heading that name the method of the role';
 };
 
 subtest 'the gate counts the contracts it reads' => sub {
