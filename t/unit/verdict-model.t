@@ -270,6 +270,14 @@ subtest 'the table refuses each known wrong rule' => sub {
     for my $rule ( sort keys %WRONG_STEP ) {
         like first_wrong_step( $WRONG_STEP{$rule} ), qr/: (?!refused)/, "a step that $rule";
     }
+    for my $reason ( grep { $_ ne 'conflicting-test' } Test::Mutation::Status::of('NoVerdict')->reasons->@* ) {
+        my $waits = sub ( $state, $test ) {
+            return $step->( $state, $test ) if $test->{anomaly}{reason} ne $reason;
+            my $next = $step->( $state, { %$test, anomaly => { reason => 'conflicting-test', detail => q{} } } );
+            return { %$next, waiting => { $next->{waiting}->%*, reason => $reason } };
+        };
+        like first_wrong_anomaly($waits), qr/\A\Q$reason\E, effect a: status=- /, "a step that waits after $reason";
+    }
     for my $rule ( sort keys %WRONG_CONCLUSION ) {
         like first_wrong_conclusion( $WRONG_CONCLUSION{$rule} ), qr/: status=/, "a conclusion that $rule";
     }
