@@ -22,8 +22,9 @@ sub _code_names ($document) {
     return map { /($QUALIFIED)/g } @code;
 }
 
-sub _qualified_names ($document) {
-    return ( _code_names($document), map { /($QUALIFIED)/g } _texts($document) );
+sub _root ($modules) {
+    my ($shortest) = sort { length $a <=> length $b } @$modules;
+    return ( grep { $_ ne $shortest && index( $_, "${shortest}::" ) != 0 } @$modules ) ? q{} : $shortest;
 }
 
 sub _module_of ( $name, $known ) {
@@ -37,8 +38,10 @@ sub dependencies ( $code, $modules ) {
     my $document = _document($code);
     my %known    = map { $_            => 1 } @$modules;
     my %own      = map { $_->namespace => 1 } _all( $document, 'PPI::Statement::Package' );
-    my %named    = map { $_            => 1 } map { _module_of( $_, \%known ) } _qualified_names($document);
-    return [ sort grep { !$own{$_} } keys %named ];
+    my $product  = _root($modules);
+    my @named    = ( _code_names($document), grep { $_ ne $product } map { /($QUALIFIED)/g } _texts($document) );
+    my %uses     = map { $_ => 1 } map { _module_of( $_, \%known ) } @named;
+    return [ sort grep { !$own{$_} } keys %uses ];
 }
 
 my $LOCAL = qr/\A(?:SUPER|CORE|main)::|\A[[:lower:]\d_:]+\z/;

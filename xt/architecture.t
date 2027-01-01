@@ -33,6 +33,11 @@ PERL
         [ 'Example', 'Example::Store', 'Example::Store::History' ] ),
       [ 'Example::Store', 'Example::Store::History' ],
       'a name belongs to the longest module that it begins with, and a name of another library to none';
+    my @tool = ( 'Example::Tool', 'Example::Tool::Report' );
+    is Architecture::dependencies( "package Example::Tool::Report;\nmy \$name = 'Example::Tool';\n", \@tool ), [],
+      'a text that names the root of the library alone names the product';
+    is Architecture::dependencies( "package Example::Tool::Report;\nExample::Tool::run();\n", \@tool ),
+      ['Example::Tool'], 'code that names the root names the module';
 };
 
 subtest 'the gate rejects no way in which a source names a module outside the library' => sub {
