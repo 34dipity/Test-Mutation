@@ -1,4 +1,5 @@
 import JobProgressRules
+import Scheduler
 
 namespace JobProgress
 
@@ -229,90 +230,30 @@ theorem everyRuleIsNeeded :
       step { everyRule with retry := false } false 1 (fresh false 1 false) .retry = some (fresh false 1 false) := by
   decide
 
-/-- A task in the ready queue of `_execute_jobs`: the test that it runs, if any,
-and whether it repeats an overlapped failure alone. -/
-structure Task where
-  test : Option Nat
-  isolated : Bool
-  deriving DecidableEq, Repr
+/-- The scheduler asks for no repeat of a repeat, and the runner marks each repeat that the scheduler asks for. -/
+theorem isolatedRepeatAsksForNoOther (run : Scheduler.Run) (result : Scheduler.Result) (alone : run.alone = true) :
+    JobProgressRules.isolatedRepeatRunsOnce = true ∧
+      Scheduler.actionOf Scheduler.everyRule run result ≠ .again := by
+  exact ⟨by decide, Scheduler.repeatEndsItsJobStep run result alone⟩
 
-/-- `_take_ready` with no active test.
-A test task waits while its test has a pending isolated repeat, unless `bypass` holds and the task is that repeat.
-With no active test, the rules of locked and overlapping tests skip nothing. -/
-def allowed (bypass : Bool) (retrying : Nat → Nat) (t : Task) : Bool :=
-  match t.test with
-  | none => true
-  | some test => !(decide (0 < retrying test) && !(bypass && t.isolated))
+/-- The scheduler starts one of its tasks whenever no test runs and a task waits.
+`_run_order` keeps each task from its offer to its start, and it reports the end of each run to the scheduler.
+The job loop gives the pool each task that starts and keeps each job until its entry is published. -/
+theorem idleQueueStartsATask (beside : Nat → Nat → Bool) (s : Scheduler.State) (quiet : s.running = [])
+    (nonempty : s.ready ≠ []) :
+    JobProgressRules.everyTaskReachesThePool = true ∧
+      (Scheduler.take Scheduler.everyRule beside s).isSome := by
+  exact ⟨by decide, Scheduler.idleSchedulerStartsATask beside s quiet nonempty⟩
 
-def takeReady (bypass : Bool) (retrying : Nat → Nat) (ready : List Task) : Option Task :=
-  ready.find? (allowed bypass retrying)
-
-/-- `retrying` counts the pending isolated repeats of each test, and a test that ends leaves the active tests.
-The scheduler gives the pool each task that `_take_ready` starts and keeps each job until its entry is published.
-When no test runs and the ready queue holds every pending isolated repeat, `_take_ready` starts one of its tasks. -/
-theorem idleQueueStartsATask (retrying : Nat → Nat) (ready : List Task)
-    (accounted : ∀ test, 0 < retrying test → ∃ t ∈ ready, t.test = some test ∧ t.isolated = true)
-    (nonempty : ready ≠ []) :
-    JobProgressRules.retryingCountsIsolatedRepeats = true ∧
-      JobProgressRules.finishedTestLeavesTheActiveSet = true ∧
-      JobProgressRules.everyTaskReachesThePool = true ∧
-      (takeReady JobProgressRules.isolatedRepeatSkipsTheWait retrying ready).isSome := by
-  have bypass : JobProgressRules.isolatedRepeatSkipsTheWait = true := by decide
-  refine ⟨by decide, by decide, by decide, ?_⟩
-  rw [bypass, takeReady, List.find?_isSome]
-  obtain ⟨first, rest, rfl⟩ := List.exists_cons_of_ne_nil nonempty
-  cases found : first.test with
-  | none => exact ⟨first, by simp, by simp [allowed, found]⟩
-  | some test =>
-    by_cases idle : retrying test = 0
-    · exact ⟨first, by simp, by simp [allowed, found, idle]⟩
-    · obtain ⟨alone, member, same, isolated⟩ := accounted test (Nat.pos_of_ne_zero idle)
-      exact ⟨alone, member, by simp [allowed, same, isolated]⟩
-
-/-- `_spread_jobs` on the jobs that have not started, in the order of the inventory.
-It takes the first job whose first test can start beside the active tests, or the first of all when no such job is left. -/
-def takeJob {α : Type} (idle : α → Bool) (jobs : List α) : Option (α × List α) :=
-  match jobs.find? idle with
-  | some job => some (job, jobs.eraseP idle)
-  | none => jobs.head?.map fun job => (job, jobs.tail)
-
-private theorem takenJobLeavesTheOthers {α : Type} (idle : α → Bool) (job : α) (jobs : List α)
-    (found : jobs.find? idle = some job) : (job :: jobs.eraseP idle).Perm jobs := by
-  induction jobs with
-  | nil => simp at found
-  | cons first later ih =>
-    by_cases now : idle first = true
-    · simp only [List.find?_cons, now, Option.some.injEq] at found
-      subst found
-      simp [now]
-    · simp only [List.find?_cons, now] at found
-      simp only [List.eraseP_cons, now]
-      exact (List.Perm.swap first job _).trans ((ih found).cons first)
-
-/-- Each call takes one job and keeps the others, and a call finds no job only when none is left.
-An interruption leaves the jobs that no call took pending, so each job of the inventory starts once or stays pending. -/
-theorem everyJobIsTakenOnce {α : Type} (idle : α → Bool) (jobs : List α) :
-    JobProgressRules.spreadJobsKeepTheInventory = true ∧
-      (∀ job rest, takeJob idle jobs = some (job, rest) → (job :: rest).Perm jobs) ∧
-      (takeJob idle jobs = none ↔ jobs = []) := by
-  refine ⟨by decide, ?_, ?_⟩
-  · intro job rest taken
-    unfold takeJob at taken
-    split at taken
-    · next chosen found =>
-      simp only [Option.some.injEq, Prod.mk.injEq] at taken
-      obtain ⟨rfl, rfl⟩ := taken
-      exact takenJobLeavesTheOthers idle chosen jobs found
-    · cases jobs with
-      | nil => simp at taken
-      | cons first later =>
-        simp only [List.head?_cons, Option.map_some, List.tail_cons, Option.some.injEq, Prod.mk.injEq] at taken
-        obtain ⟨rfl, rfl⟩ := taken
-        exact List.Perm.refl _
-  · unfold takeJob
-    cases jobs with
-    | nil => simp
-    | cons first later => split <;> simp
+/-- Each turn takes one job and keeps the others, and a turn finds no job only when none is left.
+An interruption leaves the jobs that no turn took pending, so each job of the inventory starts once or stays pending. -/
+theorem everyJobIsTakenOnce (idle : Nat → Bool) (line inventory : List Scheduler.Job) :
+    let after := Scheduler.turn Scheduler.everyRule idle line inventory
+    JobProgressRules.inventoryKeepsEachJob = true ∧
+      (after.job.toList ++ after.line ++ after.inventory).Perm (line ++ inventory) ∧
+      (after.job = none → line ++ inventory = []) := by
+  exact ⟨by decide, Scheduler.turnKeepsEachJob _ idle line inventory,
+    Scheduler.turnEndsWithTheLastJob _ idle line inventory⟩
 
 /-- What the pool does when it can start nothing more. -/
 inductive Idle where
@@ -391,14 +332,8 @@ theorem confirmationRunsOnceIsSourceBound : JobProgressRules.confirmationRunsOnc
 theorem discardDropsTheDetectorIsSourceBound : JobProgressRules.discardDropsTheDetector = true := by decide
 theorem codeComparisonRunsOnceIsSourceBound : JobProgressRules.codeComparisonRunsOnce = true := by decide
 theorem compilerRetryRunsOnceIsSourceBound : JobProgressRules.compilerRetryRunsOnce = true := by decide
-theorem isolatedRepeatSkipsTheWaitIsSourceBound : JobProgressRules.isolatedRepeatSkipsTheWait = true := by decide
-theorem retryingCountsIsolatedRepeatsIsSourceBound : JobProgressRules.retryingCountsIsolatedRepeats = true := by
-  decide
-theorem finishedTestLeavesTheActiveSetIsSourceBound :
-    JobProgressRules.finishedTestLeavesTheActiveSet = true := by
-  decide
 theorem everyTaskReachesThePoolIsSourceBound : JobProgressRules.everyTaskReachesThePool = true := by decide
-theorem spreadJobsKeepTheInventoryIsSourceBound : JobProgressRules.spreadJobsKeepTheInventory = true := by decide
+theorem inventoryKeepsEachJobIsSourceBound : JobProgressRules.inventoryKeepsEachJob = true := by decide
 theorem poolStopsWhenIdleIsSourceBound : JobProgressRules.poolStopsWhenIdle = true := by decide
 theorem flushWaitsWhenNoTaskRunsIsSourceBound : JobProgressRules.flushWaitsWhenNoTaskRuns = true := by decide
 theorem checkpointPublishesWhenItMayWaitIsSourceBound :
