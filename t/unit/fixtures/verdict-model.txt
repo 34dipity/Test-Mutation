@@ -100,6 +100,7 @@ state	40	status=- served=1 tests=0 by=- reason=- waiting=Timeout:time-limit:earl
 state	41	status=- served=1 tests=0 by=- reason=- waiting=Timeout:time-limit:earlier timeouts=1
 state	42	status=- served=1 tests=0 by=- reason=- waiting=Timeout:output-limit:earlier timeouts=0
 state	43	status=- served=1 tests=0 by=- reason=- waiting=Timeout:output-limit:earlier timeouts=1
+start	status=- served=0 tests=0 by=- reason=- waiting=- timeouts=0
 step	0	a	tests=2
 step	0	b	status=NoVerdict tests=2 by=current reason=unstable-test
 step	0	c	status=Killed tests=2 by=current

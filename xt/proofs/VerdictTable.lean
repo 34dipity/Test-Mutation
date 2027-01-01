@@ -238,6 +238,7 @@ def main : IO UInt32 := do
     IO.println s!"effect\t{letter index}\t{spelling}"
   for (s, number) in states.zipIdx do
     IO.println s!"state\t{number}\t{spellFields (fieldsOf s)}"
+  IO.println s!"start\t{spellFields (fieldsOf start)}"
   for (s, number) in stepped.zipIdx do
     for ((_, _, o), index) in effects.zipIdx do
       IO.println s!"step\t{number}\t{letter index}\t{changes s (step sourceRules s o)}"
