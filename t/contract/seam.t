@@ -305,6 +305,8 @@ subtest 'the errors of a run end the command with one line and the status of the
     my $line   = Encode::encode( 'UTF-8', Test::Mutation::NativePath::text($native) );
     is $failing->( sub { die "$native\n" } ), [ 6, q{}, "mutation: internal error: $line\n" ],
       'an internal error shows the letters of a native name';
+    is $failing->( sub { die "cannot find \x{65e5}\n" } ),
+      [ 6, q{}, "mutation: internal error: cannot find \xe6\x97\xa5\n" ], 'and keeps the letters of a text';
     is $failing->( sub { die "\n" } ), [ 6, q{}, "mutation: internal error: \n" ], 'an error without a text';
     is $failing->( sub { die bless {}, 'Some::Exception' } ), [ 6, q{}, "mutation: internal error: Some::Exception\n" ],
       'an exception object without a text names its class';

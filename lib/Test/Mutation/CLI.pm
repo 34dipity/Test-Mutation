@@ -360,7 +360,7 @@ sub _first_line ($error) {
     my $says = Scalar::Util::blessed($error) && $error->can('message');
     return ref $error if ref $error && !$says && !overload::Method( $error, q{""} );
     my ($line) = ( split( /\n/, $says ? $error->message : "$error" ), q{} );
-    return $line =~ s/ at \S+ line \d+[.]?\z//r;
+    return Test::Mutation::NativePath::text( $line =~ s/ at \S+ line \d+[.]?\z//r );
 }
 
 sub _run ( $invocation, $world ) {
@@ -662,8 +662,8 @@ sub _ended ( $world, $status, $text ) {
 sub _concluded ( $result, $floor, $world ) {
     my $outcome = Test::Mutation::Outcome::of( $result, $floor );
     my $code    = $outcome->{exit}->code;
-    return _ended( $world, $code, $outcome->{diagnostic} ) if defined $outcome->{diagnostic};
-    return $code;
+    return $code if !defined $outcome->{diagnostic};
+    return _ended( $world, $code, Test::Mutation::NativePath::text( $outcome->{diagnostic} ) );
 }
 
 sub _list ( $invocation, $world ) {
