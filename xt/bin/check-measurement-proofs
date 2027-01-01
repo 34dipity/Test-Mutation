@@ -10,15 +10,18 @@ amd64 | arm64) ;;
 esac
 inputs=$(mktemp -d)
 trap 'rm -rf "${inputs}"' EXIT
-perl xt/bin/measurement-proof-rules "${inputs}"
-perl xt/bin/publication-proof-rules "${inputs}"
+if [ "$#" -eq 0 ]; then
+	perl xt/bin/measurement-proof-rules "${inputs}"
+	perl xt/bin/publication-proof-rules "${inputs}"
+fi
 cp xt/proofs/BoundedProcessCapture.lean xt/proofs/BoundedProcessCaptureContracts.lean \
 	xt/proofs/BoundedWindowsProcessCapture.lean xt/proofs/BoundedWindowsProcessCaptureContracts.lean \
 	xt/proofs/CacheVerification.lean xt/proofs/CacheVerificationContracts.lean \
 	xt/proofs/Publication.lean xt/proofs/PublicationContracts.lean \
 	xt/proofs/ReportCompilerBoundaries.lean xt/proofs/ReportCompilerBoundariesContracts.lean \
 	xt/proofs/SelfMeasurementMemory.lean xt/proofs/SelfMeasurementMemoryContracts.lean \
-	xt/proofs/VerdictCore.lean xt/proofs/Verdict.lean xt/proofs/VerdictContracts.lean \
+	xt/proofs/VerdictCore.lean xt/proofs/VerdictTable.lean t/unit/fixtures/verdict-model.txt \
+	xt/proofs/Verdict.lean xt/proofs/VerdictContracts.lean \
 	xt/proofs/PatternFlagCore.lean xt/proofs/PatternFlags.lean xt/proofs/PatternFlagsContracts.lean \
 	xt/proofs/PosixDeadlines.lean xt/proofs/PosixDeadlinesContracts.lean \
 	xt/proofs/CoverageRecord.lean xt/proofs/CoverageRecordContracts.lean \
@@ -33,7 +36,7 @@ trap 'trap "" HUP INT TERM; while pkill -TERM -P "$$"; do sleep 1; done; exit 1'
 docker run --init --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
 	--cpus 2 --memory 2g --memory-swap 2g --pids-limit 256 --user 65534:65534 \
 	--tmpfs /tmp:rw,exec,nosuid,nodev,size=128m,mode=1777 --mount "type=bind,source=${inputs},target=/inputs,readonly" \
-	--workdir /inputs "${image}" timeout --kill-after=5 1800 perl check.pl &
+	--workdir /inputs "${image}" timeout --kill-after=5 1800 perl check.pl "$@" &
 status=0
 wait "$!" || status=$?
 exit "${status}"

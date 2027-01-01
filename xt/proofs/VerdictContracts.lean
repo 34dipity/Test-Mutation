@@ -1,6 +1,7 @@
 import Verdict
 
-open VerdictCore VerdictRules
+open VerdictCore
+open Verdict (verdict)
 
 example (tests : List TestId) (observe : TestId → Observation) (skipped : Observation) (original : Observation)
     (p : NeverLoads skipped original) (c : CleanBaseline original) :
@@ -60,6 +61,10 @@ example (os : List Observation) (h : 2 ≤ os.countP (countsAsTimeout verdict)) 
 #print axioms Verdict.conflictAndTimeoutOrder
 #print axioms Verdict.survivedNeedsALoad
 #print axioms Verdict.guardKeepsTheFirstDecision
+#print axioms Verdict.conflictWaitKeepsTheWorkOpen
+#print axioms Verdict.limitBeforeLoadCountsTheTimeout
+#print axioms Verdict.loadFailureFirstKeepsTheCompileError
+#print axioms Verdict.keptWaitingOutranksALaterTimeout
 #print axioms Verdict.servedAfterLoadKeepsSkipsNeutral
 #print axioms Verdict.survivedNeedsLoadKeepsSkipsNeutral
 #print axioms Verdict.countedTimeoutsEndTheWork
@@ -69,11 +74,8 @@ example (os : List Observation) (h : 2 ≤ os.countP (countsAsTimeout verdict)) 
 #print axioms Verdict.stopFirstKeepsTheFailure
 #print axioms Verdict.undetectedGroupsKeepTheScore
 #print axioms Verdict.trialNeedsKilledKeepsKilled
-#print axioms Verdict.stepOrderIsSourceBound
-#print axioms Verdict.concludeIsSourceBound
-#print axioms Verdict.timeoutResultIsSourceBound
 #print axioms Verdict.tapFailureIsSourceBound
 #print axioms Verdict.poolEndingIsSourceBound
 #print axioms Verdict.detectorIsSourceBound
-#print axioms Verdict.inventoryIsSourceBound
+#print axioms Verdict.scoreIsSourceBound
 #print axioms Verdict.productionVerdictRulesAreSourceBound

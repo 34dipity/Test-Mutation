@@ -1,3 +1,5 @@
 # The bundled viewer is an unmodified third-party build that carries text in many scripts.
 lib/Test/Mutation/Report/resources/mutation-test-elements.js -diff linguist-vendored dotguard-lang=off
 xt/schema/*.json -diff linguist-vendored
+# Lean prints this table from the verdict model, and the proof gate compares both.
+t/unit/fixtures/verdict-model.txt linguist-generated

@@ -545,7 +545,9 @@ SH
     for my $directory (qw(project/mutation-report temporary)) {
         mkdir "$stage/$directory" or die "make $directory: $!";
     }
-    symlink Cwd::abs_path('xt'), "$stage/project/xt" or die "link the launchers: $!";
+    for my $read (qw(t xt)) {
+        symlink Cwd::abs_path($read), "$stage/project/$read" or die "link $read: $!";
+    }
     local $ENV{PATH}      = "$stage/bin:$ENV{PATH}";
     local $ENV{CHECK_LOG} = "$stage/events";
     my $seen = sub ($event) {
