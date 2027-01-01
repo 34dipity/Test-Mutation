@@ -228,7 +228,8 @@ def rowsChangedBy (r : Rules) : Nat :=
 
 def inventoriesChanged : Nat :=
   (entries.map fun (_, first) =>
-    ((inventoryOf true first).zip (inventoryOf false first)).countP fun (a, b) => a != b).sum
+    ((inventoryOf dedupUndetectedOnly first).zip (inventoryOf (!dedupUndetectedOnly) first)).countP
+      fun (a, b) => a != b).sum
 
 end VerdictTable
 
@@ -259,7 +260,7 @@ def main : IO UInt32 := do
   IO.println s!"entry\tdigest\t{String.intercalate "," (digests.map Prod.fst)}"
   IO.println s!"entry\tstatus\t{String.intercalate "," (scored.map spellStatus)}"
   for (spelling, first) in entries do
-    IO.println s!"inventory\t{spelling}\t{String.ofList (inventoryOf true first)}"
+    IO.println s!"inventory\t{spelling}\t{String.ofList (inventoryOf dedupUndetectedOnly first)}"
   let counts := (alternatives.map fun (name, rules) => (name, rowsChangedBy rules)) ++
     [("dedupUndetectedOnly", inventoriesChanged)]
   for (name, rows) in counts do
