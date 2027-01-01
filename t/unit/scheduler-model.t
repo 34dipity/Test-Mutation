@@ -95,6 +95,12 @@ subtest 'the table holds every state of its letters' => sub {
       'each turn names a job for every line and inventory';
 };
 
+subtest 'the code starts the ticket of every state of the model' => sub {
+    my $take = Test::Mutation::Scheduler->can('take');
+    ok $take, 'the scheduler starts a ticket' or return;
+    is first_wrong_start($take), undef, 'every start agrees';
+};
+
 subtest 'the table refuses each known wrong start' => sub {
     like first_wrong_start( sub ( $state, $beside ) { return } ), qr/\Ac beside -, apart -, kept -: none, not 0: /,
       'a scheduler that starts no ticket';
