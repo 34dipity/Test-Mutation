@@ -298,8 +298,3 @@ findings = ["holds the effect $^O (environment)"]
 module = "Test::Mutation::Try"
 until = "the cleanup of an interrupted attempt lives in an adapter"
 findings = ["holds the effect $$ (environment)", "uses Test::Mutation::Signals"]
-
-[[departure]]
-module = "Test::Mutation::Value"
-until = "a class names its attributes once while it loads"
-findings = ["shares the state %TAKEN"]

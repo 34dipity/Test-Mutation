@@ -48,12 +48,18 @@ subtest 'the cost of a value depends on its own arguments alone' => sub {
       'a construction reads no attribute that its call leaves out';
 };
 
-my @classes = map { "Test::Mutation::$_" }
-  qw(Clock Command Config Coverage Error Exit Interrupted Message Mutant Mutant::Validity Mutator Result Setting Site Source Status);
-for my $class (@classes) {
-    my $file = ( $class =~ s{::}{/}gr ) . '.pm';
-    require $file;
-    ok $class->DOES('Test::Mutation::Value'), "$class composes the role";
-}
+subtest 'each class of the library refuses an argument that it lacks' => sub {
+    my @classes = map { "Test::Mutation::$_" } (
+        qw(Clock Command Config Coverage Error Exit Interrupted Message Mutant Mutant::Validity Mutator),
+        qw(Report::Publication::Failure Result Selection Setting Site Source Status Workspace)
+    );
+    for my $class (@classes) {
+        my $file = ( $class =~ s{::}{/}gr ) . '.pm';
+        require $file;
+        my $value = bless {}, $class;
+        is refusal( sub { $value->BUILD( { colour => 'red' } ) } ), "the class $class takes no argument colour\n",
+          "$class has no other check of its arguments";
+    }
+};
 
 done_testing;
