@@ -178,6 +178,15 @@ sub climb ($limit)  { my ( $index, $depth ) = ( 1, 2 ); $index++; $depth = $limi
 my $each = sub ($COUNT) { $COUNT++; return $COUNT };
 { my $NEXT = 0; sub next_id { return $NEXT++ } }
 sub reset_level     { our $LEVEL = 0; return }
+sub shadowed        { $COUNT++; { my $COUNT = 0; $COUNT++ } return $COUNT }
+sub declared_later  { $COUNT++; my $COUNT = 1; return ++$COUNT }
+sub taken_first     { my $COUNT = $COUNT++; return $COUNT }
+sub enclosed        { my $COUNT = 0; { $COUNT++ } return sub { return ++$COUNT } }
+sub filled          ( $COUNT, $next = ++$COUNT ) { return $next }
+sub each_one        { for my $COUNT ( 1, 2 ) { $COUNT++ } return }
+sub up_to           { for ( my $COUNT = 0; $COUNT < 3; $COUNT++ ) { } return ++$COUNT }
+sub asked           { if ( my $COUNT = shift ) { $COUNT++ } else { $COUNT-- } return --$COUNT }
+sub alias           { our $ALIAS; $ALIAS = 1; return }
 PERL
     is Architecture::shared_state($source),
       [
@@ -193,6 +202,12 @@ PERL
         'line 17: $Data::Dumper::Indent',
         'line 22: $NEXT',
         'line 23: $LEVEL',
+        'line 24: $COUNT',
+        'line 25: $COUNT',
+        'line 26: $COUNT',
+        'line 30: $COUNT',
+        'line 31: $COUNT',
+        'line 32: $ALIAS',
       ],
       'each change that a sub makes counts, and a change while the source loads or of its own variable counts as none';
 };

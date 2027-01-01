@@ -1,6 +1,7 @@
 package Architecture;
 use v5.36;
-use List::Util qw(any sum0);
+use List::Util   qw(any sum0);
+use Scalar::Util qw(refaddr);
 use PPI;
 
 my $QUALIFIED = qr/[[:alpha:]_]\w*(?:::\w+)+/;
@@ -210,39 +211,61 @@ sub _is_anonymous_sub ($block) {
     return 0;
 }
 
-sub _sub_parts ($element) {
-    my @parts;
+sub _is_in_a_sub ($element) {
     while ( $element = $element->parent ) {
-        @parts = ($element) if $element->isa('PPI::Statement::Sub') && !$element->isa('PPI::Statement::Scheduled');
-        @parts = ( $element, $element->sprevious_sibling )
-          if $element->isa('PPI::Structure::Block') && _is_anonymous_sub($element);
+        return 1 if $element->isa('PPI::Statement::Sub') && !$element->isa('PPI::Statement::Scheduled');
+        return 1 if $element->isa('PPI::Structure')      && _is_anonymous_sub($element);
     }
-    return grep { $_->isa('PPI::Node') } @parts;
+    return 0;
 }
 
 my %DECLARES = map { $_ => 1 } qw(my our state sub);
 
 sub _declarator ($symbol) {
-    my $before = $symbol->sprevious_sibling;
+    my ( $before, $list ) = ( $symbol->sprevious_sibling, $symbol->parent->parent );
     return $before->content if $before && $DECLARES{ $before->content };
-    my $list = $symbol->parent->parent;
-    return 'my' if $list->isa('PPI::Structure::Signature');
+    return q{}              if $before && $before->content ne q{,};
+    return 'sub'            if $list->isa('PPI::Structure::Signature');
     my $opener = $list->isa('PPI::Structure::List') && $list->sprevious_sibling or return q{};
     return $DECLARES{ $opener->content } ? $opener->content : q{};
 }
 
-sub _outlives_a_call ($document) {
-    my %shared;
-    for my $symbol ( _all( $document, 'PPI::Token::Symbol' ) ) {
-        my $word = _declarator($symbol);
-        $shared{ $symbol->symbol } = 1 if $word eq 'our' || $word =~ /\A(?:my|state)\z/ && !_sub_parts($symbol);
+sub _body_after ($parameters) {
+    my $part = $parameters;
+    while ( $part = $part->snext_sibling ) {
+        return $part if $part->isa('PPI::Structure::Block');
     }
-    return %shared;
+    return $parameters;
 }
 
-sub _is_its_own ( $symbol, @parts ) {
-    my @declared = grep { _declarator($_) =~ /\A(?:my|state|sub)\z/ } map { _all( $_, 'PPI::Token::Symbol' ) } @parts;
-    return scalar grep { $_->symbol eq $symbol->symbol } @declared;
+my @SCOPES = qw(PPI::Structure::Block PPI::Statement::Compound PPI::Document);
+
+sub _reach_of ( $declared, $word ) {
+    return ( $declared, _body_after( $declared->parent->parent ) ) if $word eq 'sub';
+    my ( $whole, $scope ) = ( $declared->snext_sibling || $declared, $declared->parent );
+    until ( any { $scope->isa($_) } @SCOPES ) {
+        $whole = $scope if $scope->isa('PPI::Statement');
+        $scope = $scope->parent;
+    }
+    return ( $whole, $scope );
+}
+
+sub _declarations ($document) {
+    my ( $count, %at, %declared ) = (0);
+    $at{ refaddr $_ } = $count++ for $document->tokens;
+    for my $symbol ( _all( $document, 'PPI::Token::Symbol' ) ) {
+        my $word = _declarator($symbol) or next;
+        my ( $from, $to ) = map { $at{ refaddr $_->last_token } } _reach_of( $symbol, $word );
+        my $shared = $word eq 'our' || $word ne 'sub' && !_is_in_a_sub($symbol);
+        push $declared{ $symbol->symbol }->@*, { from => $from, to => $to, shared => $shared };
+    }
+    return ( \%at, \%declared );
+}
+
+sub _binding ( $symbol, $at, $declared ) {
+    my $here  = $at->{ refaddr $symbol };
+    my @reach = grep { $_->{from} < $here && $here <= $_->{to} } ( $declared->{ $symbol->symbol } // [] )->@*;
+    return $reach[-1] // { shared => $symbol->symbol =~ /::/ };
 }
 
 sub _after_its_element ($symbol) {
@@ -262,13 +285,11 @@ sub _is_changed ($symbol) {
     return _followed_by( $list, q{=} ) || $CHANGES{ ( $list->sprevious_sibling || return 0 )->content } ? 1 : 0;
 }
 
-sub _shared_change ( $token, $shared ) {
-    return if !$token->isa('PPI::Token::Symbol');
-    my ( $word, $name ) = ( _declarator($token), $token->symbol );
-    return $name if $word eq 'state';
-    my @parts = $word eq 'my' ? () : _sub_parts($token);
-    return if !@parts || !( $shared->{$name} || $name =~ /::/ ) || !_is_changed($token);
-    return _is_its_own( $token, @parts ) ? undef : $name;
+sub _is_shared_change ( $symbol, $at, $declared ) {
+    my $word = _declarator($symbol);
+    return $word eq 'state' if $word =~ /\A(?:my|state|sub)\z/;
+    return 0 if !_is_changed($symbol) || !_is_in_a_sub($symbol);
+    return $word eq 'our' || _binding( $symbol, $at, $declared )->{shared};
 }
 
 sub facts ( $code, $modules ) {
@@ -401,13 +422,9 @@ sub kept ( $map, $library ) {
 
 sub shared_state ($code) {
     my $document = _document($code);
-    my %shared   = _outlives_a_call($document);
-    my @found;
-    for my $token ( _all( $document, 'PPI::Token' ) ) {
-        my $name = _shared_change( $token, \%shared ) or next;
-        push @found, sprintf 'line %d: %s', $token->line_number, $name;
-    }
-    return \@found;
+    my ( $at, $declared ) = _declarations($document);
+    my @changed = grep { _is_shared_change( $_, $at, $declared ) } _all( $document, 'PPI::Token::Symbol' );
+    return [ map { sprintf 'line %d: %s', $_->line_number, $_->symbol } @changed ];
 }
 
 1;
