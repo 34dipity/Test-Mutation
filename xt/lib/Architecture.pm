@@ -132,6 +132,10 @@ sub _kinds (%table) {
 my %FUNCTION = _kinds(%FUNCTIONS);
 my %VARIABLE = _kinds(%VARIABLES);
 
+sub _plain ($name) {
+    return $name =~ s/\A&?CORE::(?=\w+\z)//r =~ s/\A([%\$\@*])main::/$1/r;
+}
+
 sub _is_key ($word) {
     my $expression = $word->parent;
     my $structure  = $expression ? $expression->parent : undef;
@@ -147,16 +151,16 @@ sub _is_call ($word) {
 }
 
 sub _computed_code ($word) {
-    my $after = $word->snext_sibling;
-    return 'code' if $word->content =~ /\A(?:eval|do)\z/ && !( $after && $after->isa('PPI::Structure::Block') );
-    return 'code' if $word->content eq 'require'         && !( $after && $after->content =~ /\A[[:alpha:]\d_:.]+\z/ );
+    my ( $name, $after ) = ( _plain( $word->content ), $word->snext_sibling );
+    return 'code' if $name =~ /\A(?:eval|do)\z/ && !( $after && $after->isa('PPI::Structure::Block') );
+    return 'code' if $name eq 'require'         && !( $after && $after->content =~ /\A[[:alpha:]\d_:.]+\z/ );
     return;
 }
 
 sub _is_scoped_hook ($symbol) {
     my $before = $symbol->sprevious_sibling;
     my $key    = $symbol->snext_sibling;
-    return 0 if $symbol->symbol ne '%SIG' || !$before || $before->content ne 'local';
+    return 0 if _plain( $symbol->symbol ) ne '%SIG' || !$before || $before->content ne 'local';
     return $key && $key->content =~ /\A[{]\s*__(?:WARN|DIE)__\s*[}]\z/ ? 1 : 0;
 }
 
@@ -164,9 +168,19 @@ sub _effect ($token) {
     return 'process' if $token->isa('PPI::Token::QuoteLike::Backtick') || $token->isa('PPI::Token::QuoteLike::Command');
     return 'file'    if $token->isa('PPI::Token::QuoteLike::Readline');
     return 'file'    if $token->isa('PPI::Token::Operator') && $token->content =~ /\A-[[:alpha:]]\z/;
-    return _is_scoped_hook($token) ? undef : $VARIABLE{ _variable($token) } if $token->isa('PPI::Token::Symbol');
-    return if !$token->isa('PPI::Token::Word') || !_is_call($token);
-    return _computed_code($token) || $FUNCTION{ $token->content };
+    return _held_by($token) if $token->isa('PPI::Token::Symbol');
+    return _done_by($token) if $token->isa('PPI::Token::Word');
+    return;
+}
+
+sub _held_by ($symbol) {
+    my $name = _plain( _variable($symbol) );
+    return _is_scoped_hook($symbol) ? undef : $VARIABLE{$name} // $FUNCTION{$name};
+}
+
+sub _done_by ($word) {
+    return if !_is_call($word);
+    return _computed_code($word) // $FUNCTION{ _plain( $word->content ) };
 }
 
 sub _variable ($symbol) {

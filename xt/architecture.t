@@ -102,6 +102,10 @@ my $listed = qx{ls};
 print STDERR $text;
 local $| = 1;
 local ( $,, $\ ) = ( q{,}, "\n" );
+my $later = CORE::time();
+my $built = CORE::eval $text;
+my $shell = $main::ENV{SHELL} || $::ENV{COMSPEC};
+my $draw  = \&CORE::rand;
 PERL
     is Architecture::effects($source),
       [
@@ -125,6 +129,11 @@ PERL
         'line 18: $| (stream)',
         'line 19: $, (stream)',
         'line 19: $\ (stream)',
+        'line 20: CORE::time (clock)',
+        'line 21: CORE::eval (code)',
+        'line 22: %main::ENV (environment)',
+        'line 22: %main::ENV (environment)',
+        'line 23: &CORE::rand (chance)',
       ],
       'a function, a variable, an operator, and code that the source computes while it runs';
     is Architecture::effects(<<'PERL'), [], 'a name in another role and a hook that ends with its scope are no effect';
@@ -132,7 +141,7 @@ package Example::Core;
 use open qw(:std :utf8);
 sub close ($self) { return $self->{handle}->close }
 my %table = ( open => 1, time => 2 );
-my $value = $table{print} + $record->time + Example::Clock::time();
+my $value = $table{print} + $record->time + Example::Clock::time() + main::time() + $main::LIMIT;
 my $safe  = eval { compute() };
 my $text  = sprintf '%s', join q{,}, sort keys %table;
 my $sum   = do { 1 + 2 };
