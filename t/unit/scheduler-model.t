@@ -20,7 +20,6 @@ my ( $TICKET, $RUN, $JOB ) = map {
 } qw(ticket run job);
 my ( $queues, $lines, $inventories ) = map { [ split /,/, $model->{$_}[0][0] ] } qw(queues lines inventories);
 my %begun = map { ( "$_->[0] $_->[1]" => $_->[2] ) } $model->{begun}->@*;
-
 my %ended = map { ( "$_->[0] $_->[1]" => [ $_->@[ 2, 3 ] ] ) } $model->{ended}->@*;
 
 sub numbered ( $first, $of, @word ) {
@@ -106,6 +105,55 @@ sub first_wrong_end ($ended) {
 }
 
 my $anywhere = sub ( $test, $other ) { return 1 };
+my $nowhere  = sub ( $test, $other ) { return 0 };
+my $nothing  = sub () { return };
+
+sub inventory ( $first, $word ) {
+    return [ map { +{ item => $first++, test => $JOB->{$_}{test} } } letters($word) ];
+}
+
+sub waiting ($line) {
+    my $jobs  = inventory( 0, 'a' . join q{}, letters($line) );
+    my $state = state_of( 'a', q{-}, q{-} );
+    my $drawn = Test::Mutation::Scheduler::next_job( $state, $nowhere, sub () { return shift @$jobs } );
+    return $drawn->{state}->%{qw(drawn line)};
+}
+
+sub drained ($state) {
+    my @items;
+    while ( my $got = Test::Mutation::Scheduler::next_job( { %$state, running => [] }, $anywhere, $nothing ) ) {
+        push @items, $got->{item};
+        $state = $got->{state};
+    }
+    return "line (@items)";
+}
+
+sub turned ( $next_job, $before, $schedule, $jobs ) {
+    my $size = @$jobs;
+    my $got  = $next_job->( $before, beside($schedule), sub () { return shift @$jobs } );
+    my ( $item, $state ) = $got ? $got->@{qw(item state)} : ( q{-}, $before );
+    return "job $item, drawn @{[ $size - @$jobs ]}, " . drained($state);
+}
+
+sub first_wrong_turn ($next_job) {
+    for my $row ( $model->{turn}->@* ) {
+        my ( $group, $schedule, $codes ) = @$row;
+        my @codes = $codes =~ /(..)/g;
+        for my $line (@$lines) {
+            my $length = () = letters($line);
+            my $before = { state_of( $group, q{-}, q{-} )->%*, waiting($line) };
+            for my $word (@$inventories) {
+                my ( $place, $drawn ) = split //, shift @codes;
+                my @rest     = grep { $_ ne $place } 1 .. $length + $drawn;
+                my $expected = "job $place, drawn $drawn, line (@rest)";
+                my $text     = turned( $next_job, $before, $schedule, inventory( $length + 1, $word ) );
+                return "line $line, inventory $word beside $group, kept $schedule: $text, not $expected"
+                  if $text ne $expected;
+            }
+        }
+    }
+    return;
+}
 
 subtest 'the table holds every state of its letters' => sub {
     is [ map { scalar @$_ } $queues, $lines, $inventories ], [ 85, 13, 21 ],
@@ -128,7 +176,11 @@ subtest 'the code ends every run as the model' => sub {
     is first_wrong_end( \&Test::Mutation::Scheduler::ended ), undef, 'every end agrees';
 };
 
-my ( $take, $ended ) = map { Test::Mutation::Scheduler->can($_) } qw(take ended);
+subtest 'the code gives the turn of every line and inventory of the model' => sub {
+    is first_wrong_turn( \&Test::Mutation::Scheduler::next_job ), undef, 'every turn agrees';
+};
+
+my ( $take, $ended, $next_job ) = map { Test::Mutation::Scheduler->can($_) } qw(take ended next_job);
 
 sub with_state ( $step, %field ) {
     return { %$step, state => { $step->{state}->%*, %field } };
@@ -209,6 +261,26 @@ my %WRONG_END = (
     ],
 );
 
+my %WRONG_TURN = (
+    prefersIdle => [
+        'line -, inventory an beside a, kept -: job 1, drawn 1, ' => sub ( $state, $beside, $draw ) {
+            return $next_job->( { %$state, running => [] }, $anywhere, $draw );
+        }
+    ],
+    servesInOrder => [
+        'line aa, inventory - beside -, kept -: job 2, drawn 0, ' => sub ( $state, $beside, $draw ) {
+            my $got   = $next_job->( $state,        $beside, $draw ) or return;
+            my $later = $next_job->( $got->{state}, $beside, $nothing );
+            return { %$got, item => $later ? $later->{item} : $got->{item} };
+        }
+    ],
+    drawsBeforeItOverlaps => [
+        'line a, inventory n beside a, kept -: job 1, drawn 0, ' => sub ( $state, $beside, $draw ) {
+            return $next_job->( $state, $beside, $nothing ) || $next_job->( $state, $beside, $draw );
+        }
+    ],
+);
+
 subtest 'the table refuses each known wrong start' => sub {
     for my $rule ( sort keys %WRONG_START ) {
         my ( $witness, $wrong ) = $WRONG_START{$rule}->@*;
@@ -221,6 +293,18 @@ subtest 'the table refuses each known wrong end' => sub {
         my ( $witness, $wrong ) = $WRONG_END{$rule}->@*;
         like first_wrong_end($wrong), qr/\A\Q$witness\E/, "an end without $rule";
     }
+};
+
+subtest 'the table refuses each known wrong turn' => sub {
+    for my $rule ( sort keys %WRONG_TURN ) {
+        my ( $witness, $wrong ) = $WRONG_TURN{$rule}->@*;
+        like first_wrong_turn($wrong), qr/\A\Q$witness\E/, "a turn without $rule";
+    }
+};
+
+subtest 'each rule of the model has a wrong scheduler' => sub {
+    is [ sort map { keys %$_ } \%WRONG_START, \%WRONG_END, \%WRONG_TURN ],
+      [ sort map { $_->[0] } $model->{alternative}->@* ], 'the tests without a rule name every alternative';
 };
 
 done_testing;
