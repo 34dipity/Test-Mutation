@@ -18,9 +18,12 @@ sub _texts ($document) {
     return ( ( map { $_->content } @quotes ), map { join q{}, $_->heredoc } _all( $document, 'PPI::Token::HereDoc' ) );
 }
 
-sub _code_names ($document) {
-    my @code = map { $_->content } _all( $document, 'PPI::Token::Word' ), _all( $document, 'PPI::Token::Symbol' );
-    return map { /($QUALIFIED)/g } @code;
+sub _code_tokens ($document) {
+    return ( _all( $document, 'PPI::Token::Word' ), _all( $document, 'PPI::Token::Symbol' ) );
+}
+
+sub _code_names (@tokens) {
+    return map { /($QUALIFIED)/g } map { $_->content } @tokens;
 }
 
 sub _root ($modules) {
@@ -40,7 +43,8 @@ sub dependencies ( $code, $modules ) {
     my %known    = map { $_            => 1 } @$modules;
     my %own      = map { $_->namespace => 1 } _all( $document, 'PPI::Statement::Package' );
     my $product  = _root($modules);
-    my @named    = ( _code_names($document), grep { $_ ne $product } map { /($QUALIFIED)/g } _texts($document) );
+    my @texts    = grep { $_ ne $product } map { /($QUALIFIED)/g } _texts($document);
+    my @named    = ( _code_names( _code_tokens($document) ), @texts );
     my %uses     = map { $_ => 1 } map { _module_of( $_, \%known ) } @named;
     return [ sort grep { !$own{$_} } keys %uses ];
 }
@@ -57,14 +61,26 @@ sub _invoked_classes ($document) {
     return map { $_->content } grep { _followed_by( $_, '->' ) } @classes;
 }
 
-sub _loaded ($document) {
-    return grep { length } map { $_->module // q{} } _all( $document, 'PPI::Statement::Include' );
+sub _words_of ($token) {
+    return $token->literal if $token->isa('PPI::Token::QuoteLike::Words');
+    return $token->isa('PPI::Token::Quote') ? $token->string : ();
+}
+
+sub _taken ($include) {
+    my $module = $include->module // q{};
+    my @given  = $include->arguments or return $module;
+    my @names  = map  { _words_of($_) } map { $_->isa('PPI::Node') ? $_->tokens : $_ } @given;
+    my @plain  = grep { /\A\w+\z/ } @names;
+    return ( ( @plain < @names ? $module : () ), map { "${module}::$_" } @plain );
 }
 
 sub externals ( $code, $modules ) {
     my $document = _document($code);
-    my %known    = map { $_ => 1 } @$modules;
-    my %named    = map { $_ => 1 } _code_names($document), _invoked_classes($document), _loaded($document);
+    my %known    = map  { $_ => 1 } @$modules;
+    my @taken    = grep { length } map { _taken($_) } _all( $document, 'PPI::Statement::Include' );
+    my %short    = map  { /(\w+)\z/ ? ( $1 => 1 ) : () } @taken;
+    my @called   = grep { !$_->parent->isa('PPI::Statement::Include') } _code_tokens($document);
+    my %named    = map  { $_ => 1 } _code_names(@called), @taken, grep { !$short{$_} } _invoked_classes($document);
     return [ sort grep { !/$LOCAL/ && !defined _module_of( $_, \%known ) } keys %named ];
 }
 

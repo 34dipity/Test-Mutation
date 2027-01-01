@@ -47,19 +47,27 @@ use v5.36;
 use strict;
 use experimental::signatures;
 use POSIX ();
-use List::Util qw(max);
-use Example::Other;
-require Scalar::Util;
+use List::Util qw(max first);
+use Scalar::Util 'blessed';
+use Encode;
+use Fcntl qw(:flock SEEK_SET);
+use Types::Standard qw(Int);
+use Example::Other qw(Shape);
+require Carp;
 my $now  = Time::HiRes::time();
 my $page = PPI::Document->new( \$code );
 my $rows = DBI->connect($name);
 my $kept = $Data::Dumper::Sortkeys;
 my $text = 'print Text::Wrap::wrap(1)';
 my $own  = Example::Core::helper() + Example::Other::value() + $self->SUPER::value();
+my $fits = Int->check($now) && Shape->check($page) && POSIX::ceil($now);
 PERL
     is Architecture::externals( $source, [ 'Example::Core', 'Example::Other' ] ),
-      [qw(DBI Data::Dumper::Sortkeys List::Util POSIX PPI::Document Scalar::Util Time::HiRes::time)],
-      'a load, a call, a class, and a variable count, and a pragma, a text, and a module of the library do not';
+      [
+        qw(Carp DBI Data::Dumper::Sortkeys Encode Fcntl Fcntl::SEEK_SET List::Util::first List::Util::max),
+        qw(POSIX::ceil PPI::Document Scalar::Util::blessed Time::HiRes::time Types::Standard::Int),
+      ],
+      'each name that a load takes, or the module when it takes all, and a call, a class, and a variable count';
 };
 
 subtest 'the gate rejects each effect in a source' => sub {
