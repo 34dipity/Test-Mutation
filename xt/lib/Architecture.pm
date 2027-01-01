@@ -69,9 +69,13 @@ sub _words_of ($token) {
 sub _taken ($include) {
     my $module = $include->module // q{};
     my @given  = $include->arguments or return $module;
-    my @names  = map  { _words_of($_) } map { $_->isa('PPI::Node') ? $_->tokens : $_ } @given;
-    my @plain  = grep { /\A\w+\z/ } @names;
-    return ( ( @plain < @names ? $module : () ), map { "${module}::$_" } @plain );
+    my @tokens = map { $_->isa('PPI::Node') ? $_->tokens : $_ } @given;
+    my @names  = map { _words_of($_) } @tokens;
+    return @names  if $module =~ /\A(?:parent|base)\z/;
+    return $module if $module =~ /$LOCAL/;
+    my @plain    = grep { /\A\w+\z/ } @names;
+    my @computed = grep { $_->isa('PPI::Token::Symbol') || $_->isa('PPI::Token::Word') } @tokens;
+    return ( ( @plain < @names || @computed ? $module : () ), map { "${module}::$_" } @plain );
 }
 
 sub externals ( $code, $modules ) {

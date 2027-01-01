@@ -53,6 +53,10 @@ use Encode;
 use Fcntl qw(:flock SEEK_SET);
 use Types::Standard qw(Int);
 use Example::Other qw(Shape);
+use parent -norequire, 'Storable';
+use constant LIMIT => 'Ten';
+use if $wide, 'Win32';
+use Getopt::Long @options;
 require Carp;
 my $now  = Time::HiRes::time();
 my $page = PPI::Document->new( \$code );
@@ -64,10 +68,10 @@ my $fits = Int->check($now) && Shape->check($page) && POSIX::ceil($now);
 PERL
     is Architecture::externals( $source, [ 'Example::Core', 'Example::Other' ] ),
       [
-        qw(Carp DBI Data::Dumper::Sortkeys Encode Fcntl Fcntl::SEEK_SET List::Util::first List::Util::max),
-        qw(POSIX::ceil PPI::Document Scalar::Util::blessed Time::HiRes::time Types::Standard::Int),
+        qw(Carp DBI Data::Dumper::Sortkeys Encode Fcntl Fcntl::SEEK_SET Getopt::Long List::Util::first List::Util::max),
+        qw(POSIX::ceil PPI::Document Scalar::Util::blessed Storable Time::HiRes::time Types::Standard::Int),
       ],
-      'each name that a load takes, or the module when it takes all, and a call, a class, and a variable count';
+      'each name that a load takes, or the module when it takes all, and a parent, a call, a class, and a variable count';
 };
 
 subtest 'the gate rejects each effect in a source' => sub {
