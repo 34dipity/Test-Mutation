@@ -35,6 +35,28 @@ PERL
       'a name belongs to the longest module that it begins with, and a name of another library to none';
 };
 
+subtest 'the gate rejects no way in which a source names a module outside the library' => sub {
+    my $source = <<'PERL';
+package Example::Core;
+use v5.36;
+use strict;
+use experimental::signatures;
+use POSIX ();
+use List::Util qw(max);
+use Example::Other;
+require Scalar::Util;
+my $now  = Time::HiRes::time();
+my $page = PPI::Document->new( \$code );
+my $rows = DBI->connect($name);
+my $kept = $Data::Dumper::Sortkeys;
+my $text = 'print Text::Wrap::wrap(1)';
+my $own  = Example::Core::helper() + Example::Other::value() + $self->SUPER::value();
+PERL
+    is Architecture::externals( $source, [ 'Example::Core', 'Example::Other' ] ),
+      [qw(DBI Data::Dumper::Sortkeys List::Util POSIX PPI::Document Scalar::Util Time::HiRes::time)],
+      'a load, a call, a class, and a variable count, and a pragma, a text, and a module of the library do not';
+};
+
 subtest 'the gate rejects each effect in a source' => sub {
     my $source = <<'PERL';
 package Example::Core;

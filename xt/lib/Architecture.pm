@@ -17,9 +17,13 @@ sub _texts ($document) {
     return ( ( map { $_->content } @quotes ), map { join q{}, $_->heredoc } _all( $document, 'PPI::Token::HereDoc' ) );
 }
 
-sub _qualified_names ($document) {
+sub _code_names ($document) {
     my @code = map { $_->content } _all( $document, 'PPI::Token::Word' ), _all( $document, 'PPI::Token::Symbol' );
-    return map { /($QUALIFIED)/g } @code, _texts($document);
+    return map { /($QUALIFIED)/g } @code;
+}
+
+sub _qualified_names ($document) {
+    return ( _code_names($document), map { /($QUALIFIED)/g } _texts($document) );
 }
 
 sub _module_of ( $name, $known ) {
@@ -35,6 +39,29 @@ sub dependencies ( $code, $modules ) {
     my %own      = map { $_->namespace => 1 } _all( $document, 'PPI::Statement::Package' );
     my %named    = map { $_            => 1 } map { _module_of( $_, \%known ) } _qualified_names($document);
     return [ sort grep { !$own{$_} } keys %named ];
+}
+
+my $LOCAL = qr/\A(?:SUPER|CORE|main)::|\A[[:lower:]\d_:]+\z/;
+
+sub _followed_by ( $element, $content ) {
+    my $after = $element->snext_sibling;
+    return $after && $after->content eq $content ? 1 : 0;
+}
+
+sub _invoked_classes ($document) {
+    my @classes = grep { $_->content =~ /\A[[:upper:]]\w*\z/ } _all( $document, 'PPI::Token::Word' );
+    return map { $_->content } grep { _followed_by( $_, '->' ) } @classes;
+}
+
+sub _loaded ($document) {
+    return grep { length } map { $_->module // q{} } _all( $document, 'PPI::Statement::Include' );
+}
+
+sub externals ( $code, $modules ) {
+    my $document = _document($code);
+    my %known    = map { $_ => 1 } @$modules;
+    my %named    = map { $_ => 1 } _code_names($document), _invoked_classes($document), _loaded($document);
+    return [ sort grep { !/$LOCAL/ && !defined _module_of( $_, \%known ) } keys %named ];
 }
 
 my %FUNCTIONS = (
@@ -55,7 +82,7 @@ my %FUNCTIONS = (
 my %VARIABLES = (
     environment => [qw(%ENV @ARGV $0 $$ $^O $^X $^T @INC %INC)],
     process     => [qw(%SIG $? $! $^E)],
-    stream      => [qw($| $/ $\ $, *STDIN *STDOUT *STDERR)],
+    stream      => [ q{$|}, q{$/}, q{$\\}, q{$,}, qw(*STDIN *STDOUT *STDERR) ],
 );
 
 sub _kinds (%table) {
