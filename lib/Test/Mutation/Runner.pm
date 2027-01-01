@@ -1787,8 +1787,7 @@ sub _run_order ( $rules, $inventory ) {
     return {
         offer => sub ($task) {
             my $payload = $task->{payload};
-            my $test    = $payload->{kind} eq 'test' ? $payload->{test} : undef;
-            my $step    = $moved->( Test::Mutation::Scheduler::offer( $state, $test, $payload->{isolated} ? 1 : 0 ) );
+            my $step = $moved->( Test::Mutation::Scheduler::offer( $state, $payload->{test}, $payload->{isolated} ) );
             $payload->{number} = $step->{number};
             $task_of{ $step->{number} } = $task;
             return;
