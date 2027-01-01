@@ -187,6 +187,9 @@ sub each_one        { for my $COUNT ( 1, 2 ) { $COUNT++ } return }
 sub up_to           { for ( my $COUNT = 0; $COUNT < 3; $COUNT++ ) { } return ++$COUNT }
 sub asked           { if ( my $COUNT = shift ) { $COUNT++ } else { $COUNT-- } return --$COUNT }
 sub alias           { our $ALIAS; $ALIAS = 1; return }
+sub gather ($key)   { push @{ $CACHE{$key} }, 1; @{ $TABLE->{list} } = (); return \$COUNT }
+sub empty ($key)    { $CACHE{$key}->@* = (); push( @SEEN, $COUNT ); @$TABLE{qw(a b)} = ( 1, 2 ); return }
+sub rewrite         { $LEVEL =~ s/1/2/; $LIMIT =~ tr/0/1/; return $COUNT =~ s/1/2/r . ( $COUNT =~ /1/ ) }
 PERL
     is Architecture::shared_state($source),
       [
@@ -208,6 +211,13 @@ PERL
         'line 30: $COUNT',
         'line 31: $COUNT',
         'line 32: $ALIAS',
+        'line 33: %CACHE',
+        'line 33: $TABLE',
+        'line 34: %CACHE',
+        'line 34: @SEEN',
+        'line 34: $TABLE',
+        'line 35: $LEVEL',
+        'line 35: $LIMIT',
       ],
       'each change that a sub makes counts, and a change while the source loads or of its own variable counts as none';
 };

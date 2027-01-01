@@ -200,7 +200,10 @@ sub effects ($code) {
 }
 
 my %ASSIGNS = map { $_ => 1 } qw(= += -= *= /= .= x= %= **= ||= &&= //= |= &= ^= <<= >>= ++ --);
-my %CHANGES = map { $_ => 1 } qw(push unshift pop shift splice delete undef local chomp chop);
+my %CHANGES = (
+    ( map { $_ => 'the first' } qw(push unshift pop shift splice delete undef) ),
+    ( map { $_ => 'each' } qw(local chomp chop ++ --) ),
+);
 
 sub _is_anonymous_sub ($block) {
     my $before = $block;
@@ -268,21 +271,38 @@ sub _binding ( $symbol, $at, $declared ) {
     return $reach[-1] // { shared => $symbol->symbol =~ /::/ };
 }
 
-sub _after_its_element ($symbol) {
-    my $after = $symbol->snext_sibling;
-    $after = $after->snext_sibling
-      while $after && ( $after->isa('PPI::Structure::Subscript') || $after->content eq '->' );
-    return $after;
+sub _is_cast ($element) {
+    return $element && $element->isa('PPI::Token::Cast') && $element->content ne q{\\};
+}
+
+sub _is_part ($element) {
+    return $element->isa('PPI::Structure::Subscript') || _is_cast($element) || $element->content eq '->';
+}
+
+sub _place ( $first, $last ) {
+    $first = $first->sprevious_sibling while _is_cast( $first->sprevious_sibling );
+    $last  = $last->snext_sibling      while $last->snext_sibling && _is_part( $last->snext_sibling );
+    my $block = $first->parent->parent;
+    my $whole = !$first->sprevious_sibling && !$last->snext_sibling;
+    return ( $first, $last ) if !$whole || !$block->isa('PPI::Structure::Block');
+    return _is_cast( $block->sprevious_sibling ) ? _place( $block, $block ) : ( $first, $last );
+}
+
+sub _is_edit ($operator) {
+    my $edit = $operator->content eq '=~' && $operator->snext_sibling or return 0;
+    return 0 if !$edit->isa('PPI::Token::Regexp::Substitute') && !$edit->isa('PPI::Token::Regexp::Transliterate');
+    return $edit->get_modifiers->{r} ? 0 : 1;
 }
 
 sub _is_changed ($symbol) {
-    my $before = $symbol->sprevious_sibling;
-    my $after  = _after_its_element($symbol);
-    return 1 if $after  && $ASSIGNS{ $after->content };
-    return 1 if $before && ( $CHANGES{ $before->content } || $before->content =~ /\A(?:[+][+]|--)\z/ );
-    my $list = $symbol->parent->parent;
+    my ( $first, $last ) = _place( $symbol, $symbol );
+    my ( $before, $after, $list ) = ( $first->sprevious_sibling, $last->snext_sibling, $first->parent->parent );
+    return 1 if $after  && ( $ASSIGNS{ $after->content } || _is_edit($after) );
+    return 1 if $before && $CHANGES{ $before->content };
     return 0 if !$list->isa('PPI::Structure::List');
-    return _followed_by( $list, q{=} ) || $CHANGES{ ( $list->sprevious_sibling || return 0 )->content } ? 1 : 0;
+    return 1 if _followed_by( $list, q{=} );
+    my $changed = $CHANGES{ ( $list->sprevious_sibling || return 0 )->content } or return 0;
+    return $changed eq 'each' || !$before ? 1 : 0;
 }
 
 sub _is_shared_change ( $symbol, $at, $declared ) {
