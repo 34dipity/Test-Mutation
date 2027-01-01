@@ -122,10 +122,14 @@ subtest 'a selection names what the analysis made no mutant of' => sub {
         'skipped lib/D.pm: the parser finds no document',
       ],
       'the places without a mutant and the skipped files follow by path';
-    my $native = "lib/caf\xc3\xa9.pm";
-    my $shown  = Test::Mutation::NativePath::text($native);
-    is $omissions->( selected( left_out => { $native => 1 } ) ),
-      ["warning: $shown: the analysis left out 1 place, which has no mutant"], 'a native name shows its letters';
+    my @native = ( "lib/caf\xc3\xa9.pm", "lib/\xe6\x97\xa5.pm" );
+    my @shown  = map { Test::Mutation::NativePath::text($_) } @native;
+    is $omissions->( selected( left_out => { $native[0] => 1, $native[1] => 2 } ) ),
+      [
+        "warning: $shown[0]: the analysis left out 1 place, which has no mutant",
+        "warning: $shown[1]: the analysis left out 2 places, which have no mutant",
+      ],
+      'a native name shows its letters';
 };
 
 done_testing;

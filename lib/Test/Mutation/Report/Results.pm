@@ -148,7 +148,8 @@ sub omissions ($selection) {
       map { "  $count{$_}  " . Test::Mutation::Mutant::Refusal::reason($_) }
       grep { $count{$_} } Test::Mutation::Mutant::Refusal::rules()->@*;
     unshift @lines, counted( scalar $selection->rejected->@*, 'change' ) . ' not made:' if @lines;
-    return [ @lines, _noted( $selection->warnings, $selection->unanalyzed )->@* ];
+    my @warnings = map { Test::Mutation::NativePath::text($_) } $selection->warnings->@*;
+    return [ @lines, _noted( \@warnings, $selection->unanalyzed )->@* ];
 }
 
 signature_for caveats =>
