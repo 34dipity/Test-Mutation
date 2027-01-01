@@ -112,7 +112,8 @@ subtest 'the proof launcher hands the model of the table to the checker' => sub 
       'the container runs the checker with the requested table';
     my %handed = map { $_ => 1 } split /\n/, -f $listing ? source_text($listing) : q{};
     ok $handed{$_}, "the container receives $_"
-      for qw(VerdictCore.lean VerdictTable.lean verdict-model.txt check.pl ProofCounterexampleGate.pm);
+      for qw(VerdictCore.lean VerdictTable.lean verdict-model.txt check.pl ProofCounterexampleGate.pm),
+      qw(Scheduler.lean SchedulerTable.lean SchedulerContracts.lean scheduler-model.txt);
     ok !$handed{'Rules.lean'}, 'a request for a table reads no rule from a source';
 };
 
