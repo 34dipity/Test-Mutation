@@ -5,6 +5,7 @@ use PPI;
 my $QUALIFIED = qr/[[:alpha:]_]\w*(?:::\w+)+/;
 
 sub _document ($code) {
+    return $code if ref $code;
     return PPI::Document->new( \$code, feature_mods => { signatures => 1 } ) || die "the source does not parse\n";
 }
 
@@ -152,7 +153,7 @@ sub _is_anonymous_sub ($block) {
 
 sub _in_sub ($element) {
     while ( $element = $element->parent ) {
-        return 1 if $element->isa('PPI::Statement::Sub');
+        return 1 if $element->isa('PPI::Statement::Sub')   && !$element->isa('PPI::Statement::Scheduled');
         return 1 if $element->isa('PPI::Structure::Block') && _is_anonymous_sub($element);
     }
     return 0;
@@ -188,6 +189,18 @@ sub _shared_change ( $token, $shared ) {
     my $name = $token->symbol;
     return if $declares =~ /\A(?:my|our)\z/ && grep { $_ eq $name } $statement->variables;
     return ( $shared->{$name} || $name =~ /::/ ) && _is_changed($token) ? $name : undef;
+}
+
+sub facts ( $code, $modules ) {
+    my $document = _document($code);
+    my @subs     = grep { !$_->isa('PPI::Statement::Scheduled') } _all( $document, 'PPI::Statement::Sub' );
+    return {
+        uses    => dependencies( $document, $modules ),
+        outside => externals( $document, $modules ),
+        effects => effects($document),
+        state   => shared_state($document),
+        subs    => scalar @subs,
+    };
 }
 
 sub _layers_of ($map) {

@@ -148,6 +148,26 @@ PERL
       'each change that a sub makes counts, and a change while the source loads counts as none';
 };
 
+subtest 'the gate rejects no reading of a source that its rules judge' => sub {
+    my $source = <<'PERL';
+package Example::Core;
+use List::Util;
+my $COUNT = 0;
+BEGIN { $COUNT = 1 }
+sub now   { return time }
+sub other { $COUNT++; return Example::Other::value() }
+PERL
+    is Architecture::facts( $source, [ 'Example::Core', 'Example::Other' ] ),
+      {
+        uses    => ['Example::Other'],
+        outside => ['List::Util'],
+        effects => ['line 5: time (clock)'],
+        state   => ['line 6: $COUNT'],
+        subs    => 2,
+      },
+      'one reading holds the modules, the effects, the shared state, and the number of subs';
+};
+
 sub facts (%fact) {
     return { uses => [], outside => [], effects => [], state => [], %fact };
 }
