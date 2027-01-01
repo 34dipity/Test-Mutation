@@ -93,8 +93,8 @@ sub ended ( $state, $number, $result ) {
 }
 
 sub _action ( $run, $result ) {
-    return 'conflict' if $run->{alone}      && $result eq 'pass';
-    return 'again'    if $run->{overlapped} && ( $result eq 'fail' || $result eq 'timeout' );
+    return $result eq 'pass' ? 'conflict' : 'record' if $run->{alone};
+    return 'again' if $run->{overlapped} && ( $result eq 'fail' || $result eq 'timeout' );
     return 'record';
 }
 
