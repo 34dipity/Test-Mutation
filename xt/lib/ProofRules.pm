@@ -773,8 +773,8 @@ sub check_job_slots ( $document, $guard ) {
         'my$finish=sub($job){_release($run,$job);my$publish=_publish_finished('
       . $arguments
       . ');if($cache){push@checkpoints,$publish}else{$publish->(1)}return;};';
-    my $follow = 'my$follow=_scheduled_result($run,$baseline,$schedule,$task,$result);'
-      . 'if($follow){push$schedule->{ready}->@*,$follow}else{$finish->($task->{payload}{job})}return;';
+    my $follow = 'my$follow=_scheduled_result($run,$baseline,$action,$task,$result);'
+      . 'if($follow){$order->{offer}->($follow)}else{$finish->($task->{payload}{job})}return;';
     my $stored =
         '{my$id=$entry->{mutant}->id;returnsub($may_wait){return1ifdefined$entries->{$id};'
       . 'my$durable=!$cache||_save_observation($run,$cache,$entry,$may_wait);return0if!$durable;'
@@ -783,11 +783,10 @@ sub check_job_slots ( $document, $guard ) {
       unless uses_match(
         $execute, '%unfinished', undef, '%unfinished,@checkpoints', $arguments, $guard,
         '$unfinished{$job->{mutant}->id}=$job;',
-        '$next_job,$entries,values%unfinished'
+        '$order->{next_job},$entries,values%unfinished'
       )
       && uses_match( $execute, '$finish', undef, $finish, '$finish->($job)', '$finish->($task->{payload}{job})' )
-      && in_order( compact( $execute->block ),
-        'if($task){push$schedule->{ready}->@*,$task}else{$finish->($job)}', $follow )
+      && in_order( compact( $execute->block ), 'if($task){$order->{offer}->($task)}else{$finish->($job)}', $follow )
       && uses_match( $publish, '$unfinished', undef, 'delete$unfinished->{$id};' )
       && index( compact( $publish->block ), $stored ) == 0;
     return;
@@ -4715,7 +4714,7 @@ my %JOB_REVIEWED = (
         _confirmation_transition        => 'b0418c1c4023f1a8d774b809a9c0fbd9dbd34db67495cf5b707538ad64ed3820',
         _discard_detector               => '27f980a957d865871aaf6ccf5d106c4f079e4110060d111e3b4258dde74f1571',
         _encode_read_operands           => '70118416fdf30f77eaee8295e468e5de2dd840aca878cb4dbf9eb7d7aed304b7',
-        _execute_jobs                   => '1695a69c0f13b2a91ee9597cee8c49c299593be37255758e780e749b0e433f3e',
+        _execute_jobs                   => '96f3d70b278da109fba4abe6d46613bcc155699def2d1b61ec6282e36b3fad43',
         _fresh_job                      => 'ad490cc8d58accea726debd5cdbfd3acc5954ab47cfff8f87d2abd1b885f8bcb',
         _loaded_read_operands           => 'ed1cfd93609f268ffd5eb5d7c472aae1e6fd175af0c02b83ac381cd03f3d1f33',
         _measurement_jobs               => 'cacb2a1bbc1390205a0e3fcad8cd59afcf339f7a6be63240485ac211ef368413',
@@ -4727,10 +4726,9 @@ my %JOB_REVIEWED = (
         _remember_compiler_inputs       => '2d58b6c94a1fdad4cec45a18dbad1d1e7cb681c70a5e7297c4cdd2b00bb60e17',
         _repeat_once                    => '6a9a62b2b51c88d476847fccf303a55e24581e4bc75e5f748e8c306076b1191f',
         _save_observation               => '661c474783b0e1f39a0e939e5383179d445e5c21d96c0acde599f3c75cf7118d',
-        _scheduled_result               => 'b25f38640fdaee9c669d339f489407c8d613b293084a8cbdc9cb8d5aae49f314',
-        _spread_jobs                    => '2b18b4e56bf74333f2ec9ba2b1a750856c76bfcb530bb6eae9fb5213dde24dac',
+        _run_order                      => 'c3b85c63391cdfc1d14fc86c2e57580494726ed7123d48bb9e5ee396c69535f9',
+        _scheduled_result               => 'f5e2b02ccc553a7153202938f958f089c47994fb7ca347e8334db16536e0d55c',
         _start_job                      => '613d53ce4c29a0de858f5f6174cb7151ef9867f1fe689f5fee43aa092d795fbc',
-        _take_ready                     => 'd9ce69e2d5688536515afb502427475e165642ff01b5d6d95746ddbbda32e13f',
         _test_task                      => '191a2bd10f233fe3d7de67b407ddc6b1cac608cf9cd814be766c4b6824d5ed10',
         _unmodified                     => 'b76e75ab82a81a2c9581af02a4bfa4a809de44a30471f23821a53a3bd7b487ba',
         _verify_read                    => 'f9a533187c8f4d52885d0485cc478e8b31154131a48428c676f5e8aa87cf42f8',
@@ -4806,7 +4804,7 @@ my %JOB_EDGES = (
     '_fresh_job('        => { _discard_detector   => 1, _measurement_jobs => 1 },
     '_start_job('                => { _execute_jobs     => 1 },
     '_scheduled_result('         => { _execute_jobs     => 1 },
-    '_after_task('               => { _scheduled_result => 2 },
+    '_after_task('               => { _scheduled_result => 1 },
     '_after_test('               => { _after_task       => 1 },
     '_after_syntax('             => { _after_task       => 1 },
     '_after_code('               => { _after_task       => 1 },
@@ -4819,7 +4817,7 @@ my %JOB_EDGES = (
 # The arguments that each step of a job names, in the order of its callers.
 my %JOB_HEAD = (
     _start_job                      => 'sub_start_job($run,$job,$baseline)',
-    _scheduled_result               => 'sub_scheduled_result($run,$baseline,$schedule,$task,$result)',
+    _scheduled_result               => 'sub_scheduled_result($run,$baseline,$action,$task,$result)',
     _after_task                     => 'sub_after_task($run,$baseline,$task,$result)',
     _after_test                     => 'sub_after_test($run,$baseline,$task,$result)',
     _after_syntax                   => 'sub_after_syntax($run,$baseline,$task,$result)',
@@ -4877,15 +4875,16 @@ sub _job_test_rules ( $all, $body ) {
         isolatedRepeatRunsOnce => [
             [
                 in_order => $body->{_scheduled_result},
-                q[if($payload->{isolated}){],
-                q[elsif($payload->{overlapped}&&!$result->{passed}&&!$result->{overflowed}){my$job=$payload->{job};],
+                q[elsif($actioneq'again'){my$job=$payload->{job};],
                 q[my$repeat=_next_test($run,$job,$baseline)orreturn;$repeat->{payload}{isolated}=1;],
                 q[return$repeat;}]
             ],
+            [
+                contains => $body->{_run_order},
+                q[Test::Mutation::Scheduler::offer($state,$payload->{test},$payload->{isolated})]
+            ],
             [ count => $all, q[{isolated}=], 1 ],
-
-            # `_take_ready` holds every other mention of the mark, and its own rule reads that subroutine whole.
-            [ count => $all, q[{isolated}], 2 + count_fragment( $body->{_take_ready}, q[{isolated}] ) ],
+            [ count => $all, q[{isolated}],  2 ],
         ],
         controlRepeatRunsOnce => [
             [
@@ -4984,7 +4983,7 @@ sub _job_test_rules ( $all, $body ) {
             ],
 
             # No other return of the step issues a task, so each repeat that it issues carries its mark.
-            [ count => $body->{_scheduled_result}, 'return', 6 ],
+            [ count => $body->{_scheduled_result}, 'return', 5 ],
         ],
     );
 }
@@ -5130,17 +5129,14 @@ sub _job_frame_rule ( $all, $body, $head ) {
         ( map { [ equals => $head->{$_}, $JOB_HEAD{$_} ] } sort keys %JOB_HEAD ),
         [
             contains => $body->{_execute_jobs},
-            q[my$task=_start_job($run,$job,$baseline);if($task){push$schedule->{ready}->@*,$task}else{$finish->($job)}]
+            q[my$task=_start_job($run,$job,$baseline);if($task){$order->{offer}->($task)}else{$finish->($job)}]
         ],
         [
             ends => $body->{_start_job},
             q[return$job->{tests}->@*?_next_test($run,$job,$baseline):_next_code($run,$job);}]
         ],
-        [
-            starts => $body->{_scheduled_result},
-            q[{my$payload=$task->{payload};return_after_task($run,$baseline,$task,$result)if$payload->{kind}ne'test';]
-        ],
-        [ ends   => $body->{_scheduled_result}, q[return_after_task($run,$baseline,$task,$result);}] ],
+        [ starts => $body->{_scheduled_result}, q[{my$payload=$task->{payload};if($actioneq'conflict'){] ],
+        [ ends   => $body->{_scheduled_result}, q[}return_after_task($run,$baseline,$task,$result);}] ],
         [ starts => $body->{_after_task},       q[{my$job=$task->{payload}{job};my$kind=$task->{payload}{kind};] ],
         [
             contains => $body->{_after_task},
@@ -5193,7 +5189,6 @@ sub _job_frame_rule ( $all, $body, $head ) {
 }
 
 # The job progress model reads every call that issues a task of a job and the field that each repeat spends.
-# It also reads how the ready queue waits for an isolated repeat and when the pool stops.
 sub job_progress_lean (%source) {
     my %document = map { $_ => defined $source{$_} && _document( $source{$_} ) || die "cannot parse the $_" }
       keys %JOB_REVIEWED;
