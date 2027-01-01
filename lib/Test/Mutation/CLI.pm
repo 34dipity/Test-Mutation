@@ -235,7 +235,7 @@ sub _secondary_failure ( $error, $command ) {
 signature_for plan => ( named => [ argv => ArrayRef [Str], world => $WORLD ], returns => $INVOCATION );
 
 sub plan ($arg) {
-    my $attempt = Test::Mutation::Try::attempt( sub { _planned( $arg->argv, $arg->world ) } );
+    my $attempt = Test::Mutation::Try::attempt( sub { _planned( $arg->argv, $arg->world ) }, 'interruption' );
     return exists $attempt->{value} ? $attempt->{value} : { refused => _failure( $attempt->{error}, 'plan' ) };
 }
 
