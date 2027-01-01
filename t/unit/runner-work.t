@@ -69,12 +69,12 @@ PERL
 };
 
 subtest 'a warning of a run shows the letters of a native name' => sub {
-    my $native = "caf\xc3\xa9.txt";
-    my $run    = { warnings => {} };
-    Test::Mutation::Runner::_changed_paths( $run, [ "created $native", 'deleted plain.txt' ] );
-    my $shown = Test::Mutation::NativePath::text($native);
+    my ( $cafe, $sun ) = ( "caf\xc3\xa9.txt", "\xe6\x97\xa5.txt" );
+    my $run = { warnings => {} };
+    Test::Mutation::Runner::_changed_paths( $run, [ "created $cafe", 'deleted plain.txt', "modified $sun" ] );
+    my @shown = map { Test::Mutation::NativePath::text($_) } $cafe, $sun;
     is [ keys $run->{warnings}->%* ],
-      ["the project changed while the mutants ran: created $shown, deleted plain.txt"],
+      ["the project changed while the mutants ran: created $shown[0], deleted plain.txt, modified $shown[1]"],
       'the text that the result carries to every report';
 };
 
