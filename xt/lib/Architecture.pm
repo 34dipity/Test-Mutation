@@ -67,13 +67,24 @@ sub _words_of ($token) {
     return $token->isa('PPI::Token::Quote') ? $token->string : ();
 }
 
+my %PRAGMA =
+  map { $_ => 1 } qw(strict warnings utf8 feature experimental constant integer bytes overload version builtin);
+
+sub _conditional (@given) {
+    my $token = shift @given;
+    $token = shift @given while $token && $token->content !~ /\A(?:,|=>)\z/;
+    my ( $module, undef, @arguments ) = @given;
+    return ( $module ? ( _words_of($module), $module->content )[0] : q{}, @arguments );
+}
+
 sub _taken ($include) {
-    my $module = $include->module // q{};
-    my @given  = $include->arguments or return $module;
+    my ( $module, @given ) = ( $include->module // q{}, $include->arguments );
+    ( $module, @given ) = _conditional(@given) if $module eq 'if';
+    return         if $PRAGMA{ $module =~ s/::.*//r };
+    return $module if !@given;
     my @tokens = map { $_->isa('PPI::Node') ? $_->tokens : $_ } @given;
     my @names  = map { _words_of($_) } @tokens;
-    return @names  if $module =~ /\A(?:parent|base)\z/;
-    return $module if $module =~ /$LOCAL/;
+    return @names if $module =~ /\A(?:parent|base)\z/;
     my @plain    = grep { /\A\w+\z/ } @names;
     my @computed = grep { $_->isa('PPI::Token::Symbol') || $_->isa('PPI::Token::Word') } @tokens;
     return ( ( @plain < @names || @computed ? $module : () ), map { "${module}::$_" } @plain );
@@ -84,9 +95,10 @@ sub externals ( $code, $modules ) {
     my %known    = map  { $_ => 1 } @$modules;
     my @taken    = grep { length } map { _taken($_) } _all( $document, 'PPI::Statement::Include' );
     my %short    = map  { /(\w+)\z/ ? ( $1 => 1 ) : () } @taken;
-    my @called   = grep { !$_->parent->isa('PPI::Statement::Include') } _code_tokens($document);
-    my %named    = map  { $_ => 1 } _code_names(@called), @taken, grep { !$short{$_} } _invoked_classes($document);
-    return [ sort grep { !/$LOCAL/ && !defined _module_of( $_, \%known ) } keys %named ];
+    my @tokens   = grep { !$_->parent->isa('PPI::Statement::Include') } _code_tokens($document);
+    my @called   = grep { !/$LOCAL/ } _code_names(@tokens);
+    my %named    = map  { $_ => 1 } @taken, @called, grep { !$short{$_} } _invoked_classes($document);
+    return [ sort grep { !defined _module_of( $_, \%known ) } keys %named ];
 }
 
 my %FUNCTIONS = (

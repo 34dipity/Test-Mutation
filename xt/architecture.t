@@ -60,6 +60,8 @@ use Example::Other qw(Shape);
 use parent -norequire, 'Storable';
 use constant LIMIT => 'Ten';
 use if $wide, 'Win32';
+use if $^O eq 'linux', Encode::Guess => qw(ascii);
+use threads;
 use Getopt::Long @options;
 require Carp;
 my $now  = Time::HiRes::time();
@@ -72,8 +74,9 @@ my $fits = Int->check($now) && Shape->check($page) && POSIX::ceil($now);
 PERL
     is Architecture::externals( $source, [ 'Example::Core', 'Example::Other' ] ),
       [
-        qw(Carp DBI Data::Dumper::Sortkeys Encode Fcntl Fcntl::SEEK_SET Getopt::Long List::Util::first List::Util::max),
-        qw(POSIX::ceil PPI::Document Scalar::Util::blessed Storable Time::HiRes::time Types::Standard::Int),
+        qw(Carp DBI Data::Dumper::Sortkeys Encode Encode::Guess::ascii Fcntl Fcntl::SEEK_SET Getopt::Long),
+        qw(List::Util::first List::Util::max POSIX::ceil PPI::Document Scalar::Util::blessed Storable),
+        qw(Time::HiRes::time Types::Standard::Int Win32 threads),
       ],
       'each name that a load takes, or the module when it takes all, and a parent, a call, a class, and a variable count';
 };
