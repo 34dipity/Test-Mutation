@@ -314,4 +314,24 @@ subtest 'the gate rejects a module that reaches a finding as one that keeps the 
       'a pure module keeps the rules when neither it nor a module that it reaches holds a finding';
 };
 
+subtest 'the gate rejects a count of subs that differs from the ceiling of a layer' => sub {
+    my $judged = sub ($ceiling) {
+        my @shell = ( 'Example::Run', 'Example::Select' );
+        my %layer = (
+            core  => { uses => ['core'], pure => 1, outside => [], modules => ['Example::Core'] },
+            shell => { uses => [ 'core', 'shell' ], subs => $ceiling, modules => \@shell },
+        );
+        my %library = (
+            'Example::Core'   => facts( subs => 40 ),
+            'Example::Run'    => facts( subs => 7 ),
+            'Example::Select' => facts( subs => 5 ),
+        );
+        return Architecture::violations( { layer => \%layer }, \%library );
+    };
+    is $judged->(12), [], 'a layer at its ceiling passes, and a layer without a ceiling holds any number of subs';
+    is $judged->(11), ['shell holds 12 subs, over the ceiling of 11 in the map'], 'a sub over the ceiling fails';
+    is $judged->(13), ['shell holds 12 subs, and the map still allows 13'],
+      'a ceiling that the layer left behind fails';
+};
+
 done_testing;

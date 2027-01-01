@@ -1,6 +1,6 @@
 package Architecture;
 use v5.36;
-use List::Util qw(any);
+use List::Util qw(any sum0);
 use PPI;
 
 my $QUALIFIED = qr/[[:alpha:]_]\w*(?:::\w+)+/;
@@ -326,11 +326,22 @@ sub _listed ($map) {
     return ( { map { $_ => 0 } keys %listed }, @found );
 }
 
+sub _beyond_a_ceiling ( $rules, $library ) {
+    my @found;
+    for my $layer ( sort grep { defined $rules->{$_}{subs} } keys %$rules ) {
+        my $most = $rules->{$layer}{subs};
+        my $held = sum0 map { $_->{subs} // 0 } grep { defined } $library->@{ $rules->{$layer}{modules}->@* };
+        push @found, "$layer holds $held subs, over the ceiling of $most in the map" if $held > $most;
+        push @found, "$layer holds $held subs, and the map still allows $most"       if $held < $most;
+    }
+    return @found;
+}
+
 sub violations ( $map, $library ) {
     my $layers = _layers_of( $map->{layer} );
     my ( $listed, @found ) = _listed($map);
     my %rule = $map->{layer}->%*;
-    push @found, _membership( $layers, $library );
+    push @found, _membership( $layers, $library ), _beyond_a_ceiling( \%rule, $library );
     push @found, map { _unneeded( $_, $rule{$_}, $library ) } grep { $rule{$_}{pure} } sort keys %rule;
     for my $name ( grep { $layers->{$_} } keys %$library ) {
         for my $finding ( _module_findings( $name, $library->{$name}, $layers->{$name}[0], \%rule, $layers ) ) {
