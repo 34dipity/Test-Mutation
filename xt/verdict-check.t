@@ -21,7 +21,7 @@ subtest 'a verdict asks the test that it names or every test' => sub {
     is [ map { VerdictCheck::tests_to_ask( mutant($_) ) } qw(CompileError NoVerdict Pending) ], [],
       'a mutant that no test ran asks nothing';
     is VerdictCheck::command_for( $EVERY_TEST, \@PROVE ), \@PROVE, 'every test runs by the command of the distribution';
-    is VerdictCheck::command_for( 't/a.t',     \@PROVE ), [qw(prove -l t/a.t)],        'prove takes the name of a test';
+    is VerdictCheck::command_for( 't/a.t',     \@PROVE ), [qw(prove -lr t/a.t)],       'prove takes the name of a test';
     is VerdictCheck::command_for( 't/a.t', \@MAKE ), [qw(make test TEST_FILES=t/a.t)], 'make takes it in a variable';
     like dies { VerdictCheck::command_for( 't/a b.t', \@MAKE ) }, qr{\Aa test command takes no file named t/a b[.]t\n},
       'a name that a shell would split is refused';

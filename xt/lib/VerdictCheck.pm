@@ -30,7 +30,8 @@ sub command_for ( $tests, $command ) {
     return $command if $tests eq $EVERY_TEST;
 
     die "a test command takes no file named $tests\n" if $tests !~ m{\A[\w./-]+\z};
-    return $command->[0] eq 'make' ? [ $command->@*, "TEST_FILES=$tests" ] : [ 'prove', '-l', $tests ];
+    return [ $command->@*, "TEST_FILES=$tests" ] if $command->[0] eq 'make';
+    return [ $command->@[ 0 .. $command->$#* - 1 ], $tests ];
 }
 
 sub bytes_with_mutant ( $bytes, $mutant ) {
