@@ -97,4 +97,121 @@ def marked (r : Rules) (test : Nat) (run : Run) : Run :=
 def begun (r : Rules) (s : State) (t : Ticket) (test : Nat) : List Run :=
   s.running.map (marked r test) ++ [⟨t.number, test, t.alone, r.marksItself && s.running.any (·.test == test)⟩]
 
+/-- The first ticket that may start, with the state after its start. -/
+def take (r : Rules) (beside : Nat → Nat → Bool) (s : State) : Option (Ticket × State) :=
+  (s.ready.find? (mayStart r beside s)).map fun t =>
+    let waiting := s.ready.eraseP (mayStart r beside s)
+    (t, match t.test with
+      | none => { s with ready := waiting }
+      | some test => { s with ready := waiting, running := begun r s t test })
+
+/-- What the end of a run means for the job of that run. -/
+inductive Action where
+  | record
+  | again
+  | conflict
+  deriving DecidableEq, Repr
+
+def actionOf (r : Rules) (run : Run) (result : Result) : Action :=
+  let repeats := match result with
+    | .pass => false
+    | .fail => true
+    | .timeout => r.repeatsTimeout
+    | .overflow => !r.recordsOverflow
+  if run.alone then
+    if result = .pass then (if r.findsConflict then .conflict else .record)
+    else if r.repeatsOnce then .record else .again
+  else if (run.overlapped || !r.repeatsOverlappedOnly) && repeats then .again
+  else .record
+
+/-- The run of a number leaves the running tests, and a conflict keeps its test apart.
+A compilation never enters the running tests, so its end records its result and leaves the state. -/
+def ended (r : Rules) (s : State) (number : Nat) (result : Result) : Action × State :=
+  match s.running.find? (·.number == number) with
+  | none => (.record, s)
+  | some run =>
+    let action := actionOf r run result
+    (action,
+      { s with
+        running := s.running.eraseP (·.number == number),
+        apart := if action = .conflict then s.apart ++ [run.test] else s.apart })
+
+/-! ## The choice of the next job -/
+
+/-- Whether a run of a test could start now beside the tests that run, and beside no run of the same test. -/
+def idle (beside : Nat → Nat → Bool) (s : State) (test : Nat) : Bool :=
+  s.running.all fun run => run.test != test && beside test run.test
+
+/-- A job of the measurement: its place in the inventory and its first test, or none for a job without a test. -/
+structure Job where
+  place : Nat
+  test : Option Nat
+  deriving DecidableEq, Repr
+
+/-- The job that starts, the line of the drawn jobs that wait, and the rest of the inventory. -/
+structure Turn where
+  job : Option Job
+  line : List Job
+  inventory : List Job
+  deriving DecidableEq, Repr
+
+def startsNow (r : Rules) (idle : Nat → Bool) (job : Job) : Bool := !r.prefersIdle || job.test.all idle
+
+/-- The next job is the first one of the line that may start now, and then the first one of the inventory.
+Without such a job, the first of all starts beside a test that runs. -/
+def turn (r : Rules) (idle : Nat → Bool) (line inventory : List Job) : Turn :=
+  let now := startsNow r idle
+  let line := if r.servesInOrder then line else line.reverse
+  match line.find? now with
+  | some job => ⟨some job, line.eraseP now, inventory⟩
+  | none =>
+    if !r.drawsBeforeItOverlaps && !line.isEmpty then ⟨line.head?, line.tail, inventory⟩
+    else match inventory.find? now with
+      | some job => ⟨some job, line ++ inventory.takeWhile (!now ·), (inventory.dropWhile (!now ·)).tail⟩
+      | none => ⟨(line ++ inventory).head?, (line ++ inventory).tail, []⟩
+
+/-! ## The properties -/
+
+/-- A scheduler with no running test starts one of its tickets. -/
+theorem idleSchedulerStartsATask (beside : Nat → Nat → Bool) (s : State) (quiet : s.running = [])
+    (nonempty : s.ready ≠ []) : (take everyRule beside s).isSome := by
+  rw [take, Option.isSome_map, List.find?_isSome]
+  obtain ⟨first, rest, shape⟩ := List.exists_cons_of_ne_nil nonempty
+  cases found : first.test with
+  | none => exact ⟨first, by simp [shape], by simp [mayStart, found]⟩
+  | some test =>
+    by_cases pending : s.ready.any (fun u => u.alone && u.test == some test) = true
+    · obtain ⟨repeated, member, alone⟩ := List.any_eq_true.mp pending
+      simp only [Bool.and_eq_true, beq_iff_eq] at alone
+      exact ⟨repeated, member, by simp [mayStart, alone, quiet]⟩
+    · simp only [Bool.not_eq_true] at pending
+      exact ⟨first, by simp [shape], by simp [mayStart, found, quiet, pending]⟩
+
+private theorem foundLeavesTheRest {α : Type} {p : α → Bool} {x : α} :
+    ∀ {l : List α}, l.find? p = some x → (x :: l.eraseP p).Perm l
+  | [], found => by simp at found
+  | first :: later, found => by
+    by_cases now : p first = true
+    · simp only [List.find?_cons, now, Option.some.injEq] at found
+      subst found
+      simp [now]
+    · simp only [List.find?_cons, now] at found
+      simp only [List.eraseP_cons, now]
+      exact (List.Perm.swap first x _).trans ((foundLeavesTheRest found).cons first)
+
+/-- Each start takes one ticket and keeps the others. -/
+theorem everyTicketStartsOnce (r : Rules) (beside : Nat → Nat → Bool) (s after : State) (t : Ticket)
+    (taken : take r beside s = some (t, after)) : (t :: after.ready).Perm s.ready := by
+  unfold take at taken
+  simp only [Option.map_eq_some_iff, Prod.mk.injEq] at taken
+  obtain ⟨ticket, found, same, state⟩ := taken
+  subst same
+  cases kind : ticket.test <;> rw [kind] at state <;> subst state <;> exact foundLeavesTheRest found
+
+/-- One step of the scheduler: a caller offers a task, a ticket starts, or a run ends. -/
+inductive Step (beside : Nat → Nat → Bool) : State → State → Prop where
+  | offer (s : State) (test : Option Nat) (alone : Bool) : Step beside s (offer s test alone)
+  | take (s after : State) (t : Ticket) : take everyRule beside s = some (t, after) → Step beside s after
+  | ended (s : State) (number : Nat) (result : Result) : Step beside s (ended everyRule s number result).2
+
 end Scheduler
