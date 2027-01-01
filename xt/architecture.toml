@@ -234,3 +234,72 @@ findings = [
   "holds the effect readdir (file)",
   "holds the effect readline (file)",
 ]
+
+[[departure]]
+module = "Test::Mutation::Report::Html"
+until = "an adapter reads the viewer and passes its text to the page"
+findings = [
+  "holds the effect $/ (stream)",
+  "holds the effect close (file)",
+  "holds the effect open (file)",
+  "holds the effect readline (file)",
+]
+
+[[departure]]
+module = "Test::Mutation::Report::Sarif"
+until = "the report takes the platform as a value"
+findings = ["holds the effect $^O (environment)"]
+
+[[departure]]
+module = "Test::Mutation::Schedule"
+until = "an adapter reads the rules file of the harness and passes its rules"
+findings = [
+  "holds the effect %ENV (environment)",
+  "holds the effect -r (file)",
+  "names TAP::Harness outside the library",
+  "uses Test::Mutation::Tree",
+]
+
+[[departure]]
+module = "Test::Mutation::Selection"
+until = "an adapter reads the copy and passes its digests to the comparison"
+findings = ["holds the effect -f (file)"]
+
+[[departure]]
+module = "Test::Mutation::Settings"
+until = "the shell reads the configuration file, the environment, and the interpreter, and passes them as facts"
+findings = [
+  "holds the effect $/ (stream)",
+  "holds the effect $^X (environment)",
+  "holds the effect %ENV (environment)",
+  "holds the effect -e (file)",
+  "holds the effect close (file)",
+  "holds the effect open (file)",
+  "holds the effect readline (file)",
+  "uses Test::Mutation::Tree",
+]
+
+[[departure]]
+module = "Test::Mutation::Source"
+until = "an adapter reads the bytes of a file"
+findings = [
+  "holds the effect $/ (stream)",
+  "holds the effect close (file)",
+  "holds the effect open (file)",
+  "holds the effect readline (file)",
+]
+
+[[departure]]
+module = "Test::Mutation::Tap"
+until = "the parser takes the platform as a value"
+findings = ["holds the effect $^O (environment)"]
+
+[[departure]]
+module = "Test::Mutation::Try"
+until = "the cleanup of an interrupted attempt lives in an adapter"
+findings = ["holds the effect $$ (environment)", "uses Test::Mutation::Signals"]
+
+[[departure]]
+module = "Test::Mutation::Value"
+until = "a class names its attributes once while it loads"
+findings = ["shares the state %TAKEN"]
