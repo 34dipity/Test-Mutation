@@ -1,20 +1,21 @@
 package Test::Mutation::Scheduler;
 use v5.36;
 use List::Util      ();
-use Types::Standard qw(Any ArrayRef Bool CodeRef Dict Enum HashRef Int Maybe Str);
+use Types::Standard qw(ArrayRef Bool CodeRef Defined Dict Enum HashRef Int Maybe Ref Str Tuple);
 use Type::Params    qw(signature_for);
 
 our $VERSION = '0.001';
 
 my $TICKET = Dict [ number => Int, test => Maybe [Str], alone => Bool ];
 my $RUN    = Dict [ number => Int, test => Str, alone => Bool, overlapped => Bool ];
+my $CELL   = Tuple [ Dict [ place => Int, item => Defined ], Maybe [ Ref ['ARRAY'] ] ];
 my $STATE  = Dict [
     issued  => Int,
     ready   => ArrayRef [$TICKET],
     running => ArrayRef [$RUN],
     apart   => ArrayRef [Str],
     drawn   => Int,
-    line    => HashRef,
+    line    => HashRef [ Dict [ front => $CELL, back => Maybe [$CELL] ] ],
 ];
 my $RESULT = Enum [qw(pass fail timeout overflow)];
 my $ACTION = Enum [qw(record again conflict)];
@@ -99,7 +100,7 @@ sub _action ( $run, $result ) {
 
 signature_for next_job => (
     positional => [ $STATE, CodeRef, CodeRef ],
-    returns    => Maybe [ Dict [ item => Any, state => $STATE ] ],
+    returns    => Maybe [ Dict [ item => Defined, state => $STATE ] ],
 );
 
 sub next_job ( $state, $beside, $draw ) {
@@ -129,7 +130,10 @@ sub _joined ( $state, @drawn ) {
     for my $job (@drawn) {
         my $last  = { place => $place++, item => $job->{item} };
         my $queue = $line{ $job->{test} };
-        $line{ $job->{test} } = $queue ? { %$queue, back => [ $last, $queue->{back} ] } : { front => [$last] };
+        $line{ $job->{test} } =
+          $queue
+          ? { %$queue, back => [ $last, $queue->{back} ] }
+          : { front => [ $last, undef ], back => undef };
     }
     return { %$state, drawn => $place, line => \%line };
 }
@@ -146,7 +150,7 @@ sub _behind ($queue) {
     my ( $front, $back ) = ( $queue->{front}[1], $queue->{back} );
     return { front => $front, back => $back } if $front;
     ( $front, $back ) = ( [ $back->[0], $front ], $back->[1] ) while $back;
-    return $front && { front => $front };
+    return $front && { front => $front, back => undef };
 }
 
 1;
