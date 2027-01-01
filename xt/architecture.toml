@@ -105,3 +105,54 @@ modules = [
 "Test::Mutation::Syntax::PPI" = ["PPI", "PPIx::QuoteLike", "PPIx::Regexp"]
 "Test::Mutation::Tap" = ["TAP::Parser::YAMLish::Reader"]
 "Test::Mutation::Types" = ["POSIX::INT_MAX"]
+
+[layer.adapter]
+uses = ["core", "adapter", "shim"]
+modules = [
+  "Test::Mutation::Build",
+  "Test::Mutation::Clock",
+  "Test::Mutation::Environment",
+  "Test::Mutation::Event",
+  "Test::Mutation::Git",
+  "Test::Mutation::Pool",
+  "Test::Mutation::Pool::Linux",
+  "Test::Mutation::Pool::Posix",
+  "Test::Mutation::Pool::Windows",
+  "Test::Mutation::Report::Events",
+  "Test::Mutation::Report::Live",
+  "Test::Mutation::Report::Publication",
+  "Test::Mutation::Report::Publication::Lock",
+  "Test::Mutation::Report::Windows",
+  "Test::Mutation::Signals",
+  "Test::Mutation::Store",
+  "Test::Mutation::Store::Analysis",
+  "Test::Mutation::Store::History",
+  "Test::Mutation::Store::Key",
+  "Test::Mutation::Store::PrivateDirectory",
+  "Test::Mutation::Tree",
+  "Test::Mutation::Windows::FileTime",
+  "Test::Mutation::Windows::Path",
+  "Test::Mutation::Witness",
+  "Test::Mutation::Witness::MarkerLease",
+  "Test::Mutation::Workspace",
+  "Test::Mutation::Workspace::Processes",
+  "Test::Mutation::Workspace::Slot",
+]
+
+[layer.shell]
+uses = ["core", "adapter", "shell", "shim"]
+subs = 183
+modules = ["Test::Mutation::Runner", "Test::Mutation::Select"]
+
+[layer.entry]
+uses = ["core", "adapter", "shell", "entry", "shim"]
+subs = 54
+modules = ["Test::Mutation", "Test::Mutation::CLI"]
+
+[layer.shim]
+uses = ["shim"]
+modules = [
+  "Test::Mutation::CompilerInputs",
+  "Test::Mutation::Shim",
+  "Test::Mutation::Windows::LexicalPath",
+]
