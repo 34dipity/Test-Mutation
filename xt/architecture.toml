@@ -156,3 +156,81 @@ modules = [
   "Test::Mutation::Shim",
   "Test::Mutation::Windows::LexicalPath",
 ]
+
+[[departure]]
+module = "Test::Mutation::Exit"
+until = "the table of rows by name is built while the module loads"
+findings = ["shares the state $by_name"]
+
+[[departure]]
+module = "Test::Mutation::Host"
+until = "an adapter reads the texts of the platform and passes them to the count"
+findings = [
+  "holds the effect $/ (stream)",
+  "holds the effect -x (file)",
+  "holds the effect close (file)",
+  "holds the effect open (file)",
+  "holds the effect readline (file)",
+]
+
+[[departure]]
+module = "Test::Mutation::Launch"
+until = "an adapter reads the launch defaults of the project, and the shell passes the platform, the version of the harness, and the product libraries as values"
+findings = [
+  "holds the effect $^O (environment)",
+  "holds the effect %ENV (environment)",
+  "holds the effect -e (file)",
+  "names App::Prove outside the library",
+  "names Config outside the library",
+  "names Getopt::Long::Configure outside the library",
+  "names TAP::Harness outside the library",
+  "names TAP::Parser::SourceHandler::Perl outside the library",
+  "shares the state $harness_version",
+  "uses Test::Mutation::Build",
+  "uses Test::Mutation::Tree",
+]
+
+[[departure]]
+module = "Test::Mutation::Mutant::Fingerprint"
+until = "the framed digest lives in the core"
+findings = ["uses Test::Mutation::Store::Key"]
+
+[[departure]]
+module = "Test::Mutation::NativePath"
+until = "a native path carries the platform and the code page that an adapter read"
+findings = [
+  "holds the effect $^O (environment)",
+  "names Win32 outside the library",
+  "names Win32::GetACP outside the library",
+  "uses Test::Mutation::Windows::Path",
+]
+
+[[departure]]
+module = "Test::Mutation::Project"
+until = "an adapter walks the tree and reads the first line of a script, and the matcher takes the platform as a value"
+findings = [
+  "holds the effect $^O (environment)",
+  "holds the effect -d (file)",
+  "holds the effect -f (file)",
+  "holds the effect close (file)",
+  "holds the effect open (file)",
+  "holds the effect sysread (file)",
+  "names File::Find::dir outside the library",
+  "names File::Find::name outside the library",
+  "names File::Find::prune outside the library",
+  "shares the state $File::Find::prune",
+  "uses Test::Mutation::Tree",
+]
+
+[[departure]]
+module = "Test::Mutation::Record"
+until = "an adapter reads the record files and passes their lines to the parser"
+findings = [
+  "holds the effect $/ (stream)",
+  "holds the effect close (file)",
+  "holds the effect closedir (file)",
+  "holds the effect open (file)",
+  "holds the effect opendir (file)",
+  "holds the effect readdir (file)",
+  "holds the effect readline (file)",
+]
