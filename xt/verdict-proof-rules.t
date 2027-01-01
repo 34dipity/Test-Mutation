@@ -31,4 +31,26 @@ subtest 'the verdict rules that let a run skip tests come from the source' => su
       'the proof input keeps the phases after a plan line';
 };
 
+subtest 'the proof gate checks the verdict model and its theorems' => sub {
+    my $bound    = source_text('xt/proofs/Verdict.lean');
+    my @theorems = (
+        qw(stopAtFirstDecision neutralObservationsDecideNothing skippingATestThatNeverLoads timeoutBudget),
+        qw(skippingATestThatNeverReaches scoreIgnoresTheRepresentative detectorKeepsUndetected),
+        qw(productionVerdictRulesAreSourceBound),
+    );
+    like $bound, qr/^theorem \Q$_\E\b/m,                             "$_ is a theorem of the bound model" for @theorems;
+    unlike source_text('xt/proofs/VerdictCore.lean'), qr/^import /m, 'the generic model imports no generated rule';
+
+    my $runner = source_text('xt/bin/check-measurement-proofs');
+    like $runner, qr{xt/proofs/\Q$_\E[.]lean}, "the proof runner includes $_"
+      for qw(VerdictCore Verdict VerdictContracts);
+
+    my $checker = source_text('xt/proofs/check.pl');
+    like $checker, qr/verdict_rules\('VerdictRules'\)/, 'the checker compiles the production verdict rules';
+    like $checker, qr/verify_axioms\( 'VerdictContracts', 'Verdict',/,
+      'the checker verifies the axioms of the theorems';
+    like $checker, qr/replayed\(qw\(VerdictCore VerdictRules Verdict VerdictContracts\)\)/,
+      'the kernel replays the verdict model';
+};
+
 done_testing;
