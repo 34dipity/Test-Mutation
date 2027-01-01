@@ -259,4 +259,26 @@ subtest 'the gate rejects a departure outside the list of the map, and a listed 
       'a departure stands once';
 };
 
+subtest 'the gate rejects an admission of the map that no module needs' => sub {
+    my %core = (
+        uses    => ['core'],
+        pure    => 1,
+        outside => [ 'List::Util::max', 'List::Util::sum' ],
+        only    => { 'Example::Parser' => [ 'PPI', 'Carp' ], 'Example::Gone' => ['DBI'] },
+        modules => [ 'Example::Core', 'Example::Parser' ],
+    );
+    my %library = (
+        'Example::Core'   => facts( outside => [ 'List::Util::max', 'PPI::Document' ] ),
+        'Example::Parser' => facts( outside => [ 'List::Util::max', 'PPI::Document' ] ),
+    );
+    is Architecture::violations( { layer => { core => \%core } }, \%library ),
+      [
+        'Example::Core names PPI::Document outside the library',
+        'core admits Carp for Example::Parser, which names no such module',
+        'core admits DBI for Example::Gone, which names no such module',
+        'core admits List::Util::sum, and no module names it',
+      ],
+      'an admission for one module holds for that module alone, and a module needs each admission';
+};
+
 done_testing;

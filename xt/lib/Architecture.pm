@@ -1,5 +1,6 @@
 package Architecture;
 use v5.36;
+use List::Util qw(any);
 use PPI;
 
 my $QUALIFIED = qr/[[:alpha:]_]\w*(?:::\w+)+/;
@@ -272,13 +273,30 @@ sub _at_its_line ( $what, $read ) {
     return [ "$what $name", " at line $line" ];
 }
 
-sub _module_findings ( $fact, $layer, $rules, $layers ) {
+sub _needs ( $fact, $entry ) {
+    return any { _is_admitted( $_, [$entry] ) } ( $fact ? $fact->{outside}->@* : () );
+}
+
+sub _unneeded ( $layer, $rule, $library ) {
+    my %only  = ( $rule->{only} // {} )->%*;
+    my %layer = ( outside => [ map { $_->{outside}->@* } grep { defined } $library->@{ $rule->{modules}->@* } ] );
+    my @idle  = grep { !_needs( \%layer, $_ ) } $rule->{outside}->@*;
+    my @found = map  { "$layer admits $_, and no module names it" } @idle;
+    for my $module ( sort keys %only ) {
+        push @found, map { "$layer admits $_ for $module, which names no such module" }
+          grep { !_needs( $library->{$module}, $_ ) } $only{$module}->@*;
+    }
+    return @found;
+}
+
+sub _module_findings ( $name, $fact, $layer, $rules, $layers ) {
     my $rule   = $rules->{$layer};
     my %uses   = map  { $_ => 1 } $rule->{uses}->@*;
     my @beyond = grep { $layers->{$_} && !$uses{ $layers->{$_}[0] } } $fact->{uses}->@*;
     my @found  = map  { [ "uses $_", " from $layer into $layers->{$_}[0]" ] } @beyond;
     return @found if !$rule->{pure};
-    my @outside = grep { !_is_admitted( $_, $rule->{outside} ) } $fact->{outside}->@*;
+    my @admitted = ( $rule->{outside}->@*, ( $rule->{only}{$name} // [] )->@* );
+    my @outside  = grep { !_is_admitted( $_, \@admitted ) } $fact->{outside}->@*;
     return (
         @found,
         ( map { _at_its_line( 'holds the effect', $_ ) } $fact->{effects}->@* ),
@@ -301,9 +319,11 @@ sub _listed ($map) {
 sub violations ( $map, $library ) {
     my $layers = _layers_of( $map->{layer} );
     my ( $listed, @found ) = _listed($map);
+    my %rule = $map->{layer}->%*;
     push @found, _membership( $layers, $library );
+    push @found, map { _unneeded( $_, $rule{$_}, $library ) } grep { $rule{$_}{pure} } sort keys %rule;
     for my $name ( grep { $layers->{$_} } keys %$library ) {
-        for my $finding ( _module_findings( $library->{$name}, $layers->{$name}[0], $map->{layer}, $layers ) ) {
+        for my $finding ( _module_findings( $name, $library->{$name}, $layers->{$name}[0], \%rule, $layers ) ) {
             my $key = "$name $finding->[0]";
             push @found, $key . $finding->[1] if !exists $listed->{$key};
             $listed->{$key}++ if exists $listed->{$key};
