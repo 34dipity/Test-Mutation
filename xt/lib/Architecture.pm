@@ -184,7 +184,7 @@ sub _shared_change ( $token, $shared ) {
     my $statement = $token->statement;
     my $declares  = $statement && $statement->isa('PPI::Statement::Variable') ? $statement->type : q{};
     return 'state' if $declares eq 'state' && $token->content eq 'state';
-    return if !$token->isa('PPI::Token::Symbol');
+    return if !$token->isa('PPI::Token::Symbol') || !_in_sub($token);
     my $name = $token->symbol;
     return if $declares =~ /\A(?:my|our)\z/ && grep { $_ eq $name } $statement->variables;
     return ( $shared->{$name} || $name =~ /::/ ) && _is_changed($token) ? $name : undef;

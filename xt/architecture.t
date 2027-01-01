@@ -120,6 +120,8 @@ my @SEEN;
 our $LEVEL = 1;
 my $TABLE = { one => 1 };
 my $LIMIT = 10;
+$TABLE->{two} = 2;
+$LIMIT++ for keys %$TABLE;
 sub remember ($key) { return $CACHE{$key} //= compute($key) }
 sub count           { $COUNT++; return --$COUNT }
 sub mark ($name)    { push @SEEN, $name; return }
@@ -132,18 +134,18 @@ sub read ($key) { my %copy = %CACHE; my $local = $LIMIT; $local++; return $TABLE
 PERL
     is Architecture::shared_state($source),
       [
-        'line 8: %CACHE',
-        'line 9: $COUNT',
-        'line 9: $COUNT',
-        'line 10: @SEEN',
-        'line 11: $LEVEL',
-        'line 12: $TABLE',
-        'line 12: %CACHE',
-        'line 13: $COUNT',
-        'line 14: state',
-        'line 15: $Data::Dumper::Indent',
+        'line 10: %CACHE',
+        'line 11: $COUNT',
+        'line 11: $COUNT',
+        'line 12: @SEEN',
+        'line 13: $LEVEL',
+        'line 14: $TABLE',
+        'line 14: %CACHE',
+        'line 15: $COUNT',
+        'line 16: state',
+        'line 17: $Data::Dumper::Indent',
       ],
-      'an assignment, a count, a change of a list, a scoped value, and a variable that outlives its call';
+      'each change that a sub makes counts, and a change while the source loads counts as none';
 };
 
 sub facts (%fact) {
