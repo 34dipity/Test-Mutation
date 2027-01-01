@@ -1,7 +1,11 @@
 use v5.36;
 use Test2::V0;
 use lib 't/lib', 'xt/lib';
+use List::Util qw(sum0);
+use TOML::Tiny ();
 use Architecture;
+use Gate;
+use Library;
 
 subtest 'the gate rejects no way in which a source names a module of the library' => sub {
     my $source = <<'PERL';
@@ -333,5 +337,31 @@ subtest 'the gate rejects a count of subs that differs from the ceiling of a lay
     is $judged->(13), ['shell holds 12 subs, and the map still allows 13'],
       'a ceiling that the layer left behind fails';
 };
+
+sub text_of ($file) {
+    open my $handle, '<:raw', $file or die "read $file: $!";
+    my $text = do { local $/ = undef; readline $handle };
+    close $handle or die "close $file: $!";
+    return $text;
+}
+
+my $map     = TOML::Tiny::from_toml( text_of('xt/architecture.toml') );
+my %file    = map { Library::package_of($_) => $_ } Library::modules()->@*;
+my @modules = sort keys %file;
+my %library = map { $_ => Architecture::facts( text_of( $file{$_} ), \@modules ) } @modules;
+my %layer   = $map->{layer}->%*;
+
+subtest 'the library keeps the layers of its map' => sub {
+    Gate::findings( 'architecture', Architecture::violations( $map, \%library ) );
+};
+for my $name ( sort keys %layer ) {
+    my @held = $layer{$name}{modules}->@*;
+    my $subs = sum0 map { $library{$_}{subs} } @held;
+    note sprintf 'the %s layer holds %d modules and %d subs', $name, scalar @held, $subs;
+}
+my $kept = Architecture::kept( $map, \%library );
+Gate::checked( 'modules of the library',                    scalar @modules,                  at_least => 95 );
+Gate::checked( 'modules of the core',                       scalar $layer{core}{modules}->@*, at_least => 60 );
+Gate::checked( 'modules of the core that reach no finding', scalar $kept->@*,                 at_least => 9 );
 
 done_testing;
