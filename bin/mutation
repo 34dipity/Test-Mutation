@@ -609,23 +609,23 @@ Mutation exec finds no command of the given name.
 
 =item C<status 129>
 
-The signal HUP ended the run.
+The signal HUP ended the command.
 
 =item C<status 130>
 
-The signal INT ended the run.
+The signal INT ended the command.
 
 =item C<status 131>
 
-The signal QUIT ended the run.
+The signal QUIT ended the command.
 
 =item C<status 141>
 
-The signal PIPE ended the run.
+The signal PIPE ended the command.
 
 =item C<status 143>
 
-The signal TERM ended the run.
+The signal TERM ended the command.
 
 =back
 
