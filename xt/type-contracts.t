@@ -72,6 +72,15 @@ subtest 'the gate rejects a Moo class without the role that refuses an unknown a
     is TypeContractGate::value_role("package Plain;\nuse v5.36;\nsub area (\$w) { return \$w }\n"), [],
       'a module without Moo';
     is TypeContractGate::value_role("package Role;\nuse v5.36;\nuse Moo::Role;\n"), [], 'a role';
+
+    my $value = $class . "with 'Test::Mutation::Value';\n";
+    my $lost  = ['defines a BUILDARGS in place of the one of the Value role'];
+    is TypeContractGate::value_role( $value . "sub BUILDARGS (\$class, %given) { return \\%given }\n" ), $lost,
+      'a class whose own method hides the check of the role';
+    is TypeContractGate::value_role( $value . "around BUILDARGS => sub { return {} };\n" ), $lost,
+      'a class that wraps the constructor before the role can';
+    is TypeContractGate::value_role( $value . "sub BUILD (\$self, \$args) { return }\n" ), [],
+      'a class that prepares its object after the check';
 };
 
 subtest 'the gate counts the contracts it reads' => sub {

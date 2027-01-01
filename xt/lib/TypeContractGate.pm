@@ -84,7 +84,10 @@ sub value_role ($code) {
     my @tokens = grep { $_->isa('PPI::Token::Quote') || $_->isa('PPI::Token::QuoteLike::Words') }
       map { $_->schildren } _declarations( $document, 'with' );
     my @roles = map { $_->isa('PPI::Token::Quote') ? $_->string : $_->literal } @tokens;
-    return ( grep { $_ eq 'Test::Mutation::Value' } @roles ) ? [] : ['composes no Value role'];
+    return ['composes no Value role'] if !grep { $_ eq 'Test::Mutation::Value' } @roles;
+    my @own     = grep { ( $_->name || q{} ) eq 'BUILDARGS' } @{ $document->find('PPI::Statement::Sub') || [] };
+    my @wrapped = grep { $_->content =~ /\Aaround\s+\W?BUILDARGS\b/ } _declarations( $document, 'around' );
+    return @own || @wrapped ? ['defines a BUILDARGS in place of the one of the Value role'] : [];
 }
 
 sub counts ($code) {
