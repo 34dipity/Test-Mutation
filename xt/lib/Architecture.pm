@@ -287,13 +287,29 @@ sub _module_findings ( $fact, $layer, $rules, $layers ) {
     );
 }
 
+sub _listed ($map) {
+    my ( %listed, @found );
+    for my $departure ( ( $map->{departure} // [] )->@* ) {
+        my @keys = map { "$departure->{module} $_" } $departure->{findings}->@*;
+        push @found, map { "$_ stands twice in the map" } grep { $listed{$_}++ } @keys;
+        push @found, "$departure->{module} lists departures and names nothing that ends them"
+          if !length( $departure->{until} // q{} );
+    }
+    return ( { map { $_ => 0 } keys %listed }, @found );
+}
+
 sub violations ( $map, $library ) {
     my $layers = _layers_of( $map->{layer} );
-    my @found  = _membership( $layers, $library );
+    my ( $listed, @found ) = _listed($map);
+    push @found, _membership( $layers, $library );
     for my $name ( grep { $layers->{$_} } keys %$library ) {
-        my @findings = _module_findings( $library->{$name}, $layers->{$name}[0], $map->{layer}, $layers );
-        push @found, map { "$name $_->[0]$_->[1]" } @findings;
+        for my $finding ( _module_findings( $library->{$name}, $layers->{$name}[0], $map->{layer}, $layers ) ) {
+            my $key = "$name $finding->[0]";
+            push @found, $key . $finding->[1] if !exists $listed->{$key};
+            $listed->{$key}++ if exists $listed->{$key};
+        }
     }
+    push @found, map { "$_ in the map and no longer in the source" } grep { !$listed->{$_} } keys %$listed;
     return [ sort @found ];
 }
 

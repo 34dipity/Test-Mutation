@@ -230,4 +230,33 @@ subtest 'the gate rejects a module outside the map, an outward dependency, and a
       'a pure module that names an admitted module outside the library passes';
 };
 
+subtest 'the gate rejects a departure outside the list of the map, and a listed one that is gone' => sub {
+    my %layer = (
+        core    => { uses => ['core'], pure => 1, outside => [], modules => ['Example::Core'] },
+        adapter => { uses => [ 'core', 'adapter' ], modules => ['Example::Adapter'] },
+    );
+    my @opens   = ( 'line 3: open (file)', 'line 9: open (file)' );
+    my %library = (
+        'Example::Adapter' => facts(),
+        'Example::Core'    => facts( uses => ['Example::Adapter'], effects => \@opens ),
+    );
+    my $listed = sub (%departure) {
+        my @departures = ( { module => 'Example::Core', until => 'the shell reads the file', %departure } );
+        return Architecture::violations( { layer => \%layer, departure => \@departures }, \%library );
+    };
+    is $listed->( findings => [ 'holds the effect open (file)', 'uses Example::Adapter' ] ), [],
+      'a listed finding passes at every line where it stands';
+    is $listed->( findings => [ 'holds the effect open (file)', 'shares the state %CACHE' ] ),
+      [
+        'Example::Core shares the state %CACHE in the map and no longer in the source',
+        'Example::Core uses Example::Adapter from core into adapter',
+      ],
+      'a finding outside the list fails, and a listed finding that is gone fails';
+    is $listed->( until => q{}, findings => [ 'holds the effect open (file)', 'uses Example::Adapter' ] ),
+      ['Example::Core lists departures and names nothing that ends them'], 'a departure states what ends it';
+    my @twice = ( 'holds the effect open (file)', 'holds the effect open (file)', 'uses Example::Adapter' );
+    is $listed->( findings => \@twice ), ['Example::Core holds the effect open (file) stands twice in the map'],
+      'a departure stands once';
+};
+
 done_testing;
