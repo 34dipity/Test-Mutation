@@ -35,4 +35,53 @@ PERL
       'a name belongs to the longest module that it begins with, and a name of another library to none';
 };
 
+subtest 'the gate rejects each effect in a source' => sub {
+    my $source = <<'PERL';
+package Example::Core;
+open my $handle, '<', $path;
+my @lines = <$handle>;
+print {$handle} $text;
+my $exists = -e $path;
+my $home   = $ENV{HOME};
+my $now    = time;
+my $output = `ls`;
+my $child  = fork;
+my $number = rand 6;
+my $name   = $0;
+local $SIG{ALRM} = sub { };
+my $value = eval "1 + $number";
+require $path;
+PERL
+    is Architecture::effects($source),
+      [
+        'line 2: open (file)',
+        'line 3: <$handle> (file)',
+        'line 4: print (stream)',
+        'line 5: -e (file)',
+        'line 6: %ENV (environment)',
+        'line 7: time (clock)',
+        'line 8: `ls` (process)',
+        'line 9: fork (process)',
+        'line 10: rand (chance)',
+        'line 11: $0 (environment)',
+        'line 12: %SIG (process)',
+        'line 13: eval (code)',
+        'line 14: require (code)',
+      ],
+      'a function, a variable, an operator, and code that the source computes while it runs';
+    is Architecture::effects(<<'PERL'), [], 'a name in another role is no effect';
+package Example::Core;
+use open qw(:std :utf8);
+sub close ($self) { return $self->{handle}->close }
+my %table = ( open => 1, time => 2 );
+my $value = $table{print} + $record->time + Example::Clock::time();
+my $safe  = eval { compute() };
+my $text  = sprintf '%s', join q{,}, sort keys %table;
+my $sum   = do { 1 + 2 };
+require Example::Other;
+require 5.036;
+# A comment names open and %ENV.
+PERL
+};
+
 done_testing;
