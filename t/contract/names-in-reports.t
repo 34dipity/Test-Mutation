@@ -168,6 +168,7 @@ subtest 'the lines of a command' => sub {
         return Test::Mutation::Report::Patch::render( text => $result->sources->{ $mutant->path }, mutant => $mutant );
     };
     shows_the_letters( 'a measurement',         \&measured, $run );
+    shows_the_letters( 'an invalid change',     \&unparsed, $run );
     shows_the_letters( 'a failed original run', \&failed,   $baseline );
     shows_the_letters( 'a patch',               \&measured, $patch );
 };
