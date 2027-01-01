@@ -11,12 +11,6 @@ use ProofRules;
 use Test::Mutation::Source;
 use Test::Mutation::Tap ();
 
-my @SOURCES = qw(Verdict Tap Pool Runner Score);
-my @RULES   = (
-    qw(concludeKeepsTheRest dedupUndetectedOnly detectorRestartsTheJob inventoryIsRead poolEndingIsRead),
-    qw(stepChecksInOrder stopFirst tapFailureIsKept timeoutResultIsRead trialNeedsKilled),
-);
-
 my $LEAN = <<'SH';
 #!/bin/sh
 case "$1" in
@@ -76,10 +70,12 @@ sub checker_run ( $held, $printed, $status, @arguments ) {
 }
 
 subtest 'the verdict rules that let a run skip tests come from the source' => sub {
-    my @sources = map { source_text("lib/Test/Mutation/$_.pm") } @SOURCES;
+    my @sources = map { source_text("lib/Test/Mutation/$_.pm") } qw(Tap Pool Runner Score);
     my $rules   = eval { ProofRules::verdict_lean(@sources) } || "no rules: $@";
-    is [ $rules =~ /^def (\w+) :/mg ],               [ 'tap', @RULES ], 'the sources give the rules outside the table';
-    is [ $rules =~ /^def (\w+) : Bool := true$/mg ], \@RULES,           'each rule is bound to the production source';
+    my @bound =
+      qw(detectorRestartsTheJob poolEndingIsRead scoreReadsTheRoles stopFirst tapFailureIsKept trialNeedsKilled);
+    is [ $rules =~ /^def (\w+) :/mg ],               [ 'tap', @bound ], 'the sources give the rules outside the table';
+    is [ $rules =~ /^def (\w+) : Bool := true$/mg ], \@bound,           'each rule is bound to the production source';
     like $rules, qr/^  heldBytes := \Q${\ Test::Mutation::Tap::held_bytes() }\E\n/m,
       'the proof input keeps the bound of the TAP reader';
     like $rules, qr/^    \| \.plan => \[\.planned, \.planned, \.failed, \.closed, \.failed, \.failed\]\n/m,

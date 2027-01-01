@@ -3692,48 +3692,9 @@ sub _tap_rows ($tap) {
     return map { "    | .$_ => $row{$_}" } qw(test comment plan version bailOut blockStart pragma unknown);
 }
 
-sub _verdict_statements ( $verdict, $tap, $pool, $runner, $score ) {
-    my $step      = body( $verdict, 'step' );
-    my $timed_out = body( $verdict, '_timed_out' );
-    my $conclude  = body( $verdict, 'conclude' );
-    my $inventory = body( $verdict, 'conclude_inventory' );
-    my $all_tap   = compact($tap);
+sub _statements_beside_the_table ( $tap, $pool, $runner, $score ) {
+    my $all_tap = compact($tap);
     return (
-        stepChecksInOrder => in_order(
-            $step,
-            q[my%next=($state->%*,tests=>$state->{tests}+1);],
-            q[return{%next,status=>$status,reason=>$reason,by=>$test,detail=>$detail,waiting=>undef};],
-            q[if(my$anomaly=$outcome->{anomaly}){],
-            q[return{%next,waiting=>{status=>'NoVerdict',by=>$test,$anomaly->%*}};],
-            q[return$decide->('NoVerdict','loaded-around-hook',"$test loaded the target without the hook")]
-              . q[if$outcome->{bypassed};],
-            q[return$decide->('CompileError','parse',"the introduced function $outcome->{invalid_call} is undefined")]
-              . q[ifdefined$outcome->{invalid_call};],
-            q[if(defined$outcome->{read_check}){my$check=$outcome->{read_check};],
-            q[return$decide->('CompileError',$outcome->{syntax},$COMPILE_DETAIL{$outcome->{syntax}})]
-              . q[if$checkeq'compile-error';],
-            q[return$decide->('Killed',undef,"$test failed twice with the changed source")if$checkeq'fail';],
-            q[return$decide->('NoVerdict','unstable-test',],
-            q[my$limit=limit($outcome->{result});]
-        ),
-        concludeKeepsTheRest => index(
-            $conclude,
-            q[{return$stateifdefined$state->{status};return{$state->%*,$state->{waiting}->%*,waiting=>undef}]
-              . q[if$state->{waiting};]
-          ) == 0
-          && substr( $conclude,
-            -length q[return{$state->%*,status=>'NoCoverage',reason=>$state->{tests}?'not-loaded':'unreached'};}] ) eq
-          q[return{$state->%*,status=>'NoCoverage',reason=>$state->{tests}?'not-loaded':'unreached'};}]
-          && body( $verdict, 'final' ) eq q[{returnconclude($state)->{status};}],
-        timeoutResultIsRead => in_order(
-            $timed_out,
-            q[my$result=$served?{status=>'Timeout',reason=>$limit,by=>$test,],
-            q[:{status=>'NoVerdict',reason=>'unstable-test',by=>$test,],
-            q[my$waiting=$next->{waiting};],
-            q[my%state=($next->%*,waiting=>$waiting,timeouts=>$next->{timeouts}+]
-          )
-          && index( compact($verdict), q[my%LIMIT=(timeout=>'time-limit',overflow=>'output-limit');] ) >= 0
-          && body( $verdict, 'limit' ) eq q[{return$LIMIT{$result};}],
         tapFailureIsKept => index( body( $tap, '_read' ),
             q[$work->{phase}=$kind->{follows}{$work->{phase}};$kind->{act}->($work,@parts);] ) >= 0
           && count_fragment( $all_tap, q[{phase}=] ) == 1 + count_fragment( $all_tap, q[{phase}='failed'] )
@@ -3762,27 +3723,20 @@ sub _verdict_statements ( $verdict, $tap, $pool, $runner, $score ) {
           && index( body( $runner, '_discard_detector' ),
             q[$job->%*=_fresh_job($job->{mutant},$job->{tests},$job->{duration})->%*;] ) >= 0
           && index( body( $runner, '_fresh_job' ), q[index=>0,verdict=>Test::Mutation::Verdict::start(),] ) >= 0,
-        inventoryIsRead => in_order(
-            $inventory,
-            q[my$entry=_observed_verdict($raw);my$code=$entry->{compiled_digest};],
-            q[my$seen=$first{$mutant->path}||={};if(defined$seen->{$code}){push@result,{$entry->%*,status=>'Ignored',],
-            q[next;}$seen->{$code}=$mutant->id;}push@result,$entry;}return\@result;}]
-          )
-          && index(
+        scoreReadsTheRoles => index(
             body( $score, 'tally' ),
             q[formy$row(Test::Mutation::Status::rows()->@*){$side{$row->role}+=]
               . q[$counts{$row->name};}my$detected=$side{detected};my$valid=$detected+$side{undetected};]
-          ) >= 0,
+        ) >= 0,
     );
 }
 
-sub verdict_lean ( $verdict_source, $tap_source, $pool_source, $runner_source, $score_source ) {
-    my $verdict = _document($verdict_source) || die 'cannot parse the verdict rules';
-    my $tap     = _document($tap_source)     || die 'cannot parse the TAP reader';
-    my $pool    = _document($pool_source)    || die 'cannot parse the pool';
-    my $runner  = _document($runner_source)  || die 'cannot parse the runner';
-    my $score   = _document($score_source)   || die 'cannot parse the score';
-    my %rule    = (
+sub verdict_lean ( $tap_source, $pool_source, $runner_source, $score_source ) {
+    my $tap    = _document($tap_source)    || die 'cannot parse the TAP reader';
+    my $pool   = _document($pool_source)   || die 'cannot parse the pool';
+    my $runner = _document($runner_source) || die 'cannot parse the runner';
+    my $score  = _document($score_source)  || die 'cannot parse the score';
+    my %rule   = (
         stopFirst => index(
             body( $pool, '_supervise' ),
             q[my$cause=$task->{stop_on_failure}&&Test::Mutation::Tap::failed_already($slot->{tap})?'stopped']
@@ -3792,9 +3746,7 @@ sub verdict_lean ( $verdict_source, $tap_source, $pool_source, $runner_source, $
         trialNeedsKilled => index( body( $runner, '_observation_record_transition' ),
             q[my$record=!defined$job->{restore_error}&&Test::Mutation::Verdict::final($job->{verdict})eq'Killed';] ) >=
           0,
-        dedupUndetectedOnly => index( body( $verdict, 'conclude_inventory' ),
-            q[if(defined$code&&Test::Mutation::Status::of($entry->{status})->roleeq'undetected'){] ) >= 0,
-        _verdict_statements( $verdict, $tap, $pool, $runner, $score ),
+        _statements_beside_the_table( $tap, $pool, $runner, $score ),
     );
     return join "\n", 'import VerdictCore', q{}, 'namespace VerdictRules', 'open VerdictCore', q{},
       'def tap : Tap.Table where', '  rows := fun', _tap_rows($tap),

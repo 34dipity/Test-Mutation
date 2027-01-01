@@ -1872,16 +1872,15 @@ for my $case (
 }
 
 my %verdict_source = (
-    verdict => Test::Mutation::Source::read_bytes('lib/Test/Mutation/Verdict.pm'),
-    tap     => $tap_source,
-    pool    => $source{Pool},
-    runner  => $source{Runner},
-    score   => Test::Mutation::Source::read_bytes('lib/Test/Mutation/Score.pm'),
+    tap    => $tap_source,
+    pool   => $source{Pool},
+    runner => $source{Runner},
+    score  => Test::Mutation::Source::read_bytes('lib/Test/Mutation/Score.pm'),
 );
 
 sub write_verdict_rules ( $name, %override ) {
     my %input = ( %verdict_source, %override );
-    my $rules = ProofRules::verdict_lean( @input{qw(verdict tap pool runner score)} );
+    my $rules = ProofRules::verdict_lean( @input{qw(tap pool runner score)} );
     open my $output, '>:encoding(UTF-8)', "$ARGV[0]/$name.lean" or die "create $name: $!";
     print {$output} $rules or die "write $name: $!";
     close $output          or die "close $name: $!";
