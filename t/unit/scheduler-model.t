@@ -125,12 +125,10 @@ subtest 'the code starts the ticket of every state of the model' => sub {
 };
 
 subtest 'the code ends every run as the model' => sub {
-    my $ended = Test::Mutation::Scheduler->can('ended');
-    ok $ended, 'the scheduler ends a run' or return;
-    is first_wrong_end($ended), undef, 'every end agrees';
+    is first_wrong_end( \&Test::Mutation::Scheduler::ended ), undef, 'every end agrees';
 };
 
-my $take = Test::Mutation::Scheduler->can('take');
+my ( $take, $ended ) = map { Test::Mutation::Scheduler->can($_) } qw(take ended);
 
 sub with_state ( $step, %field ) {
     return { %$step, state => { $step->{state}->%*, %field } };
@@ -178,6 +176,39 @@ my %WRONG_START = (
     ],
 );
 
+my %WRONG_END = (
+    repeatsOverlappedOnly => [
+        'fail of run 0 in a: again: ' => sub ( $state, $number, $result ) {
+            my @running = map { +{ %$_, overlapped => 1 } } $state->{running}->@*;
+            return $ended->( { %$state, running => \@running }, $number, $result );
+        }
+    ],
+    repeatsTimeout => [
+        'timeout of run 1 in ao: record: ' => sub ( $state, $number, $result ) {
+            return $ended->( $state, $number, $result eq 'timeout' ? 'overflow' : $result );
+        }
+    ],
+    recordsOverflow => [
+        'overflow of run 1 in ao: again: ' => sub ( $state, $number, $result ) {
+            return $ended->( $state, $number, $result eq 'overflow' ? 'fail' : $result );
+        }
+    ],
+    repeatsOnce => [
+        'fail of run 1 in aq: again: ' => sub ( $state, $number, $result ) {
+            my $got   = $ended->( $state, $number, $result );
+            my $alone = grep { $_->{number} == $number && $_->{alone} } $state->{running}->@*;
+            return { %$got, action => $alone && $result ne 'pass' ? 'again' : $got->{action} };
+        }
+    ],
+    findsConflict => [
+        'pass of run 1 in aq: record: ' => sub ( $state, $number, $result ) {
+            my $got = $ended->( $state, $number, $result );
+            return $got if $got->{action} ne 'conflict';
+            return { with_state( $got, apart => $state->{apart} )->%*, action => 'record' };
+        }
+    ],
+);
+
 subtest 'the table refuses each known wrong start' => sub {
     for my $rule ( sort keys %WRONG_START ) {
         my ( $witness, $wrong ) = $WRONG_START{$rule}->@*;
@@ -186,8 +217,10 @@ subtest 'the table refuses each known wrong start' => sub {
 };
 
 subtest 'the table refuses each known wrong end' => sub {
-    my $records = sub ( $state, $number, $result ) { return { action => 'record', state => $state } };
-    like first_wrong_end($records), qr/\Apass of run 0 in a: record: /, 'an end that leaves the run';
+    for my $rule ( sort keys %WRONG_END ) {
+        my ( $witness, $wrong ) = $WRONG_END{$rule}->@*;
+        like first_wrong_end($wrong), qr/\A\Q$witness\E/, "an end without $rule";
+    }
 };
 
 done_testing;
