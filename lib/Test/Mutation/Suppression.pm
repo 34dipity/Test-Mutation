@@ -26,7 +26,7 @@ my $MUTANTS = ArrayRef [ InstanceOf ['Test::Mutation::Mutant'] ];
 signature_for parse => ( named => [ path => Str, comments => ArrayRef [$COMMENT] ], returns => Suppression );
 
 sub parse ($arg) {
-    my $path = $arg->path;
+    my $path = Test::Mutation::NativePath::text( $arg->path );
     my ( @directives, @refusals, $open );
     for my $comment ( grep { $_->{text} =~ $CANDIDATE } $arg->comments->@* ) {
         my ( $line, $text ) = $comment->@{qw(line text)};
@@ -35,27 +35,38 @@ sub parse ($arg) {
         my @unknown = grep { !$KNOWN{$_} } @names;
         my %at      = ( path => $path, line => $line );
         if ( !_placed( $verb, $sub, $list, $reason, $comment->{own} ) ) {
-            push @refusals, _refusal( 'suppression-malformed', %at, comment => $text );
+            push @refusals,
+              _refusal( $line, 'suppression-malformed',
+                Test::Mutation::Message::text_of( 'suppression-malformed', %at, comment => $text ) );
             next;
         }
         if (@unknown) {
-            push @refusals, _refusal( 'suppression-mutator-unknown', %at, names => join q{, }, @unknown );
+            push @refusals,
+              _refusal( $line, 'suppression-mutator-unknown',
+                Test::Mutation::Message::text_of( 'suppression-mutator-unknown', %at, names => join q{, }, @unknown ) );
             next;
         }
         if ( $verb eq 'use' ) {
-            push @refusals, _refusal( 'suppression-end-unopened', %at ) if !$open;
+            push @refusals,
+              _refusal( $line, 'suppression-end-unopened',
+                Test::Mutation::Message::text_of( 'suppression-end-unopened', %at ) )
+              if !$open;
             $open->{last} = $line if $open;
             $open = undef;
             next;
         }
         my $routine = $comment->{routine};
         if ( $sub && !$routine ) {
-            push @refusals, _refusal( 'suppression-sub-missing', %at );
+            push @refusals,
+              _refusal( $line, 'suppression-sub-missing',
+                Test::Mutation::Message::text_of( 'suppression-sub-missing', %at ) );
             next;
         }
         my $opens = $comment->{own} && !$sub;
         if ( $opens && $open ) {
-            push @refusals, _refusal( 'suppression-block-nested', %at, open => $open->{line} );
+            push @refusals,
+              _refusal( $line, 'suppression-block-nested',
+                Test::Mutation::Message::text_of( 'suppression-block-nested', %at, open => $open->{line} ) );
             next;
         }
         my ( $first, $last ) = $sub ? $routine->@* : ( $line, $opens ? undef : $line );
@@ -70,7 +81,10 @@ sub parse ($arg) {
           };
         $open = $directives[-1] if $opens;
     }
-    push @refusals, _refusal( 'suppression-block-unclosed', path => $path, line => $open->{line} ) if $open;
+    push @refusals,
+      _refusal( $open->{line}, 'suppression-block-unclosed',
+        Test::Mutation::Message::text_of( 'suppression-block-unclosed', path => $path, line => $open->{line} ) )
+      if $open;
     return { directives => \@directives, refusals => \@refusals };
 }
 
@@ -81,9 +95,8 @@ sub _placed ( $verb, $sub, $list, $reason, $own ) {
     return $own || !$sub ? 1 : 0;
 }
 
-sub _refusal ( $id, %slots ) {
-    my %shown = map { $_ => Test::Mutation::NativePath::text( $slots{$_} ) } keys %slots;
-    return { line => $slots{line}, id => $id, text => Test::Mutation::Message::text_of( $id, %shown ) };
+sub _refusal ( $line, $id, $text ) {
+    return { line => $line, id => $id, text => $text };
 }
 
 signature_for entry => ( positional => [Str], returns => Maybe [$ENTRY] );
@@ -139,11 +152,23 @@ sub refusals ($arg) {
 
 # The refusals of one directive that the grammar accepted: the names and the reason that the call asks for, and its use.
 sub _checked ( $arg, $directive ) {
-    my %at = ( path => $arg->path, line => $directive->{line}, comment => $directive->{text} );
+    my $line = $directive->{line};
+    my $path = Test::Mutation::NativePath::text( $arg->path );
+    my %at   = ( path => $path, line => $line, comment => $directive->{text} );
+    my $used = used( $directive, $arg->mutants );
     return (
-        $arg->require_names && !$directive->{names}           ? _refusal( 'suppression-names-missing',  %at ) : (),
-        $arg->require_reason && !defined $directive->{reason} ? _refusal( 'suppression-reason-missing', %at ) : (),
-        used( $directive, $arg->mutants )                     ? () : _refusal( 'suppression-unused', %at ),
+        $arg->require_names && !$directive->{names} ? _refusal(
+            $line, 'suppression-names-missing',
+            Test::Mutation::Message::text_of( 'suppression-names-missing', %at )
+          )
+        : (),
+        $arg->require_reason && !defined $directive->{reason} ? _refusal(
+            $line, 'suppression-reason-missing',
+            Test::Mutation::Message::text_of( 'suppression-reason-missing', %at )
+          )
+        : (),
+        !$used ? _refusal( $line, 'suppression-unused', Test::Mutation::Message::text_of( 'suppression-unused', %at ) )
+        : (),
     );
 }
 

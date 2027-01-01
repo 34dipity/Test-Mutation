@@ -268,6 +268,8 @@ subtest 'each refusal shows the letters of a native path beside the letters of i
     my $shown = Test::Mutation::NativePath::text("caf\xc3\xa9");
     is [ map { $_->{text} } $native->@* ], [ map { $_->{text} =~ s/cafe/$shown/r } $plain->@* ],
       'the two texts differ in the name of the file alone';
+    is [ map { [ $_->@{qw(line id)} ] } $native->@* ], [ map { [ $_->@{qw(line id)} ] } $plain->@* ],
+      'the name changes neither the line nor the kind of a refusal';
     is $refusals->("lib/$shown.pm"), $native, 'a path in characters gives the same refusals';
 };
 
