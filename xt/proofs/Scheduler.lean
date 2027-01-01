@@ -214,4 +214,93 @@ inductive Step (beside : Nat → Nat → Bool) : State → State → Prop where
   | take (s after : State) (t : Ticket) : take everyRule beside s = some (t, after) → Step beside s after
   | ended (s : State) (number : Nat) (result : Result) : Step beside s (ended everyRule s number result).2
 
+/-- The states that the scheduler reaches from a state. -/
+inductive Path (beside : Nat → Nat → Bool) (from_ : State) : State → Prop where
+  | here : Path beside from_ from_
+  | next (s after : State) : Path beside from_ s → Step beside s after → Path beside from_ after
+
+/-- Two runs of one test carry the mark of an overlap, and neither of them is a repeat. -/
+def OverlapIsMarked (s : State) : Prop :=
+  ∀ a ∈ s.running, ∀ b ∈ s.running, a.number ≠ b.number → a.test = b.test →
+    a.overlapped = true ∧ a.alone = false
+
+/-- A test that conflicted with itself has at most one run. -/
+def ApartRunsSingly (s : State) : Prop :=
+  ∀ a ∈ s.running, ∀ b ∈ s.running, a.test ∈ s.apart → a.test = b.test → a.number = b.number
+
+def numbers (s : State) : List Nat := s.ready.map (·.number) ++ s.running.map (·.number)
+
+/-- Each number names one ticket or one run, and the next number is free. -/
+def NumbersAreUnique (s : State) : Prop := (numbers s).Nodup ∧ ∀ n ∈ numbers s, n < s.issued
+
+structure Sound (s : State) : Prop where
+  unique : NumbersAreUnique s
+  marked : OverlapIsMarked s
+  apart : ApartRunsSingly s
+
+private theorem markedNumber (r : Rules) (test : Nat) (run : Run) : (marked r test run).number = run.number := by
+  unfold marked; split <;> rfl
+
+private theorem markedTest (r : Rules) (test : Nat) (run : Run) : (marked r test run).test = run.test := by
+  unfold marked; split <;> rfl
+
+private theorem markedAlone (r : Rules) (test : Nat) (run : Run) : (marked r test run).alone = run.alone := by
+  unfold marked; split <;> rfl
+
+private theorem markedKeepsTheMark (r : Rules) (test : Nat) (run : Run) (h : run.overlapped = true) :
+    (marked r test run).overlapped = true := by
+  unfold marked; split <;> simp [h]
+
+private theorem runOfBegun {r : Rules} {s : State} {t : Ticket} {test : Nat} {run : Run}
+    (h : run ∈ begun r s t test) :
+    (∃ old ∈ s.running, run = marked r test old) ∨
+      run = ⟨t.number, test, t.alone, r.marksItself && s.running.any (·.test == test)⟩ := by
+  simp only [begun, List.mem_append, List.mem_map, List.mem_singleton] at h
+  rcases h with ⟨old, member, same⟩ | h
+  · exact .inl ⟨old, member, same.symm⟩
+  · exact .inr h
+
+private theorem takenTicket {r : Rules} {beside : Nat → Nat → Bool} {s after : State} {t : Ticket}
+    (taken : take r beside s = some (t, after)) :
+    t ∈ s.ready ∧ mayStart r beside s t = true ∧ after.issued = s.issued ∧ after.apart = s.apart ∧
+      (∀ u ∈ after.ready, u ∈ s.ready) ∧
+      after.running = (match t.test with | none => s.running | some test => begun r s t test) := by
+  unfold take at taken
+  simp only [Option.map_eq_some_iff, Prod.mk.injEq] at taken
+  obtain ⟨ticket, found, same, state⟩ := taken
+  subst same
+  refine ⟨List.mem_of_find?_eq_some found, List.find?_some found, ?_⟩
+  cases kind : ticket.test <;> rw [kind] at state <;> subst state <;>
+    exact ⟨rfl, rfl, fun u h => List.mem_of_mem_eraseP h, rfl⟩
+
+private theorem endedRun (r : Rules) (s : State) (number : Nat) (result : Result) :
+    ended r s number result = (.record, s) ∧ (∀ run ∈ s.running, run.number ≠ number) ∨
+      ∃ run ∈ s.running, run.number = number ∧ ended r s number result =
+        (actionOf r run result,
+          { s with
+            running := s.running.eraseP (·.number == number),
+            apart := if actionOf r run result = .conflict then s.apart ++ [run.test] else s.apart }) := by
+  unfold ended
+  cases found : s.running.find? (·.number == number) with
+  | none => exact .inl ⟨rfl, fun run member same => by simpa [same] using List.find?_eq_none.mp found run member⟩
+  | some run => exact .inr ⟨run, List.mem_of_find?_eq_some found, by simpa using List.find?_some found, rfl⟩
+
+/-- A test starts beside another run of itself only when neither is a repeat and the test never conflicted. -/
+private theorem startBesideItself {beside : Nat → Nat → Bool} {s : State} {t : Ticket} {test : Nat} {old : Run}
+    (kind : t.test = some test) (allowed : mayStart everyRule beside s t = true) (member : old ∈ s.running)
+    (same : old.test = test) : t.alone = false ∧ old.alone = false ∧ test ∉ s.apart := by
+  have other : old ∈ s.running.filter (·.test == test) := by simp [member, same]
+  have filled : (s.running.filter (·.test == test)).isEmpty = false := by
+    cases shape : s.running.filter (·.test == test) with
+    | nil => rw [shape] at other; cases other
+    | cons => rfl
+  simp only [mayStart, kind, everyRule, filled, Bool.true_and, Bool.not_false, Bool.and_true, Bool.and_eq_true,
+    Bool.not_eq_true', Bool.or_eq_false_iff] at allowed
+  obtain ⟨⟨noRepeat, notAlone, notApart⟩, _⟩ := allowed
+  refine ⟨notAlone, ?_, by simpa using notApart⟩
+  rw [notAlone] at noRepeat
+  simp only [Bool.not_false, Bool.and_true, Bool.or_eq_false_iff] at noRepeat
+  have quiet := List.any_eq_false.mp noRepeat.2 old other
+  simpa using quiet
+
 end Scheduler
