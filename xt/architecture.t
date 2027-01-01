@@ -190,6 +190,7 @@ sub alias           { our $ALIAS; $ALIAS = 1; return }
 sub gather ($key)   { push @{ $CACHE{$key} }, 1; @{ $TABLE->{list} } = (); return \$COUNT }
 sub empty ($key)    { $CACHE{$key}->@* = (); push( @SEEN, $COUNT ); @$TABLE{qw(a b)} = ( 1, 2 ); return }
 sub rewrite         { $LEVEL =~ s/1/2/; $LIMIT =~ tr/0/1/; return $COUNT =~ s/1/2/r . ( $COUNT =~ /1/ ) }
+sub lowered ($text) { local $_ = $text; $_ = lc; return $_ }
 PERL
     is Architecture::shared_state($source),
       [
@@ -220,6 +221,8 @@ PERL
         'line 35: $LIMIT',
       ],
       'each change that a sub makes counts, and a change while the source loads or of its own variable counts as none';
+    ok no_warnings { Architecture::shared_state($source) },
+      'a variable of Perl itself needs no declaration in the source';
 };
 
 subtest 'the gate rejects no reading of a source that its rules judge' => sub {

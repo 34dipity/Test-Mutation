@@ -268,7 +268,7 @@ sub _declarations ($document) {
 sub _binding ( $symbol, $at, $declared ) {
     my $here  = $at->{ refaddr $symbol };
     my @reach = grep { $_->{from} < $here && $here <= $_->{to} } ( $declared->{ $symbol->symbol } // [] )->@*;
-    return $reach[-1] // { shared => $symbol->symbol =~ /::/ };
+    return $reach[-1] // { shared => index( $symbol->symbol, '::' ) >= 0 };
 }
 
 sub _is_cast ($element) {
