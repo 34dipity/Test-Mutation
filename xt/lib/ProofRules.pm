@@ -5209,69 +5209,39 @@ sub job_progress_lean (%source) {
     my %rule = (
         _job_test_rules( $all, \%body ),
         _job_compile_rules( $all, \%body, \%other ),
-        resultFollowsItsTask       => _job_frame_rule( $all, \%body, \%head ),
-        isolatedRepeatSkipsTheWait => [
-            [
-                equals => $body{_take_ready},
-                q[{my$ready=$schedule->{ready};my$active=$schedule->{active};]
-                  . q[formy$at(keys$ready->@*){my$payload=$ready->[$at]{payload};if($payload->{kind}eq'test'){]
-                  . q[my$test=$payload->{test};nextif$schedule->{retrying}{$test}&&!$payload->{isolated};]
-                  . q[nextif($schedule->{locked}{$test}||$payload->{isolated})&&$active->{$test};]
-                  . q[nextif$rules&&grep{!_may_overlap($schedule,$rules,$test,$_)}keys$active->%*;]
-                  . q[my$peers=$active->{$test}||={};if(keys$peers->%*){$_->{overlapped}=1for$payload,values$peers->%*;}]
-                  . q[$peers->{$payload}=$payload;}my($task)=splice$ready->@*,$at,1;return$task;}return;}]
-            ],
-        ],
-        retryingCountsIsolatedRepeats => [
-            [
-                in_order => $body{_scheduled_result},
-                q[if($payload->{isolated}){$schedule->{retrying}{$test}--;],
-                q[elsif($payload->{overlapped}], q[$schedule->{retrying}{$test}++;]
-            ],
-            [ count => $all, q[{retrying}], 3 ],
-            [ contains => $body{_execute_jobs}, q[retrying=>{}] ],
-            [
-                contains => $body{_execute_jobs},
-                q[my$follow=_scheduled_result($run,$baseline,$schedule,$task,$result);]
-                  . q[if($follow){push$schedule->{ready}->@*,$follow}else{$finish->($task->{payload}{job})}]
-            ],
-        ],
-        finishedTestLeavesTheActiveSet => [
-            [
-                starts => $body{_scheduled_result},
-                q[{my$payload=$task->{payload};return_after_task($run,$baseline,$task,$result)if$payload->{kind}ne'test';]
-                  . q[my$test=$payload->{test};my$active=$schedule->{active};delete$active->{$test}{$payload};]
-                  . q[delete$active->{$test}unlesskeys$active->{$test}->%*;]
-            ],
-
-            [ count    => $body{_scheduled_result}, q[$active], 4 ],
-            [ contains => $body{_execute_jobs},     q[active=>{}] ],
-            [
-                count => $all,
-                q[{active}],
-                List::Util::sum(
-                    map { count_fragment( $body{$_}, q[{active}] ) } qw(_scheduled_result _take_ready _spread_jobs)
-                )
-            ],
-        ],
+        resultFollowsItsTask    => _job_frame_rule( $all, \%body, \%head ),
         everyTaskReachesThePool => [
             [
+                starts => $body{_run_order},
+                q[{my$state=Test::Mutation::Scheduler::start();my(%task_of,%known,$fresh);]
+                  . q[my$moved=sub($step){$state=$step->{state};return$step};]
+            ],
+            [
+                contains => $body{_run_order},
+                q[$payload->{number}=$step->{number};$task_of{$step->{number}}=$task;return;},]
+                  . q[take=>sub(){my$step=Test::Mutation::Scheduler::take($state,$beside)orreturn;]
+                  . q[returndelete$task_of{$moved->($step)->{number}};},]
+                  . q[ended=>sub($task,$result){my$number=$task->{payload}{number};]
+                  . q[return$moved->(Test::Mutation::Scheduler::ended($state,$number,_ending($result)))->{action};},]
+            ],
+            [ count => $body{_run_order}, q[$state=],   2 ],
+            [ count => $body{_run_order}, q[$task_of{], 2 ],
+            [
                 starts => $body{_execute_jobs},
-                q[{my(%unfinished,@checkpoints);]
-                  . q[my$schedule={ready=>[],active=>{},retrying=>{},locked=>{},compatible=>{}};]
-                  . q[my$next_job=_spread_jobs($schedule,$run->{rules},$inventory);]
+                q[{my(%unfinished,@checkpoints);my$order=_run_order($run->{rules},$inventory);]
                   . q[my$finish=sub($job){_release($run,$job);]
                   . q[my$publish=_publish_finished($run,$cache,_finish($run,$job),$entries,\%unfinished);]
                   . q[if($cache){push@checkpoints,$publish}else{$publish->(1)}return;};]
                   . q[my$measure=sub{my$once=Test::Mutation::Once::coalesce(sub{while(1){]
-                  . q[my$prepared=_take_ready($schedule,$run->{rules});return$preparedif$prepared;]
-                  . q[returnifkeys%unfinished>=$run->{jobs};my$job=$next_job->()orreturn;]
+                  . q[my$prepared=$order->{take}->();return$preparedif$prepared;]
+                  . q[returnifkeys%unfinished>=$run->{jobs};my$job=$order->{next_job}->()orreturn;]
                   . q[$run->{stats}{trials}++ifdefined$job->{detector};]
                   . q[$cache->{checkpoint}||=Test::Mutation::Store::checkpoints($cache->{path})if$cache;]
                   . q[$unfinished{$job->{mutant}->id}=$job;my$task=_start_job($run,$job,$baseline);]
-                  . q[if($task){push$schedule->{ready}->@*,$task}else{$finish->($job)}}},]
-                  . q[sub($task,$result){my$follow=_scheduled_result($run,$baseline,$schedule,$task,$result);]
-                  . q[if($follow){push$schedule->{ready}->@*,$follow}else{$finish->($task->{payload}{job})}return;},]
+                  . q[if($task){$order->{offer}->($task)}else{$finish->($job)}}},]
+                  . q[sub($task,$result){my$action=$order->{ended}->($task,$result);]
+                  . q[my$follow=_scheduled_result($run,$baseline,$action,$task,$result);]
+                  . q[if($follow){$order->{offer}->($follow)}else{$finish->($task->{payload}{job})}return;},]
                   . q[sub($task){my$payload=$task->{payload};returnunlessdefined$payload->{original};]
                   . q[returnjoin"\0",$payload->{original},$payload->{imports};},);]
                   . q[returnTest::Mutation::Pool::run(jobs=>$run->{jobs},retry_after_done=>1,]
@@ -5287,17 +5257,17 @@ sub job_progress_lean (%source) {
                   . q[$entries->{$id}=$entry;delete$unfinished->{$id};$run->{listener}->('mutant',$entry);return1;};}]
             ],
         ],
-        spreadJobsKeepTheInventory => [
+        inventoryKeepsEachJob => [
             [
-                equals => $body{_spread_jobs},
-                q[{my$active=$schedule->{active};my(%waiting,$drawn);my$idle=sub($test){return0if$active->{$test};]
-                  . q[return!$rules||!grep{!_may_overlap($schedule,$rules,$test,$_)}keys$active->%*;};]
-                  . q[returnsub(){my@idle=grep{$idle->($_)}keys%waiting;while(!@idle&&(my$job=$inventory->())){]
-                  . q[my$test=$job->{detector}//$job->{tests}[0];return$jobif!defined$test||$idle->($test);]
-                  . q[push$waiting{$test}->@*,{place=>++$drawn,mutant=>$job->{mutant}};}]
-                  . q[my($test)=sort{$waiting{$a}[0]{place}<=>$waiting{$b}[0]{place}}@idle?@idle:keys%waiting;]
-                  . q[returnunlessdefined$test;my$next=shift$waiting{$test}->@*;]
-                  . q[delete$waiting{$test}unless$waiting{$test}->@*;return$inventory->($next->{mutant});};}]
+                contains => $body{_run_order},
+                q[my$draw=sub(){undef$fresh;$fresh=$inventory->()orreturn;]
+                  . q[return{test=>$fresh->{detector}//$fresh->{tests}[0],item=>$fresh->{mutant}};};]
+            ],
+            [
+                ends => $body{_run_order},
+                q[next_job=>sub(){my$step=Test::Mutation::Scheduler::next_job($state,$beside,$draw)orreturn;]
+                  . q[my$mutant=$moved->($step)->{item};my$job=$fresh||$inventory->($mutant);]
+                  . q[undef$fresh;return$job;},};}]
             ],
             [
                 ends => $body{_measurement_jobs},
@@ -5308,7 +5278,7 @@ sub job_progress_lean (%source) {
                   . q[scalar_suggested_detector($run,$cache,$mutant,$tests,$sites));]
                   . q[my$job=_fresh_job($mutant,$tests);$job->{detector}=$hintifdefined$hint;return$job;};}]
             ],
-            [ ends => $body{_execute_jobs}, q[_pending_jobs($next_job,$entries,values%unfinished);return;}] ],
+            [ ends => $body{_execute_jobs}, q[_pending_jobs($order->{next_job},$entries,values%unfinished);return;}] ],
         ],
         poolStopsWhenIdle => [
             [
@@ -5407,7 +5377,7 @@ sub lean ($source) {
     my ($stop) = compact( $guards[0] ) =~ /\Areturnifkeys%unfinished(>=|>|<=|<|==|!=)\$run->\{jobs\};\z/;
     my %order = ( '>=' => '≥', '<=' => '≤', '>' => '>', '<' => '<', '==' => '=', '!=' => '≠' );
     die 'unknown work admission rule'
-      unless defined $stop && compact( $guards[0]->snext_sibling ) eq 'my$job=$next_job->()orreturn;';
+      unless defined $stop && compact( $guards[0]->snext_sibling ) eq 'my$job=$order->{next_job}->()orreturn;';
     check_job_slots( $doc{Runner}, compact( $guards[0] ) );
 
     check_shard_order( $doc{Merge} );
