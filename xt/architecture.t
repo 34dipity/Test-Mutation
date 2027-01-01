@@ -90,6 +90,7 @@ my $name   = $0;
 local $SIG{ALRM} = sub { };
 my $value = eval "1 + $number";
 require $path;
+$SIG{__WARN__} = sub { };
 PERL
     is Architecture::effects($source),
       [
@@ -106,9 +107,10 @@ PERL
         'line 12: %SIG (process)',
         'line 13: eval (code)',
         'line 14: require (code)',
+        'line 15: %SIG (process)',
       ],
       'a function, a variable, an operator, and code that the source computes while it runs';
-    is Architecture::effects(<<'PERL'), [], 'a name in another role is no effect';
+    is Architecture::effects(<<'PERL'), [], 'a name in another role and a hook that ends with its scope are no effect';
 package Example::Core;
 use open qw(:std :utf8);
 sub close ($self) { return $self->{handle}->close }
@@ -119,6 +121,8 @@ my $text  = sprintf '%s', join q{,}, sort keys %table;
 my $sum   = do { 1 + 2 };
 require Example::Other;
 require 5.036;
+local $SIG{__WARN__} = sub { };
+local $SIG{__DIE__}  = sub { };
 # A comment names open and %ENV.
 PERL
 };

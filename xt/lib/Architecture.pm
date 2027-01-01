@@ -141,12 +141,19 @@ sub _computed_code ($word) {
     return;
 }
 
+sub _is_scoped_hook ($symbol) {
+    my $before = $symbol->sprevious_sibling;
+    my $key    = $symbol->snext_sibling;
+    return 0 if $symbol->symbol ne '%SIG' || !$before || $before->content ne 'local';
+    return $key && $key->content =~ /\A[{]\s*__(?:WARN|DIE)__\s*[}]\z/ ? 1 : 0;
+}
+
 sub _effect ($token) {
     return 'process' if $token->isa('PPI::Token::QuoteLike::Backtick') || $token->isa('PPI::Token::QuoteLike::Command');
     return 'file'    if $token->isa('PPI::Token::QuoteLike::Readline');
     return 'file'    if $token->isa('PPI::Token::Operator') && $token->content =~ /\A-[[:alpha:]]\z/;
-    return $VARIABLE{ $token->symbol } if $token->isa('PPI::Token::Symbol');
-    return                             if !$token->isa('PPI::Token::Word') || !_is_call($token);
+    return _is_scoped_hook($token) ? undef : $VARIABLE{ $token->symbol } if $token->isa('PPI::Token::Symbol');
+    return if !$token->isa('PPI::Token::Word') || !_is_call($token);
     return _computed_code($token) || $FUNCTION{ $token->content };
 }
 
