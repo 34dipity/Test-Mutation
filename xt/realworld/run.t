@@ -34,6 +34,7 @@ score = [70, 80]
 warnings = []
 seconds = 60
 TOML
+    my %passes = ( exit => 0, limit => 0, files => 2 );
     my $record = {
         run      => 'Example',
         sha256   => $run->{sha256},
@@ -44,7 +45,17 @@ TOML
             warnings          => [],
             skipped           => [],
             baseline_failures => [],
-            mutants           => [ map { { status => $_ } } qw(Killed Killed Killed Survived) ],
+            mutants           => [
+                { id => 'undetected', status => 'Survived' },
+                map { { id => $_, status => 'Killed', killed_by => 't/a.t' } } qw(first second third)
+            ],
+        },
+        verdicts => {
+            controls => { 'every test' => \%passes, 't/a.t' => { %passes, files => 1 } },
+            answers  => {
+                undetected => \%passes,
+                map { $_ => { exit => 1, limit => 0, files => 1 } } qw(first second third)
+            },
         },
     };
     my $at = sub ($records) {
@@ -53,6 +64,8 @@ TOML
     is $at->( { Example => $record } ), ['pass'], 'a record inside the expectation of its run passes';
     is $at->( {} ),                     ['fail'], 'a run without a record fails';
     is $at->( { Example => { $record->%*, sha256 => 'b' x 64 } } ), ['fail'], 'a record of another archive fails';
+    is $at->( { Example => { $record->%*, verdicts => {} } } ), ['fail'],
+      'a record without an answer of the tests fails';
     is $at->( { Example => $record, Other => $record } ), ['fail'], 'a record that names no run of the table fails';
 };
 
@@ -85,6 +98,9 @@ my $loads = RealWorld::load_counts( $runs, $records );
 note "$_: $loads->{$_}[0] failed loads in $loads->{$_}[1] probes" for sort keys $loads->%*;
 my @defaults = map { $_->name } grep { $_->profile eq 'default' } Test::Mutation::Mutator::Catalog::mutators()->@*;
 is RealWorld::load_findings( $loads, \@defaults ), [], 'the default mutators load in at least 90 percent of probes';
-Gate::checked( 'runs with a record', scalar( grep { $records->{ $_->{run} } } $runs->@* ), at_least => 11 );
+my @recorded = grep { defined } map { $records->{ $_->{run} } } $runs->@*;
+my @answers  = map  { values %{ $_->{verdicts}{answers} || {} } } @recorded;
+Gate::checked( 'runs with a record',             scalar @recorded, at_least => 11 );
+Gate::checked( 'verdicts that the tests judged', scalar @answers,  at_least => 1600 );
 
 done_testing;
