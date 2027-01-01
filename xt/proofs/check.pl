@@ -20,10 +20,11 @@ my $inputs = Cwd::getcwd();
 my $work   = File::Temp::tempdir( CLEANUP => 1 );
 chdir $work or die "enter $work: $!";
 local $ENV{LEAN_PATH} = $work;
-File::Copy::copy( "$inputs/$_", $_ )
-  or die "copy $_: $!"
-  for
-  qw(Measurement.lean Contracts.lean CacheVerification.lean CacheVerificationContracts.lean ReportCompilerBoundaries.lean ReportCompilerBoundariesContracts.lean SelfMeasurementMemory.lean SelfMeasurementMemoryContracts.lean BoundedProcessCapture.lean BoundedProcessCaptureContracts.lean BoundedWindowsProcessCapture.lean BoundedWindowsProcessCaptureContracts.lean PublicationRules.lean Publication.lean PublicationContracts.lean VerdictCore.lean Verdict.lean VerdictContracts.lean PatternFlagCore.lean PatternFlags.lean PatternFlagsContracts.lean PosixDeadlines.lean PosixDeadlinesContracts.lean CoverageRecord.lean CoverageRecordContracts.lean Outcome.lean OutcomeContracts.lean JobProgress.lean JobProgressContracts.lean);
+
+sub copied (@names) {
+    File::Copy::copy( "$inputs/$_", $_ ) or die "copy $_: $!" for @names;
+    return;
+}
 
 sub run_lean ($module) {
     my $started = elapsed_ticks();
@@ -161,6 +162,37 @@ sub verify_axioms ( $module, $namespace, @obligations ) {
     return;
 }
 
+sub printed_table ($module) {
+    checked($module);
+    open my $process, q{-|}, 'lean', '--run', "$module.lean" or die "start Lean: $!";
+    my $table = do { local $/ = undef; readline $process };
+    close $process or die "$module printed no complete table ($?)\n";
+    return $table;
+}
+
+sub verify_table ( $module, $name ) {
+    my $printed = printed_table($module);
+    open my $input, '<:raw', "$inputs/$name" or die "open $name: $!";
+    my $held = do { local $/ = undef; readline $input };
+    close $input or die "close $name: $!";
+    die "$name differs from the table that $module prints\n" if $held ne $printed;
+    say "Verified $name";
+    return;
+}
+
+die "usage: check.pl [verdict-model.txt]\n" if @ARGV && "@ARGV" ne 'verdict-model.txt';
+copied(qw(VerdictCore.lean VerdictTable.lean));
+checked('VerdictCore');
+if (@ARGV) {
+    my $table = printed_table('VerdictTable');
+    chdir $inputs or die "leave $work: $!";
+    print $table  or die "write the table: $!";
+    exit;
+}
+verify_table( 'VerdictTable', 'verdict-model.txt' );
+copied(
+    qw(Measurement.lean Contracts.lean CacheVerification.lean CacheVerificationContracts.lean ReportCompilerBoundaries.lean ReportCompilerBoundariesContracts.lean SelfMeasurementMemory.lean SelfMeasurementMemoryContracts.lean BoundedProcessCapture.lean BoundedProcessCaptureContracts.lean BoundedWindowsProcessCapture.lean BoundedWindowsProcessCaptureContracts.lean PublicationRules.lean Publication.lean PublicationContracts.lean Verdict.lean VerdictContracts.lean PatternFlagCore.lean PatternFlags.lean PatternFlagsContracts.lean PosixDeadlines.lean PosixDeadlinesContracts.lean CoverageRecord.lean CoverageRecordContracts.lean Outcome.lean OutcomeContracts.lean JobProgress.lean JobProgressContracts.lean)
+);
 rules('Rules');
 checked('Measurement');
 verify_axioms( 'Contracts', 'Measurement',
@@ -196,7 +228,6 @@ checked('SelfMeasurementMemory');
 verify_axioms( 'SelfMeasurementMemoryContracts', 'SelfMeasurementMemory',
     qw(stableCountersContinue changedCountersFailClosed unreadableCountersFailClosed exitedCommandPreservesStatus stopSequenceAlwaysReaps stopSequenceIsBounded perProcessLimitIsSourceBound aggregateLimitIsSourceBound liveCounterPollingIsSourceBound readFailureStopIsSourceBound changedCounterStopIsSourceBound exactChildTargetIsSourceBound boundedEscalationIsSourceBound terminalReapIsSourceBound reportGateIsSourceBound productionMemoryBoundariesAreSourceBound tapReaderIsCutIndependent tapReaderHoldsTheBound tapReaderIsSourceBound tapBlockIsSourceBound poolBuffersAreSourceBound overlongTestOverflowIsSourceBound keptTestBytesFitTheAddressSpace)
 );
-checked('VerdictCore');
 verdict_rules('VerdictRules');
 checked('Verdict');
 verify_axioms( 'VerdictContracts', 'Verdict',
