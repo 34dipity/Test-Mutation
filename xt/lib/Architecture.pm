@@ -225,13 +225,11 @@ sub _is_changed ($symbol) {
 }
 
 sub _shared_change ( $token, $shared ) {
-    my $statement = $token->statement;
-    my $declares  = $statement && $statement->isa('PPI::Statement::Variable') ? $statement->type : q{};
-    return 'state' if $declares eq 'state' && $token->content eq 'state';
-    return if !$token->isa('PPI::Token::Symbol') || _declarator($token) =~ /\A(?:my|state)\z/;
-    my $name  = $token->symbol;
-    my @parts = _sub_parts($token) or return;
-    return if !( $shared->{$name} || $name =~ /::/ ) || !_is_changed($token);
+    return if !$token->isa('PPI::Token::Symbol');
+    my ( $word, $name ) = ( _declarator($token), $token->symbol );
+    return $name if $word eq 'state';
+    my @parts = $word eq 'my' ? () : _sub_parts($token);
+    return if !@parts || !( $shared->{$name} || $name =~ /::/ ) || !_is_changed($token);
     return _is_its_own( $token, @parts ) ? undef : $name;
 }
 

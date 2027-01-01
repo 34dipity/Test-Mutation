@@ -159,7 +159,7 @@ PERL
         'line 14: $TABLE',
         'line 14: %CACHE',
         'line 15: $COUNT',
-        'line 16: state',
+        'line 16: $value',
         'line 17: $Data::Dumper::Indent',
         'line 22: $NEXT',
         'line 23: $LEVEL',
