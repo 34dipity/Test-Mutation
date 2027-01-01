@@ -14,9 +14,7 @@ The theorems on `sourceRules` with one changed rule show what each alternative r
 
 namespace Verdict
 
-open VerdictCore
-open VerdictRules (tap stopFirst trialNeedsKilled tapFailureIsKept poolEndingIsRead detectorRestartsTheJob
-  inventoryIsRead)
+open VerdictCore VerdictRules
 
 /-- The rules of `Verdict.pm`. -/
 def verdict : Rules := sourceRules
@@ -393,14 +391,14 @@ theorem poolEndingIsSourceBound : poolEndingIsRead = true := by
 theorem detectorIsSourceBound : detectorRestartsTheJob = true := by
   decide
 
-theorem inventoryIsSourceBound : inventoryIsRead = true := by
+theorem scoreIsSourceBound : scoreReadsTheRoles = true := by
   decide
 
 /-- The generated rules equal the rules of the source when the model was written. -/
 theorem productionVerdictRulesAreSourceBound :
     Tap.kinds.all (fun k => tap.rows k == Tap.sourceRows k) = true ∧ tap.heldBytes = 1048576 ∧
       stopFirst = true ∧ trialNeedsKilled = true ∧ tapFailureIsKept = true ∧ poolEndingIsRead = true ∧
-      detectorRestartsTheJob = true ∧ inventoryIsRead = true := by
+      detectorRestartsTheJob = true ∧ scoreReadsTheRoles = true := by
   decide
 
 end Verdict

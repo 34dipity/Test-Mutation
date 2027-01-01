@@ -77,5 +77,5 @@ example (os : List Observation) (h : 2 ≤ os.countP (countsAsTimeout verdict)) 
 #print axioms Verdict.tapFailureIsSourceBound
 #print axioms Verdict.poolEndingIsSourceBound
 #print axioms Verdict.detectorIsSourceBound
-#print axioms Verdict.inventoryIsSourceBound
+#print axioms Verdict.scoreIsSourceBound
 #print axioms Verdict.productionVerdictRulesAreSourceBound
