@@ -25,6 +25,8 @@ subtest 'a name gives its status' => sub {
       [ 5, 6, 125, 143 ], 'the failures and a signal';
     is [ map { Test::Mutation::Exit::of($_) } qw(command-not-runnable command-not-found) ], [ 126, 127 ],
       'the command of exec that exists and fails to run, and the command that exec finds nowhere';
+    ref_is Test::Mutation::Exit::row('usage'), $rows[2],  'the name of an outcome answers with its row of the table';
+    ref_is Test::Mutation::Exit::row('TERM'),  $rows[14], 'and so does the name of a signal';
     isa_ok dies { Test::Mutation::Exit::row('not-an-exit') }, ['Error::TypeTiny'],
       'an unknown exit name cannot produce a catalog entry';
     like dies { Test::Mutation::Exit::of('TERM') }, qr/did not pass type constraint/,
