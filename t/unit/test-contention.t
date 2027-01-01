@@ -110,11 +110,11 @@ subtest 'the scheduler remembers both allowed and blocked pairs of test paths' =
     is $calls{'b.t'}{'c.t'},                                     1,        'the new combination has its own decision';
 };
 
-sub scheduled ( $workers, $rules, $first_tests, $interrupted_after = @$first_tests + 1 ) {
+sub scheduled ( $workers, $rules, $first_tests, %option ) {
     my $config  = Test::Mutation::Settings::of_call( { root => copy_of('calc') } );
     my $mutants = Test::Mutation::Select::resolve( config => $config )->mutants;
     my %place   = map { $mutants->[$_]->id => $_ } keys @$mutants;
-    my ( $drawn, $prepared, @started, @jobs ) = ( 0, 0 );
+    my ( $drawn, $prepared, @events, @jobs ) = ( 0, 0 );
     my $inventory = sub ( $waited = undef ) {
         my $at = defined $waited ? $place{ $waited->id } : $drawn++;
         return if $at >= @$first_tests;
@@ -129,30 +129,38 @@ sub scheduled ( $workers, $rules, $first_tests, $interrupted_after = @$first_tes
     no warnings 'redefine';
     local *Test::Mutation::Runner::_start_job =
       sub ( $run, $job, $baseline ) { return test_task( $job->{detector} // $job->{tests}[0], job => $job ) };
+    local *Test::Mutation::Runner::_next_test  = \&Test::Mutation::Runner::_start_job;
     local *Test::Mutation::Runner::_after_task = sub { return };
+    local *Test::Mutation::Runner::_collect    = sub { return };
     local *Test::Mutation::Runner::_release    = sub { return };
     local *Test::Mutation::Runner::_finish =
       sub ( $run, $job ) { return { mutant => $job->{mutant}, status => 'Survived' } };
     local *Test::Mutation::Pool::run = sub (%pool) {
+        my $place_of = sub ($task) { return $place{ $task->{payload}{job}{mutant}->id } };
         my @running;
         while (1) {
             while ( @running < $pool{jobs} ) {
-                die Test::Mutation::Interrupted->new( signal => 'INT' ) if @started == $interrupted_after;
+                die Test::Mutation::Interrupted->new( signal => 'INT' )
+                  if @events == ( $option{interrupted_after} // -1 );
                 my $task = $pool{next}->() or last;
                 push @running, $task;
-                push @started, $place{ $task->{payload}{job}{mutant}->id };
+                push @events,  '+' . $place_of->($task);
             }
             my $earliest = shift @running or last;
-            $pool{done}->( $earliest, { passed => 1, duration => 1 } );
+            my $place    = $place_of->($earliest);
+            my $passed   = shift( @{ $option{results}{$place} || [] } ) // 1;
+            push @events, "-$place";
+            $pool{done}->( $earliest, { passed => $passed, duration => 1 } );
         }
-        return scalar @started;
+        return scalar @events;
     };
     my $run     = { jobs => $workers, rules => $rules, stats => {}, listener => sub { return } };
     my $entries = {};
     Test::Mutation::Runner::_execute_jobs( $run, {}, $inventory, $entries, undef );
     return {
         prepared => $prepared,
-        started  => \@started,
+        events   => \@events,
+        started  => [ map { /\A[+](\d+)\z/ } @events ],
         statuses => [ map { $entries->{ $mutants->[$_]->id }{status} } keys @$first_tests ]
     };
 }
@@ -170,6 +178,15 @@ subtest 'a mutant whose first test already runs lets a later mutant start before
     is start_order( 1, undef, qw(a.t a.t b.t a.t) ), [ 0 .. 3 ], 'one worker keeps the order of the inventory';
     is start_order( 2, { par => [ { seq => [qw(a.t b.t)] }, 'c.t' ] }, qw(a.t b.t c.t) ), [ 0, 2, 1 ],
       'a mutant whose test may not run beside the active test waits as well';
+};
+
+subtest 'an overlapped failure runs again beside no other run of its test' => sub {
+    my $conflict = scheduled( 2, undef, [ ('a.t') x 4 ], results => { 0 => [0] } );
+    is $conflict->{events}, [qw(+0 +1 -0 -1 +0 -0 +2 -2 +3 -3)],
+      'the repeat waits for the other run, and a repeat that passes keeps the later runs apart';
+    my $failure = scheduled( 2, undef, [ ('a.t') x 4 ], results => { 0 => [ 0, 0 ] } );
+    is $failure->{events}, [qw(+0 +1 -0 -1 +0 -0 +2 +3 -2 -3)],
+      'a repeat that fails as well lets the later runs overlap';
 };
 
 subtest 'mutants that wait for different tests start in the order of the inventory' => sub {
@@ -194,7 +211,7 @@ subtest 'a mutant that waits for its first test keeps no prepared job' => sub {
 };
 
 subtest 'an interrupted run reports each mutant that waits for its first test as pending' => sub {
-    my $run = scheduled( 2, undef, [qw(a.t a.t a.t b.t c.t)], 2 );
+    my $run = scheduled( 2, undef, [qw(a.t a.t a.t b.t c.t)], interrupted_after => 3 );
     is $run->{started},  [ 0, 3 ],                        'two mutants wait while the test of a later mutant starts';
     is $run->{statuses}, [ 'Survived', ('Pending') x 4 ], 'the report keeps every mutant without a result';
 };
