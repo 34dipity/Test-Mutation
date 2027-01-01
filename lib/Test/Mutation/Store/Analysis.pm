@@ -63,7 +63,7 @@ sub _read_group ( $db, $identities, $prefixes, $files ) {
 }
 
 sub _mutant ($data) {
-    return Test::Mutation::Mutant->new( Test::Mutation::NativePath::restore( $JSON->decode($data), 'path' ) );
+    return Test::Mutation::Mutant->new( Test::Mutation::NativePath::restore( $JSON->decode($data), 'path' )->%* );
 }
 
 sub _candidate_rows ( $db, $analyses, $prefixes ) {

@@ -6,7 +6,6 @@ use Library;
 use Test::Mutation::CompilerInputs ();
 use Test::Mutation::Exit;
 use Test::Mutation::Mutant::Validity;
-use Test::Mutation::Mutator;
 
 # A value of the library refuses an argument that names none of its attributes, so a misspelt name fails at once.
 
@@ -22,21 +21,6 @@ is refusal( sub { Test::Mutation::Exit->new( %exit, colour => 'red' ) } ),
   "the class Test::Mutation::Exit takes no argument colour\n", 'an argument that names no attribute';
 is refusal( sub { Test::Mutation::Exit->new( %exit, zone => 1, colour => 'red' ) } ),
   "the class Test::Mutation::Exit takes no argument colour, zone\n", 'every such argument, in the order of the names';
-
-my %mutator = ( name => 'arithmetic', profile => 'default', description => 'a change' );
-is refusal(
-    sub {
-        Test::Mutation::Mutator->new( %mutator, generate => sub { [] } );
-    }
-  ),
-  'no refusal',
-  'an attribute that takes its value under another name';
-is refusal(
-    sub {
-        Test::Mutation::Mutator->new( %mutator, generate => sub { [] }, _generate => sub { [] } );
-    }
-  ),
-  "the class Test::Mutation::Mutator takes no argument _generate\n", 'and the name of the attribute itself';
 
 my %validity = ( text => q{}, heredocs => [], names => { imports => [], declared => [] } );
 is refusal( sub { Test::Mutation::Mutant::Validity->new(%validity) } ), 'no refusal', 'a class with a private state';

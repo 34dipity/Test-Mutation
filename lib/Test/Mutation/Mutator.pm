@@ -11,7 +11,7 @@ with 'Test::Mutation::Value';
 has name        => ( is => 'ro', isa => StrMatch [qr/\A[a-z][a-z-]*\z/], required => 1 );
 has profile     => ( is => 'ro', isa => Enum [qw(default extended)], required => 1 );
 has description => ( is => 'ro', isa => Str,     required => 1 );
-has _generate   => ( is => 'ro', isa => CodeRef, init_arg => 'generate', required => 1 );
+has generate    => ( is => 'ro', isa => CodeRef, required => 1 );
 
 signature_for mutations => (
     method     => 1,
@@ -20,7 +20,7 @@ signature_for mutations => (
 );
 
 sub mutations ( $self, $site ) {
-    return [ $self->_generate->($site) ];
+    return [ $self->generate->($site) ];
 }
 
 1;
@@ -62,6 +62,10 @@ C<default> for mutators that run without configuration, C<extended> for the ones
 =head2 description
 
 One sentence for reports and listings.
+
+=head2 generate
+
+A callback that takes a site and returns its replacements as a list.
 
 =head1 METHODS
 
