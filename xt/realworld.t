@@ -327,13 +327,27 @@ my $LOADS    = 't/a.t loads lib/Example.pm around the hook and cannot detect its
 my $UNSTABLE =
   'lib/Example.pm: Perl decompiles the file to no stable text, so the run compares no compiled code of the file';
 
-sub record () {
+sub plain_tests ($mutants) {
+    my %passes = ( exit => 0, limit => 0, files => 2 );
+    my %kills  = ( exit => 1, limit => 0, files => 1 );
+    return {
+        controls => { 'every test' => \%passes, 't/a.t' => { %passes, files => 1 } },
+        answers  => { map { $_->{id} => $_->{status} eq 'Killed' ? \%kills : \%passes } $mutants->@* },
+    };
+}
+
+sub record ( $change = sub ($r) { } ) {
     my $tests =
       { command => [ 'prove', '-lr', 't' ], exit => 0, seconds => 1, files => 2, assertions => 7, tail => [] };
-    my @mutants =
-      map { { id => sprintf( '%012x', $_ ), file => 'lib/Example.pm', status => $_ < 2 ? 'Killed' : 'Survived' } }
-      0 .. 3;
-    return copy(
+    my @mutants = map {
+        {
+            id     => sprintf( '%012x', $_ ),
+            file   => 'lib/Example.pm',
+            line   => 4,
+            status => $_ < 2 ? ( 'Killed', killed_by => 't/a.t' ) : 'Survived'
+        }
+    } 0 .. 3;
+    my $record = copy(
         {
             run      => 'Example',
             sha256   => 'a' x 64,
@@ -359,6 +373,9 @@ sub record () {
             },
         }
     );
+    $change->($record);
+    $record->{verdicts} = copy( plain_tests( $record->{report} ? $record->{report}{mutants} : [] ) );
+    return $record;
 }
 
 subtest 'the reference judge compares command exits with the completed observations' => sub {
@@ -540,13 +557,37 @@ my @REJECTED        = (
     ],
 );
 
+my %DISPUTED = (
+    'the test that killed a mutant passes with it' => sub ( $mutant, $answers, $controls ) {
+        $answers->{'000000000000'}{exit} = 0;
+    },
+    'a test fails with a mutant that no test detected' => sub ( $mutant, $answers, $controls ) {
+        $answers->{ $mutant->{id} }{exit} = 1;
+    },
+    'every test passes with a mutant that timed out' => sub ( $mutant, $answers, $controls ) {
+        $mutant->{status} = 'Timeout';
+    },
+    'the tests give no answer about a mutant' => sub ( $mutant, $answers, $controls ) {
+        delete $answers->{ $mutant->{id} };
+    },
+    'the file holds other code at the place of a mutant' => sub ( $mutant, $answers, $controls ) {
+        $answers->{ $mutant->{id} } = { misplaced => 1 };
+    },
+    'a test that answers for a mutant fails without it' => sub ( $mutant, $answers, $controls ) {
+        $controls->{'every test'}{exit} = 1;
+    },
+);
+
 subtest 'the judge rejects an observation outside the expectation of its run' => sub {
     is RealWorld::findings( $RUN,           record() ), [], 'an observation inside every expectation gives no finding';
     is RealWorld::findings( $RUN,           undef ),    ['Example: the run has no record'], 'a run without a record';
     is RealWorld::findings( $WITH_VERDICTS, record() ), [], 'each listed mutant has its expected verdict';
-    my $swapped = record();
-    my $mutants = $swapped->{report}{mutants};
-    ( $mutants->[0]{status}, $mutants->[2]{status} ) = ( $mutants->[2]{status}, $mutants->[0]{status} );
+    my $swapped = record(
+        sub ($r) {
+            my ( $killed, undef, $survived ) = $r->{report}{mutants}->@*;
+            ( $killed->{id}, $survived->{id} ) = ( $survived->{id}, $killed->{id} );
+        }
+    );
     is RealWorld::findings( $WITH_VERDICTS, $swapped ), ["Example: $VERDICT_FINDING"],
       'exchanging verdicts keeps the score but fails the gate';
     my $repeated = record();
@@ -557,10 +598,14 @@ subtest 'the judge rejects an observation outside the expectation of its run' =>
     my %rejected = ( 'the run has no record' => 1 );
     for my $case (@REJECTED) {
         my ( $run, $change, $kinds ) = $case->@*;
-        my $record = record();
-        $change->($record);
-        is RealWorld::findings( $run, $record ), [ map { "Example: $_" } $kinds->@* ], "rejected: $kinds->[-1]";
+        is RealWorld::findings( $run, record($change) ), [ map { "Example: $_" } $kinds->@* ], "rejected: $kinds->[-1]";
         $rejected{$_} = 1 for $kinds->@*;
+    }
+    for my $kind ( sort keys %DISPUTED ) {
+        my $record = record();
+        $DISPUTED{$kind}->( $record->{report}{mutants}[3], $record->{verdicts}->@{qw(answers controls)} );
+        is RealWorld::findings( $RUN, $record ), ["Example: $kind"], "rejected: $kind";
+        $rejected{$kind} = 1;
     }
     is [ sort keys %rejected ], [ sort @KINDS ], 'every kind of finding has an observation that the judge rejects';
 
@@ -620,6 +665,6 @@ my @verdicts = map { keys %{ $_->{expect}{verdicts} || {} } } $runs->@*;
 Gate::checked( 'expected verdicts with mutant IDs',            scalar @verdicts,      at_least => 6 );
 Gate::checked( 'runs of the table',                            scalar $runs->@*,      at_least => 11 );
 Gate::checked( 'distributions of the table',                   scalar keys %archives, at_least => 8 );
-Gate::checked( 'kinds of finding with a rejected observation', scalar @KINDS,         at_least => 21 );
+Gate::checked( 'kinds of finding with a rejected observation', scalar @KINDS,         at_least => 32 );
 
 done_testing;
