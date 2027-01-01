@@ -527,4 +527,120 @@ theorem recordedFailureRanAlone {beside : Nat → Nat → Bool} {moment last : S
   rw [facts.2] at alone
   rcases failed with rfl | rfl <;> simp [actionOf, everyRule, alone, marked] at kind
 
+/-- After a conflict, a test never overlaps itself again. -/
+theorem conflictingTestRunsSingly {beside : Nat → Nat → Bool} {s : State} (reached : Path beside start s)
+    (a b : Run) (ha : a ∈ s.running) (hb : b ∈ s.running) (kept : a.test ∈ s.apart) (same : a.test = b.test) :
+    a.number = b.number :=
+  (pathKeepsSound startIsSound reached).apart a ha b hb kept same
+
+/-- A repeat never asks for another repeat. -/
+theorem repeatEndsItsJobStep (run : Run) (result : Result) (alone : run.alone = true) :
+    actionOf everyRule run result ≠ .again := by
+  cases result <;> simp [actionOf, everyRule, alone]
+
+private theorem drawnUntilFound {p : Job → Bool} {job : Job} :
+    ∀ {l : List Job}, l.find? p = some job → l.dropWhile (!p ·) = job :: (l.dropWhile (!p ·)).tail
+  | [], found => by simp at found
+  | first :: later, found => by
+    by_cases now : p first = true
+    · simp only [List.find?_cons, now, Option.some.injEq] at found
+      subst found
+      simp [now]
+    · simp only [List.find?_cons, now] at found
+      simp only [List.dropWhile_cons, now]
+      simpa using drawnUntilFound found
+
+private theorem headAndTail {α : Type} (l : List α) : l.head?.toList ++ l.tail = l := by cases l <;> rfl
+
+/-- Each job leaves the inventory once, and then it starts or waits. -/
+theorem turnKeepsEachJob (r : Rules) (idle : Nat → Bool) (line inventory : List Job) :
+    let after := turn r idle line inventory
+    (after.job.toList ++ after.line ++ after.inventory).Perm (line ++ inventory) := by
+  have served : (if r.servesInOrder then line else line.reverse).Perm line := by
+    split
+    · exact List.Perm.refl _
+    · exact List.reverse_perm line
+  refine List.Perm.trans ?_ (served.append_right inventory)
+  unfold turn
+  generalize (if r.servesInOrder then line else line.reverse) = queue
+  dsimp only
+  split
+  · next job found => exact (foundLeavesTheRest found).append_right inventory
+  · split
+    · rw [headAndTail]
+    · split
+      · next job found =>
+        have whole : inventory.takeWhile (fun j => !startsNow r idle j) ++
+            job :: (inventory.dropWhile (fun j => !startsNow r idle j)).tail = inventory := by
+          rw [← drawnUntilFound found]
+          exact List.takeWhile_append_dropWhile
+        have moved : (job :: (queue ++ inventory.takeWhile (fun j => !startsNow r idle j) ++
+            (inventory.dropWhile (fun j => !startsNow r idle j)).tail)).Perm
+            (queue ++ inventory.takeWhile (fun j => !startsNow r idle j) ++
+              job :: (inventory.dropWhile (fun j => !startsNow r idle j)).tail) := List.perm_middle.symm
+        rw [List.append_assoc queue _ (job :: _), whole] at moved
+        exact moved
+      · rw [headAndTail, List.append_nil]
+
+/-- A job starts for as long as one is left. -/
+theorem turnEndsWithTheLastJob (r : Rules) (idle : Nat → Bool) (line inventory : List Job) :
+    (turn r idle line inventory).job = none → line ++ inventory = [] := by
+  intro none
+  have kept := turnKeepsEachJob r idle line inventory
+  unfold turn at none kept
+  generalize shape : (if r.servesInOrder then line else line.reverse) = queue at none kept
+  dsimp only at none kept
+  have empty : queue ++ inventory = [] := by
+    split at none
+    · cases none
+    · split at none
+      · next guard =>
+        cases queue with
+        | nil => simp at guard
+        | cons => cases none
+      · split at none
+        · cases none
+        · simpa using none
+  simp only [List.append_eq_nil_iff] at empty ⊢
+  refine ⟨?_, empty.2⟩
+  have := empty.1
+  subst this
+  split at shape
+  · exact shape
+  · simpa using shape
+
+/-- A job starts beside its own first test only when the first test of every other job is busy too. -/
+theorem overlapIsTheLastResort (idle : Nat → Bool) (line inventory : List Job) (job : Job)
+    (starts : (turn everyRule idle line inventory).job = some job) (busy : job.test.all idle = false) :
+    ∀ other ∈ line ++ inventory, other.test.all idle = false := by
+  have now : ∀ j, startsNow everyRule idle j = j.test.all idle := fun _ => rfl
+  have waits : ∀ {jobs : List Job}, jobs.find? (startsNow everyRule idle) = none → ∀ other ∈ jobs,
+      other.test.all idle = false := fun none other member => by
+    simpa [now] using List.find?_eq_none.mp none other member
+  have never : ∀ {jobs : List Job}, jobs.find? (startsNow everyRule idle) ≠ some job := fun found => by
+    simpa [now, busy] using List.find?_some found
+  have shape : (turn everyRule idle line inventory).job =
+      match line.find? (startsNow everyRule idle) with
+      | some first => some first
+      | none => match inventory.find? (startsNow everyRule idle) with
+        | some first => some first
+        | none => (line ++ inventory).head? := by
+    unfold turn
+    simp only [show everyRule.servesInOrder = true from rfl, show everyRule.drawsBeforeItOverlaps = true from rfl,
+      ite_true, Bool.not_true, Bool.false_and, Bool.false_eq_true, ite_false]
+    split
+    · rfl
+    · split <;> rfl
+  rw [shape] at starts
+  split at starts
+  · next first found => exact absurd (found.trans starts) never
+  · next quiet =>
+    split at starts
+    · next first found => exact absurd (found.trans starts) never
+    · next still =>
+      intro other member
+      rcases List.mem_append.mp member with member | member
+      · exact waits quiet other member
+      · exact waits still other member
+
 end Scheduler
