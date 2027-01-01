@@ -281,4 +281,23 @@ subtest 'the gate rejects an admission of the map that no module needs' => sub {
       'an admission for one module holds for that module alone, and a module needs each admission';
 };
 
+subtest 'the gate rejects a module that reaches a finding as one that keeps the rules' => sub {
+    my @core  = map { "Example::$_" } qw(Clean Loop Outward Reads Ring Through);
+    my %layer = (
+        core    => { uses => ['core'], pure => 1, outside => [], modules => \@core },
+        adapter => { uses => [ 'core', 'adapter' ], modules => ['Example::Adapter'] },
+    );
+    my %library = (
+        'Example::Adapter' => facts(),
+        'Example::Clean'   => facts(),
+        'Example::Loop'    => facts( uses    => ['Example::Ring'] ),
+        'Example::Outward' => facts( uses    => ['Example::Adapter'] ),
+        'Example::Reads'   => facts( effects => ['line 3: open (file)'] ),
+        'Example::Ring'    => facts( uses    => [ 'Example::Clean', 'Example::Loop' ] ),
+        'Example::Through' => facts( uses    => [ 'Example::Clean', 'Example::Reads' ] ),
+    );
+    is Architecture::kept( { layer => \%layer }, \%library ), [ 'Example::Clean', 'Example::Loop', 'Example::Ring' ],
+      'a pure module keeps the rules when neither it nor a module that it reaches holds a finding';
+};
+
 done_testing;

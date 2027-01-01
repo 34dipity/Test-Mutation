@@ -331,6 +331,25 @@ sub violations ( $map, $library ) {
     return [ sort @found ];
 }
 
+sub _reaches_beyond ( $fact, $kept ) {
+    return any { !$kept->{$_} } $fact->{uses}->@*;
+}
+
+sub kept ( $map, $library ) {
+    my $layers = _layers_of( $map->{layer} );
+    my %rule   = $map->{layer}->%*;
+    my %kept;
+    for my $name ( grep { $layers->{$_} } keys %$library ) {
+        my $layer    = $layers->{$name}[0];
+        my @findings = _module_findings( $name, $library->{$name}, $layer, \%rule, $layers );
+        $kept{$name} = 1 if $rule{$layer}{pure} && !@findings;
+    }
+    while ( my @lost = grep { _reaches_beyond( $library->{$_}, \%kept ) } keys %kept ) {
+        delete @kept{@lost};
+    }
+    return [ sort keys %kept ];
+}
+
 sub shared_state ($code) {
     my $document = _document($code);
     my %shared   = _outlives_a_call($document);
