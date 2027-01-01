@@ -267,26 +267,32 @@ sub _is_admitted ( $name, $admitted ) {
     return scalar grep { $name eq $_ || index( $name, "${_}::" ) == 0 } @$admitted;
 }
 
-sub _module_violations ( $name, $fact, $layer, $map, $layers ) {
-    my $rule   = $map->{$layer};
+sub _at_its_line ( $what, $read ) {
+    my ( $line, $name ) = $read =~ /\Aline (\d+): (.*)\z/;
+    return [ "$what $name", " at line $line" ];
+}
+
+sub _module_findings ( $fact, $layer, $rules, $layers ) {
+    my $rule   = $rules->{$layer};
     my %uses   = map  { $_ => 1 } $rule->{uses}->@*;
     my @beyond = grep { $layers->{$_} && !$uses{ $layers->{$_}[0] } } $fact->{uses}->@*;
-    my @found  = map  { "$name in $layer uses $_ in $layers->{$_}[0]" } @beyond;
+    my @found  = map  { [ "uses $_", " from $layer into $layers->{$_}[0]" ] } @beyond;
     return @found if !$rule->{pure};
     my @outside = grep { !_is_admitted( $_, $rule->{outside} ) } $fact->{outside}->@*;
     return (
         @found,
-        ( map { "$name holds an effect at $_" } $fact->{effects}->@* ),
-        ( map { "$name shares state at $_" } $fact->{state}->@* ),
-        ( map { "$name names $_ outside the library" } @outside ),
+        ( map { _at_its_line( 'holds the effect', $_ ) } $fact->{effects}->@* ),
+        ( map { _at_its_line( 'shares the state', $_ ) } $fact->{state}->@* ),
+        ( map { [ "names $_ outside the library", q{} ] } @outside ),
     );
 }
 
 sub violations ( $map, $library ) {
-    my $layers = _layers_of($map);
+    my $layers = _layers_of( $map->{layer} );
     my @found  = _membership( $layers, $library );
     for my $name ( grep { $layers->{$_} } keys %$library ) {
-        push @found, _module_violations( $name, $library->{$name}, $layers->{$name}[0], $map, $layers );
+        my @findings = _module_findings( $library->{$name}, $layers->{$name}[0], $map->{layer}, $layers );
+        push @found, map { "$name $_->[0]$_->[1]" } @findings;
     }
     return [ sort @found ];
 }

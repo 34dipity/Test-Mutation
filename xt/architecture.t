@@ -192,7 +192,7 @@ sub facts (%fact) {
 }
 
 subtest 'the gate rejects a module outside the map, an outward dependency, and an impure core' => sub {
-    my %map = (
+    my %layer = (
         core => {
             uses    => ['core'],
             pure    => 1,
@@ -213,19 +213,20 @@ subtest 'the gate rejects a module outside the map, an outward dependency, and a
         'Example::Lost'  => facts(),
         'Example::Twice' => facts(),
     );
-    is Architecture::violations( \%map, \%library ),
+    is Architecture::violations( { layer => \%layer }, \%library ),
       [
-        'Example::Core holds an effect at line 3: open (file)',
-        'Example::Core in core uses Example::Adapter in adapter',
+        'Example::Core holds the effect open (file) at line 3',
         'Example::Core names Time::HiRes outside the library',
-        'Example::Core shares state at line 8: %CACHE',
+        'Example::Core shares the state %CACHE at line 8',
+        'Example::Core uses Example::Adapter from core into adapter',
         'Example::Gone stands in the map and not in the library',
         'Example::Lost has no layer',
         'Example::Twice stands in the layers adapter and core',
       ],
       'each finding names its module, and an adapter may hold effects and use the core';
-    my %clean = ( core => { $map{core}->%*, modules => ['Example::Core'] } );
-    is Architecture::violations( \%clean, { 'Example::Core' => facts( outside => ['List::Util::max'] ) } ), [],
+    my $pure = { 'Example::Core' => facts( outside => ['List::Util::max'] ) };
+    $layer{core}{modules} = ['Example::Core'];
+    is Architecture::violations( { layer => { core => $layer{core} } }, $pure ), [],
       'a pure module that names an admitted module outside the library passes';
 };
 
