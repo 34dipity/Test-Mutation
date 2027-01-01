@@ -21,6 +21,8 @@ my ( $TICKET, $RUN, $JOB ) = map {
 my ( $queues, $lines, $inventories ) = map { [ split /,/, $model->{$_}[0][0] ] } qw(queues lines inventories);
 my %begun = map { ( "$_->[0] $_->[1]" => $_->[2] ) } $model->{begun}->@*;
 
+my %ended = map { ( "$_->[0] $_->[1]" => [ $_->@[ 2, 3 ] ] ) } $model->{ended}->@*;
+
 sub numbered ( $first, $of, @word ) {
     return [ map { +{ number => $first + $_, $of->{ $word[$_] }->%* } } keys @word ];
 }
@@ -79,6 +81,25 @@ sub first_wrong_start ($take) {
             my $text     = $got ? "$got->{number}: " . text_of( $got->{state} ) : 'none';
             my $expected = started( $group, $queue, $places[$at], $before );
             return "$queue beside $group, apart $apart, kept $schedule: $text, not $expected" if $text ne $expected;
+        }
+    }
+    return;
+}
+
+sub first_wrong_end ($ended) {
+    my %runs = map { $_->[0] => [ letters( $_->[0] ) ] } $model->{take}->@*;
+    for my $group ( sort keys %runs ) {
+        my $before = state_of( $group, 'cab', 'B' );
+        for my $number ( 0 .. $runs{$group}->@* ) {
+            my $run = $runs{$group}[$number];
+            for my $result (qw(pass fail timeout overflow)) {
+                my ( $action, $apart ) = $run ? $ended{"$run $result"}->@* : ( 'record', q{-} );
+                my %after    = ( running => others( $before->{running}, $number ), apart => [ 'B', letters($apart) ] );
+                my $expected = "$action: " . text_of( { %$before, %after } );
+                my $got      = $ended->( $before, $number, $result );
+                my $text     = "$got->{action}: " . text_of( $got->{state} );
+                return "$result of run $number in $group: $text, not $expected" if $text ne $expected;
+            }
         }
     }
     return;
@@ -156,6 +177,11 @@ subtest 'the table refuses each known wrong start' => sub {
         my ( $witness, $wrong ) = $WRONG_START{$rule}->@*;
         like first_wrong_start($wrong), qr/\A\Q$witness\E/, "a start without $rule";
     }
+};
+
+subtest 'the table refuses each known wrong end' => sub {
+    my $records = sub ( $state, $number, $result ) { return { action => 'record', state => $state } };
+    like first_wrong_end($records), qr/\Apass of run 0 in a: record: /, 'an end that leaves the run';
 };
 
 done_testing;
