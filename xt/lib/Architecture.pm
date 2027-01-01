@@ -152,16 +152,21 @@ sub _effect ($token) {
     return 'process' if $token->isa('PPI::Token::QuoteLike::Backtick') || $token->isa('PPI::Token::QuoteLike::Command');
     return 'file'    if $token->isa('PPI::Token::QuoteLike::Readline');
     return 'file'    if $token->isa('PPI::Token::Operator') && $token->content =~ /\A-[[:alpha:]]\z/;
-    return _is_scoped_hook($token) ? undef : $VARIABLE{ $token->symbol } if $token->isa('PPI::Token::Symbol');
+    return _is_scoped_hook($token) ? undef : $VARIABLE{ _variable($token) } if $token->isa('PPI::Token::Symbol');
     return if !$token->isa('PPI::Token::Word') || !_is_call($token);
     return _computed_code($token) || $FUNCTION{ $token->content };
+}
+
+sub _variable ($symbol) {
+    my $next = $symbol->next_token;
+    return $symbol->content eq q{$} && $next && $next->content eq q{,} ? q{$,} : $symbol->symbol;
 }
 
 sub effects ($code) {
     my @found;
     for my $token ( _all( _document($code), 'PPI::Token' ) ) {
         my $kind = _effect($token) or next;
-        my $name = $token->isa('PPI::Token::Symbol') ? $token->symbol : $token->content;
+        my $name = $token->isa('PPI::Token::Symbol') ? _variable($token) : $token->content;
         push @found, sprintf 'line %d: %s (%s)', $token->line_number, $name, $kind;
     }
     return \@found;

@@ -91,6 +91,10 @@ local $SIG{ALRM} = sub { };
 my $value = eval "1 + $number";
 require $path;
 $SIG{__WARN__} = sub { };
+my $listed = qx{ls};
+print STDERR $text;
+local $| = 1;
+local ( $,, $\ ) = ( q{,}, "\n" );
 PERL
     is Architecture::effects($source),
       [
@@ -108,6 +112,12 @@ PERL
         'line 13: eval (code)',
         'line 14: require (code)',
         'line 15: %SIG (process)',
+        'line 16: qx{ls} (process)',
+        'line 17: print (stream)',
+        'line 17: STDERR (stream)',
+        'line 18: $| (stream)',
+        'line 19: $, (stream)',
+        'line 19: $\ (stream)',
       ],
       'a function, a variable, an operator, and code that the source computes while it runs';
     is Architecture::effects(<<'PERL'), [], 'a name in another role and a hook that ends with its scope are no effect';
