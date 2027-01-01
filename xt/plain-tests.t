@@ -112,4 +112,31 @@ subtest 'the tests of a project answer for each mutant in a fresh copy' => sub {
       'the project keeps its files, and no copy stays';
 };
 
+subtest 'the tests of a project reject a false verdict' => sub {
+    my $root    = project();
+    my @mutants = (
+        mutant( 'false-kill',    'Killed',     5, q{*},                   q{+}, killed_by => 't/twice.t' ),
+        mutant( 'missed-kill',   'Survived',   4, q{+},                   q{-} ),
+        mutant( 'missed-unused', 'NoCoverage', 4, q{+},                   q{-} ),
+        mutant( 'false-timeout', 'Timeout',    5, q{*},                   q{+} ),
+        mutant( 'endless',       'Survived',   4, 'return $_[0] + $_[1]', '1 while 1' ),
+        { mutant( 'elsewhere', 'Survived', 5, q{*}, q{+} )->%*, line => 4 },
+        mutant( 'without-a-test', 'Killed', 4, q{+}, q{-}, killed_by => 't/none.t' ),
+    );
+    my $disputes = VerdictCheck::disputes( \@mutants, verdicts( $root, @mutants ) );
+    my %kind     = map { $_->{mutant}{id} => $_->{kind} } $disputes->@*;
+    is \%kind,
+      {
+        'false-kill'     => 'the test that killed a mutant passes with it',
+        'missed-kill'    => 'a test fails with a mutant that no test detected',
+        'missed-unused'  => 'a test fails with a mutant that no test detected',
+        'false-timeout'  => 'every test passes with a mutant that timed out',
+        'endless'        => 'the tests give no answer about a mutant',
+        'elsewhere'      => 'the file holds other code at the place of a mutant',
+        'without-a-test' => 'a test that answers for a mutant fails without it',
+      },
+      'each false verdict gets its contradiction';
+    Gate::checked( 'false verdicts that the tests refuse', scalar keys %kind, at_least => 7 );
+};
+
 done_testing;
