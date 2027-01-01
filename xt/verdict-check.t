@@ -59,8 +59,8 @@ sub disputed ( $mutant, $answer, $control = \%PASS ) {
 
 subtest 'the tests confirm a verdict that is right' => sub {
     my $killed = mutant( 'Killed', killed_by => 't/a.t' );
-    is disputed( $killed, \%FAIL ), [], 'the killing test fails with a killed mutant';
-    is disputed( $killed, { %HANG, reported => 1 } ), [], 'or it reports a failure and then runs past the limit';
+    is disputed( $killed,    \%FAIL ),                   [], 'the killing test fails with a killed mutant';
+    is disputed( $killed,    { %HANG, reported => 1 } ), [], 'or it reports a failure and then runs past the limit';
     is disputed( mutant($_), \%PASS ), [], "every test passes with a mutant that is $_"
       for qw(Survived NoCoverage Ignored);
     is disputed( mutant('Timeout'), \%HANG ), [], 'a test runs on with a mutant that timed out';
@@ -75,18 +75,19 @@ subtest 'the check rejects each answer that contradicts its verdict' => sub {
     my $no_answer = 'the tests give no answer about a mutant';
     my $missed    = 'a test fails with a mutant that no test detected';
     my @cases     = (
-        [ $killed,              \%PASS,                'the test that killed a mutant passes with it' ],
-        [ $survived,            \%FAIL,                $missed ],
-        [ mutant('NoCoverage'), \%FAIL,                $missed ],
-        [ mutant('Ignored'),    \%FAIL,                $missed ],
-        [ mutant('Timeout'),    \%PASS,                'every test passes with a mutant that timed out' ],
-        [ $killed,              { misplaced => 1 },    'the file holds other code at the place of a mutant' ],
-        [ $killed,              \%HANG,                $no_answer, 'the killing test runs past the limit' ],
-        [ $killed,              \%NO_RUN,              $no_answer, 'the harness ends without a summary' ],
-        [ $killed,              undef,                 $no_answer, 'the record lacks the mutant' ],
-        [ $survived,            \%HANG,                $no_answer, 'a test runs past the limit' ],
-        [ $survived,            { %PASS, files => 0 }, $no_answer, 'no test ran' ],
-        [ $survived,            { %PASS, files => 1 }, $no_answer, 'fewer test files ran than without the mutant' ],
+        [ $killed,              \%PASS,             'the test that killed a mutant passes with it' ],
+        [ $survived,            \%FAIL,             $missed ],
+        [ mutant('NoCoverage'), \%FAIL,             $missed ],
+        [ mutant('Ignored'),    \%FAIL,             $missed ],
+        [ mutant('Timeout'),    \%PASS,             'every test passes with a mutant that timed out' ],
+        [ $killed,              { misplaced => 1 }, 'the file holds other code at the place of a mutant' ],
+        [ $killed,   \%HANG,                   $no_answer, 'the killing test runs past the limit' ],
+        [ $killed,   \%NO_RUN,                 $no_answer, 'the harness ends without a summary' ],
+        [ $killed,   undef,                    $no_answer, 'the record lacks the mutant' ],
+        [ $survived, \%HANG,                   $no_answer, 'a test runs past the limit' ],
+        [ $survived, { %HANG, reported => 1 }, $missed,    'a test reports a failure and then runs past the limit' ],
+        [ $survived, { %PASS, files => 0 },    $no_answer, 'no test ran' ],
+        [ $survived, { %PASS, files => 1 },    $no_answer, 'fewer test files ran than without the mutant' ],
     );
     my %rejected;
     for my $case (@cases) {

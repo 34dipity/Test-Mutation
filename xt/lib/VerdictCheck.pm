@@ -49,6 +49,7 @@ sub bytes_with_mutant ( $bytes, $mutant ) {
 
 sub _outcome ( $answer, $expected_files ) {
     return $answer->{reported} ? 'fail' : 'hang' if $answer->{limit};
+
     return 'none' if !$expected_files || ( $answer->{files} || 0 ) != $expected_files;
     return $answer->{exit} ? 'fail' : 'pass';
 }
