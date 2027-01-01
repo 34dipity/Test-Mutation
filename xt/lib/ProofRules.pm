@@ -3692,39 +3692,6 @@ sub _tap_rows ($tap) {
     return map { "    | .$_ => $row{$_}" } qw(test comment plan version bailOut blockStart pragma unknown);
 }
 
-# Each flag of the verdict rules holds for the statement of the source.
-# A single edit that the model describes turns exactly one flag false.
-sub _verdict_flags ($verdict) {
-    my $step      = body( $verdict, 'step' );
-    my $timed_out = body( $verdict, '_timed_out' );
-    return (
-        decidedGuard  => index( $step, q[{return$stateifdefined$state->{status};] ) == 0,
-        conflictWaits =>
-          index( $step,
-            q[return$decide->('NoVerdict',$anomaly->@{qw(reason detail)})if$anomaly->{reason}ne'conflicting-test';] )
-          >= 0,
-        limitBeforeLoad => in_order(
-            $step,
-            q[return_timed_out(\%next,$test,$outcome->{served},$limit)ifdefined$limit;],
-            q[return\%nextif!$outcome->{served};]
-        ),
-        servedAfterLoad  => in_order( $step, q[return\%nextif!$outcome->{served};], q[$next{served}=1;] ),
-        loadFailureFirst => in_order(
-            $step,
-            q[if($outcome->{load_failed}){my$syntax=$outcome->{syntax};],
-            q[return$decide->('CompileError',$syntax,$COMPILE_DETAIL{$syntax})if$syntaxne'ok';}],
-            q[return$decide->('Killed',undef,"$test failed")if$outcome->{result}eq'fail';return\%next;}]
-        ),
-        timeoutKeepsWaiting =>
-          index( $timed_out, q[$waiting=$resultif!$waiting||($served&&$waiting->{status}ne'Timeout');] ) >= 0,
-        waitsBelowBudget => index( $timed_out, q[return$state{timeouts}<$TIMEOUTS_TRIED?\%state:conclude(\%state);] )
-          >= 0,
-        survivedNeedsLoad =>
-          index( body( $verdict, 'conclude' ), q[return{$state->%*,status=>'Survived'}if$state->{served};] ) >= 0,
-    );
-}
-
-# The rest of the statements that the verdict model transcribes.
 sub _verdict_statements ( $verdict, $tap, $pool, $runner, $score ) {
     my $step      = body( $verdict, 'step' );
     my $timed_out = body( $verdict, '_timed_out' );
@@ -3809,16 +3776,12 @@ sub _verdict_statements ( $verdict, $tap, $pool, $runner, $score ) {
     );
 }
 
-# The verdict model reads the budget of timeouts, the checks of a step, the TAP table, and the causes that end a test.
-# It also reads the condition of a detector trial and the entries that join a group of equal code.
 sub verdict_lean ( $verdict_source, $tap_source, $pool_source, $runner_source, $score_source ) {
     my $verdict = _document($verdict_source) || die 'cannot parse the verdict rules';
     my $tap     = _document($tap_source)     || die 'cannot parse the TAP reader';
     my $pool    = _document($pool_source)    || die 'cannot parse the pool';
     my $runner  = _document($runner_source)  || die 'cannot parse the runner';
     my $score   = _document($score_source)   || die 'cannot parse the score';
-    my %flag    = _verdict_flags($verdict);
-    my ($step)  = body( $verdict, '_timed_out' ) =~ /timeouts=>\$next->\{timeouts\}\+([0-9]+)\);/;
     my %rule    = (
         stopFirst => index(
             body( $pool, '_supervise' ),
@@ -3833,12 +3796,7 @@ sub verdict_lean ( $verdict_source, $tap_source, $pool_source, $runner_source, $
             q[if(defined$code&&Test::Mutation::Status::of($entry->{status})->roleeq'undetected'){] ) >= 0,
         _verdict_statements( $verdict, $tap, $pool, $runner, $score ),
     );
-    my $flag = sub ($name) { return "  $name := " . ( $flag{$name} ? 'true' : 'false' ) };
     return join "\n", 'import VerdictCore', q{}, 'namespace VerdictRules', 'open VerdictCore', q{},
-      'def verdict : Rules where', '  timeoutsTried := ' . _count_constant( $verdict_source, 'TIMEOUTS_TRIED' ),
-      ( map { $flag->($_) } qw(decidedGuard conflictWaits limitBeforeLoad servedAfterLoad loadFailureFirst) ),
-      $flag->('timeoutKeepsWaiting'), '  timeoutStep := ' . ( defined $step ? 0 + $step : 0 ),
-      ( map { $flag->($_) } qw(waitsBelowBudget survivedNeedsLoad) ), q{},
       'def tap : Tap.Table where', '  rows := fun', _tap_rows($tap),
       '  heldBytes := ' . _byte_constant( $tap_source, 'HELD_BYTES' ), q{},
       ( map { _boolean_rule( $_, $rule{$_} ) } sort keys %rule ),

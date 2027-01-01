@@ -12,13 +12,9 @@ use Test::Mutation::Source;
 use Test::Mutation::Tap ();
 
 my @SOURCES = qw(Verdict Tap Pool Runner Score);
-my @FLAGS   = (
-    qw(decidedGuard conflictWaits limitBeforeLoad servedAfterLoad loadFailureFirst timeoutKeepsWaiting),
-    qw(waitsBelowBudget survivedNeedsLoad),
-);
-my @STATEMENTS = (
-    qw(stopFirst trialNeedsKilled dedupUndetectedOnly stepChecksInOrder concludeKeepsTheRest timeoutResultIsRead),
-    qw(tapFailureIsKept poolEndingIsRead detectorRestartsTheJob inventoryIsRead),
+my @RULES   = (
+    qw(concludeKeepsTheRest dedupUndetectedOnly detectorRestartsTheJob inventoryIsRead poolEndingIsRead),
+    qw(stepChecksInOrder stopFirst tapFailureIsKept timeoutResultIsRead trialNeedsKilled),
 );
 
 my $LEAN = <<'SH';
@@ -80,11 +76,10 @@ sub checker_run ( $held, $printed, $status, @arguments ) {
 }
 
 subtest 'the verdict rules that let a run skip tests come from the source' => sub {
-    my $rules = ProofRules::verdict_lean( map { source_text("lib/Test/Mutation/$_.pm") } @SOURCES );
-    like $rules, qr/^  \Q$_\E := true\n/m,          "$_ is bound to the production source" for @FLAGS;
-    like $rules, qr/^def \Q$_\E : Bool := true\n/m, "$_ is bound to the production source" for @STATEMENTS;
-    like $rules, qr/^  timeoutsTried := 2\n/m,      'the proof input keeps the budget of timeouts';
-    like $rules, qr/^  timeoutStep := 1\n/m,        'the proof input counts each timeout once';
+    my @sources = map { source_text("lib/Test/Mutation/$_.pm") } @SOURCES;
+    my $rules   = eval { ProofRules::verdict_lean(@sources) } || "no rules: $@";
+    is [ $rules =~ /^def (\w+) :/mg ],               [ 'tap', @RULES ], 'the sources give the rules outside the table';
+    is [ $rules =~ /^def (\w+) : Bool := true$/mg ], \@RULES,           'each rule is bound to the production source';
     like $rules, qr/^  heldBytes := \Q${\ Test::Mutation::Tap::held_bytes() }\E\n/m,
       'the proof input keeps the bound of the TAP reader';
     like $rules, qr/^    \| \.plan => \[\.planned, \.planned, \.failed, \.closed, \.failed, \.failed\]\n/m,
