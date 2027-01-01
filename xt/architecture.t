@@ -146,4 +146,46 @@ PERL
       'an assignment, a count, a change of a list, a scoped value, and a variable that outlives its call';
 };
 
+sub facts (%fact) {
+    return { uses => [], outside => [], effects => [], state => [], %fact };
+}
+
+subtest 'the gate rejects a module outside the map, an outward dependency, and an impure core' => sub {
+    my %map = (
+        core => {
+            uses    => ['core'],
+            pure    => 1,
+            outside => ['List::Util'],
+            modules => [ 'Example::Core', 'Example::Gone', 'Example::Twice' ]
+        },
+        adapter => { uses => [ 'core', 'adapter' ], modules => [ 'Example::Adapter', 'Example::Twice' ] },
+    );
+    my %library = (
+        'Example::Adapter' =>
+          facts( uses => ['Example::Core'], outside => ['Time::HiRes'], effects => ['line 2: time (clock)'] ),
+        'Example::Core' => facts(
+            uses    => ['Example::Adapter'],
+            outside => [ 'List::Util::max', 'Time::HiRes' ],
+            effects => ['line 3: open (file)'],
+            state   => ['line 8: %CACHE']
+        ),
+        'Example::Lost'  => facts(),
+        'Example::Twice' => facts(),
+    );
+    is Architecture::violations( \%map, \%library ),
+      [
+        'Example::Core holds an effect at line 3: open (file)',
+        'Example::Core in core uses Example::Adapter in adapter',
+        'Example::Core names Time::HiRes outside the library',
+        'Example::Core shares state at line 8: %CACHE',
+        'Example::Gone stands in the map and not in the library',
+        'Example::Lost has no layer',
+        'Example::Twice stands in the layers adapter and core',
+      ],
+      'each finding names its module, and an adapter may hold effects and use the core';
+    my %clean = ( core => { $map{core}->%*, modules => ['Example::Core'] } );
+    is Architecture::violations( \%clean, { 'Example::Core' => facts( outside => ['List::Util::max'] ) } ), [],
+      'a pure module that names an admitted module outside the library passes';
+};
+
 done_testing;

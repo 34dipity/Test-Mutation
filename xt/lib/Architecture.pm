@@ -190,6 +190,51 @@ sub _shared_change ( $token, $shared ) {
     return ( $shared->{$name} || $name =~ /::/ ) && _is_changed($token) ? $name : undef;
 }
 
+sub _layers_of ($map) {
+    my %layers;
+    for my $layer ( sort keys %$map ) {
+        push $layers{$_}->@*, $layer for $map->{$layer}{modules}->@*;
+    }
+    return \%layers;
+}
+
+sub _membership ( $layers, $library ) {
+    my @twice = grep { $layers->{$_}->@* > 1 } keys %$layers;
+    return (
+        ( map { "$_ has no layer" } grep { !$layers->{$_} } keys %$library ),
+        ( map { "$_ stands in the map and not in the library" } grep { !$library->{$_} } keys %$layers ),
+        ( map { "$_ stands in the layers " . join ' and ', $layers->{$_}->@* } @twice ),
+    );
+}
+
+sub _is_admitted ( $name, $admitted ) {
+    return scalar grep { $name eq $_ || index( $name, "${_}::" ) == 0 } @$admitted;
+}
+
+sub _module_violations ( $name, $fact, $layer, $map, $layers ) {
+    my $rule   = $map->{$layer};
+    my %uses   = map  { $_ => 1 } $rule->{uses}->@*;
+    my @beyond = grep { $layers->{$_} && !$uses{ $layers->{$_}[0] } } $fact->{uses}->@*;
+    my @found  = map  { "$name in $layer uses $_ in $layers->{$_}[0]" } @beyond;
+    return @found if !$rule->{pure};
+    my @outside = grep { !_is_admitted( $_, $rule->{outside} ) } $fact->{outside}->@*;
+    return (
+        @found,
+        ( map { "$name holds an effect at $_" } $fact->{effects}->@* ),
+        ( map { "$name shares state at $_" } $fact->{state}->@* ),
+        ( map { "$name names $_ outside the library" } @outside ),
+    );
+}
+
+sub violations ( $map, $library ) {
+    my $layers = _layers_of($map);
+    my @found  = _membership( $layers, $library );
+    for my $name ( grep { $layers->{$_} } keys %$library ) {
+        push @found, _module_violations( $name, $library->{$name}, $layers->{$name}[0], $map, $layers );
+    }
+    return [ sort @found ];
+}
+
 sub shared_state ($code) {
     my $document = _document($code);
     my %shared   = _outlives_a_call($document);
