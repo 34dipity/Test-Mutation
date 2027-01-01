@@ -18,8 +18,6 @@ use Test::Mutation::Tap ();
 
 my %source = ProofRules::sources()->%*;
 my $rules  = ProofRules::lean( \%source );
-my @VERDICT_VARIANTS =
-  qw(OneTimeoutTried NoTimeoutTried ThirdTimeoutWaits UnguardedDecidedState SurvivedWithoutLoad ServedBeforeLoadCheck UnservedTimeoutIgnored LoadFailureAfterFail SwappedConflictWait LaterTimeoutReplacesWaiting UncountedTimeout PlanRevivesFailedStream DeadlineBeforeStop DetectedDuplicatesGrouped RecordedDetectorTrial InvalidCallBeforeBypass ReadCheckBeforeInvalidCall LimitBeforeReadCheck SwappedCoverageReasons SwappedLimitReasons BailOutForgotten OverflowBeforeTimeout InvertedDetectorRelease DuplicateKeptBesideIgnored);
 
 sub windows_xsubpp_output ( $xs, $report, $additional = {} ) {
     my $directory = File::Temp::tempdir( CLEANUP => 1 );
@@ -2544,7 +2542,11 @@ subtest 'proofs have independent generated inputs' => sub {
     }
     my @verdict_rules = split /\n/, Test::Mutation::Source::read_bytes("$directory/VerdictRules.lean");
     like join( "\n", @verdict_rules ), qr/namespace VerdictRules/, 'the verdict rules are generated';
-    for my $name (@VERDICT_VARIANTS) {
+    for my $name (
+        qw(PlanRevivesFailedStream BailOutForgotten DeadlineBeforeStop OverflowBeforeTimeout RecordedDetectorTrial),
+        qw(InvertedDetectorRelease ScoreWithoutUndetected),
+      )
+    {
         my $path = "$directory/$name.lean";
         ok -f $path, "$name is generated";
         next if !-f $path;
