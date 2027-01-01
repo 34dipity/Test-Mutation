@@ -1771,28 +1771,6 @@ sub _start_job ( $run, $job, $baseline ) {
     return $job->{tests}->@* ? _next_test( $run, $job, $baseline ) : _next_code( $run, $job );
 }
 
-sub _spread_jobs ( $schedule, $rules, $inventory ) {
-    my $active = $schedule->{active};
-    my ( %waiting, $drawn );
-    my $idle = sub ($test) {
-        return 0 if $active->{$test};
-        return !$rules || !grep { !_may_overlap( $schedule, $rules, $test, $_ ) } keys $active->%*;
-    };
-    return sub () {
-        my @idle = grep { $idle->($_) } keys %waiting;
-        while ( !@idle && ( my $job = $inventory->() ) ) {
-            my $test = $job->{detector} // $job->{tests}[0];
-            return $job if !defined $test || $idle->($test);
-            push $waiting{$test}->@*, { place => ++$drawn, mutant => $job->{mutant} };
-        }
-        my ($test) = sort { $waiting{$a}[0]{place} <=> $waiting{$b}[0]{place} } @idle ? @idle : keys %waiting;
-        return unless defined $test;
-        my $next = shift $waiting{$test}->@*;
-        delete $waiting{$test} unless $waiting{$test}->@*;
-        return $inventory->( $next->{mutant} );
-    };
-}
-
 sub _run_order ( $rules, $inventory ) {
     my $state = Test::Mutation::Scheduler::start();
     my ( %task_of, %known, $fresh );
@@ -1921,34 +1899,6 @@ sub _pending_jobs ( $next_job, $entries, @unfinished ) {
             undef, $job->{tests}, $tests_run, $job->{duration} );
         $entry->{observations} = $job->{observations} if exists $job->{observations};
         $entries->{ $job->{mutant}->id } = $entry;
-    }
-    return;
-}
-
-sub _may_overlap ( $schedule, $rules, $test, $other ) {
-    my $known = $schedule->{compatible}{$test} ||= {};
-    return $known->{$other} if exists $known->{$other};
-    return $known->{$other} = Test::Mutation::Schedule::compatible( $rules, $test, $other );
-}
-
-sub _take_ready ( $schedule, $rules ) {
-    my $ready  = $schedule->{ready};
-    my $active = $schedule->{active};
-    for my $at ( keys $ready->@* ) {
-        my $payload = $ready->[$at]{payload};
-        if ( $payload->{kind} eq 'test' ) {
-            my $test = $payload->{test};
-            next if $schedule->{retrying}{$test}                           && !$payload->{isolated};
-            next if ( $schedule->{locked}{$test} || $payload->{isolated} ) && $active->{$test};
-            next if $rules && grep { !_may_overlap( $schedule, $rules, $test, $_ ) } keys $active->%*;
-            my $peers = $active->{$test} ||= {};
-            if ( keys $peers->%* ) {
-                $_->{overlapped} = 1 for $payload, values $peers->%*;
-            }
-            $peers->{$payload} = $payload;
-        }
-        my ($task) = splice $ready->@*, $at, 1;
-        return $task;
     }
     return;
 }
