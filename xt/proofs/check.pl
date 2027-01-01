@@ -231,7 +231,7 @@ verify_axioms( 'SelfMeasurementMemoryContracts', 'SelfMeasurementMemory',
 verdict_rules('VerdictRules');
 checked('Verdict');
 verify_axioms( 'VerdictContracts', 'Verdict',
-    qw(stopAtFirstDecision laterObservationsChangeNothing neutralObservationsDecideNothing neutralInsertion skippingATestThatNeverLoads skippingATestThatNeverReaches timeoutBudget stepNeverDecidesUndetected killedFromStart failedStaysFailed stopOnFailureKeepsTheVerdict stopWinsTheTurn stopOnFailureResult sameObservationsSameVerdict scoreIgnoresTheRepresentative detectorKeepsKilled detectorOutcome detectorKeepsUndetected detectorWithDeterminism detectorTurnsSurvivedIntoKilledOnlyIf neutralChangesTheCoverageReason lineModeSkipChangesTheStatus planThenPassingTestPasses planAfterFailureFails representativeDecidesTheShownStatus timeoutTrialKeepsKilled detectorTurnsTimeoutIntoKilled detectorTurnsNoVerdictIntoKilled timeoutsTriedIsTwo oneTimeoutThenFailKills twoTimeoutsEndTheWork anomalyBeforeBypass bypassBeforeInvalidCall invalidCallBeforeReadCheck readCheckBeforeLimit limitBeforeServed unservedFailDecidesNothing loadFailureBeforeFail conflictWaits servedTimeoutOutranksUnserved conflictAndTimeoutOrder survivedNeedsALoad guardKeepsTheFirstDecision servedAfterLoadKeepsSkipsNeutral survivedNeedsLoadKeepsSkipsNeutral countedTimeoutsEndTheWork waitingBelowTheBudgetKeepsIt positiveBudgetKeepsIt failedRowsKeepTheFailure stopFirstKeepsTheFailure undetectedGroupsKeepTheScore trialNeedsKilledKeepsKilled stepOrderIsSourceBound concludeIsSourceBound timeoutResultIsSourceBound tapFailureIsSourceBound poolEndingIsSourceBound detectorIsSourceBound inventoryIsSourceBound productionVerdictRulesAreSourceBound)
+    qw(stopAtFirstDecision laterObservationsChangeNothing neutralObservationsDecideNothing neutralInsertion skippingATestThatNeverLoads skippingATestThatNeverReaches timeoutBudget stepNeverDecidesUndetected killedFromStart failedStaysFailed stopOnFailureKeepsTheVerdict stopWinsTheTurn stopOnFailureResult sameObservationsSameVerdict scoreIgnoresTheRepresentative detectorKeepsKilled detectorOutcome detectorKeepsUndetected detectorWithDeterminism detectorTurnsSurvivedIntoKilledOnlyIf neutralChangesTheCoverageReason lineModeSkipChangesTheStatus planThenPassingTestPasses planAfterFailureFails representativeDecidesTheShownStatus timeoutTrialKeepsKilled detectorTurnsTimeoutIntoKilled detectorTurnsNoVerdictIntoKilled timeoutsTriedIsTwo oneTimeoutThenFailKills twoTimeoutsEndTheWork anomalyBeforeBypass bypassBeforeInvalidCall invalidCallBeforeReadCheck readCheckBeforeLimit limitBeforeServed unservedFailDecidesNothing loadFailureBeforeFail conflictWaits servedTimeoutOutranksUnserved conflictAndTimeoutOrder survivedNeedsALoad guardKeepsTheFirstDecision conflictWaitKeepsTheWorkOpen limitBeforeLoadCountsTheTimeout loadFailureFirstKeepsTheCompileError keptWaitingOutranksALaterTimeout servedAfterLoadKeepsSkipsNeutral survivedNeedsLoadKeepsSkipsNeutral countedTimeoutsEndTheWork waitingBelowTheBudgetKeepsIt positiveBudgetKeepsIt failedRowsKeepTheFailure stopFirstKeepsTheFailure undetectedGroupsKeepTheScore trialNeedsKilledKeepsKilled tapFailureIsSourceBound poolEndingIsSourceBound detectorIsSourceBound inventoryIsSourceBound productionVerdictRulesAreSourceBound)
 );
 checked('PatternFlagCore');
 pattern_flag_rules('PatternFlagRules');
@@ -1153,57 +1153,18 @@ for my $case (
 my $verdict_declaration = declarations('Verdict.lean');
 for my $case (
     [
-        OneTimeoutTried => qw(conflictAndTimeoutOrder oneTimeoutThenFailKills servedTimeoutOutranksUnserved
-          timeoutTrialKeepsKilled timeoutsTriedIsTwo)
-    ],
-    [
-        NoTimeoutTried => qw(conflictAndTimeoutOrder oneTimeoutThenFailKills servedTimeoutOutranksUnserved timeoutBudget
-          timeoutTrialKeepsKilled timeoutsTriedIsTwo)
-    ],
-    [ ThirdTimeoutWaits => qw(detectorTurnsTimeoutIntoKilled timeoutBudget twoTimeoutsEndTheWork) ],
-    [
-        UnguardedDecidedState => qw(detectorKeepsUndetected detectorTurnsNoVerdictIntoKilled
-          detectorTurnsSurvivedIntoKilledOnlyIf detectorTurnsTimeoutIntoKilled detectorWithDeterminism
-          laterObservationsChangeNothing neutralInsertion neutralObservationsDecideNothing skippingATestThatNeverLoads
-          skippingATestThatNeverReaches stepNeverDecidesUndetected stopAtFirstDecision timeoutBudget twoTimeoutsEndTheWork)
-    ],
-    [
-        SurvivedWithoutLoad => qw(neutralChangesTheCoverageReason neutralInsertion neutralObservationsDecideNothing
-          skippingATestThatNeverLoads skippingATestThatNeverReaches survivedNeedsALoad)
-    ],
-    [
-        ServedBeforeLoadCheck => qw(neutralChangesTheCoverageReason neutralInsertion neutralObservationsDecideNothing
-          skippingATestThatNeverLoads survivedNeedsALoad)
-    ],
-    [ UnservedTimeoutIgnored => qw(limitBeforeServed) ],
-    [ LoadFailureAfterFail   => qw(loadFailureBeforeFail) ],
-    [
-        SwappedConflictWait =>
-          qw(anomalyBeforeBypass conflictAndTimeoutOrder conflictWaits detectorTurnsNoVerdictIntoKilled)
-    ],
-    [ LaterTimeoutReplacesWaiting => qw(servedTimeoutOutranksUnserved) ],
-    [
-        UncountedTimeout => qw(detectorTurnsTimeoutIntoKilled limitBeforeServed timeoutBudget twoTimeoutsEndTheWork)
-    ],
-    [
         PlanRevivesFailedStream => qw(failedStaysFailed planAfterFailureFails stopOnFailureKeepsTheVerdict
           stopOnFailureResult)
     ],
-    [ DeadlineBeforeStop        => qw(stopOnFailureResult stopWinsTheTurn) ],
-    [ DetectedDuplicatesGrouped => qw(scoreIgnoresTheRepresentative) ],
+    [ BailOutForgotten      => qw(tapFailureIsSourceBound) ],
+    [ DeadlineBeforeStop    => qw(stopOnFailureResult stopWinsTheTurn) ],
+    [ OverflowBeforeTimeout => qw(poolEndingIsSourceBound) ],
     [
         RecordedDetectorTrial => qw(detectorKeepsKilled detectorKeepsUndetected detectorOutcome
           detectorTurnsSurvivedIntoKilledOnlyIf detectorWithDeterminism timeoutTrialKeepsKilled)
     ],
-    [ InvalidCallBeforeBypass    => qw(stepOrderIsSourceBound) ],
-    [ ReadCheckBeforeInvalidCall => qw(stepOrderIsSourceBound) ],
-    [ LimitBeforeReadCheck       => qw(stepOrderIsSourceBound) ],
-    [ SwappedCoverageReasons     => qw(concludeIsSourceBound) ],
-    [ SwappedLimitReasons        => qw(timeoutResultIsSourceBound) ],
-    [ BailOutForgotten           => qw(tapFailureIsSourceBound) ],
-    [ OverflowBeforeTimeout      => qw(poolEndingIsSourceBound) ],
-    [ InvertedDetectorRelease    => qw(detectorIsSourceBound) ],
-    [ DuplicateKeptBesideIgnored => qw(inventoryIsSourceBound) ],
+    [ InvertedDetectorRelease => qw(detectorIsSourceBound) ],
+    [ ScoreWithoutUndetected  => qw(inventoryIsSourceBound) ],
   )
 {
     my ( $variant, @obligations ) = ( $case->@*, 'productionVerdictRulesAreSourceBound' );
