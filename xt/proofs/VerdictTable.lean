@@ -105,4 +105,91 @@ def digests : List (String × Option Nat) := [("-", none), ("x", some 0), ("y", 
 /-- One status for each role of the score. -/
 def scored : List Status := [.killed, .survived, .timeout]
 
+/-! ## The spelling of a state -/
+
+def spellStatus : Status → String
+  | .killed => "Killed"
+  | .survived => "Survived"
+  | .noCoverage => "NoCoverage"
+  | .timeout => "Timeout"
+  | .compileError => "CompileError"
+  | .noVerdict => "NoVerdict"
+  | .ignored => "Ignored"
+  | .pending => "Pending"
+
+def spellRole : Role → String
+  | .detected => "detected"
+  | .undetected => "undetected"
+  | .outside => "outside"
+
+def spellReason : Reason → String
+  | .unreached => "unreached"
+  | .notLoaded => "not-loaded"
+  | .timeLimit => "time-limit"
+  | .outputLimit => "output-limit"
+  | .parse => "parse"
+  | .compilePhase => "compile-phase"
+  | .standalone => "standalone"
+  | .loadedAroundHook => "loaded-around-hook"
+  | .outsideCopy => "outside-copy"
+  | .noRecord => "no-record"
+  | .shimError => "shim-error"
+  | .unstableTest => "unstable-test"
+  | .conflictingTest => "conflicting-test"
+  | .projectChanged => "project-changed"
+  | .buildCopyNotUpdated => "build-copy-not-updated"
+  | .slotNotRestored => "slot-not-restored"
+  | .suppressed => "suppressed"
+  | .sameCodeAsOriginal => "same-code-as-original"
+  | .sameCodeAsMutant => "same-code-as-mutant"
+  | .interrupted => "interrupted"
+
+def spellTest (test : TestId) : String := if test = 0 then "current" else "earlier"
+
+def optional (spell : α → String) (value : Option α) : String := (value.map spell).getD "-"
+
+def spellWaiting (w : Waiting) : String :=
+  s!"{spellStatus w.status}:{spellReason w.reason}:{spellTest w.by_}"
+
+def fieldsOf (s : State) : List (String × String) :=
+  [("status", optional spellStatus s.status), ("served", if s.served then "1" else "0"),
+    ("tests", toString s.tests), ("by", optional spellTest s.by_), ("reason", optional spellReason s.reason),
+    ("waiting", optional spellWaiting s.waiting), ("timeouts", toString s.timeouts)]
+
+def spellFields (fields : List (String × String)) : String :=
+  if fields.isEmpty then "-" else String.intercalate " " (fields.map fun (name, value) => s!"{name}={value}")
+
+/-- The fields that the later state spells in another way. -/
+def changes (before after : State) : String :=
+  spellFields (((fieldsOf before).zip (fieldsOf after)).filterMap fun (b, a) =>
+    if b.2 == a.2 then none else some a)
+
+/-! ## The rows -/
+
+/-- The effects of the accepted observations, each with the observation that first has it. -/
+def effects : List (Effect × String × Observation) :=
+  accepted.foldl (init := []) fun seen (spelling, o) =>
+    let effect := classify sourceRules o
+    if seen.any (·.1 == effect) then seen else seen ++ [(effect, spelling, o)]
+
+def letter (index : Nat) : Char := Char.ofNat ('a'.toNat + index)
+
+def letterOf (o : Observation) : Char :=
+  if refused o then '!' else ((effects.findIdx? (·.1 == classify sourceRules o)).map letter).getD '?'
+
+def entries : List (String × Entry) :=
+  paths.flatMap fun (p, path) => digests.flatMap fun (d, digest) => scored.map fun status =>
+    (s!"{p}:{d}:{spellStatus status}", { path, digest, status })
+
+/-- Which of the later two entries `conclude_inventory` ignores. -/
+def ignoredOf (undetectedOnly : Bool) (first second third : Entry) : Char :=
+  match dedup undetectedOnly (fun _ => false) [first, second, third] with
+  | [_, .ignored, .ignored] => 'b'
+  | [_, .ignored, _] => '2'
+  | [_, _, .ignored] => '3'
+  | _ => '.'
+
+def inventoryOf (undetectedOnly : Bool) (first : Entry) : List Char :=
+  entries.flatMap fun (_, second) => entries.map fun (_, third) => ignoredOf undetectedOnly first second third
+
 end VerdictTable
