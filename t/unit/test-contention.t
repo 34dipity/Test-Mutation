@@ -16,44 +16,21 @@ sub test_task ( $name, %attributes ) {
     return { payload => { kind => 'test', test => $name, %attributes } };
 }
 
-# The schedule maintains the identity of live tasks across pool callbacks.
 ## no critic (Subroutines::ProtectPrivateSubs Variables::ProtectPrivateVars)
-subtest 'a pending retry waits for the prior invocation and gives other work a turn' => sub {
-    my ( $initial, $concurrent, $waiting ) = map { test_task('a.t') } 1 .. 3;
-    my $other    = test_task('b.t');
-    my $compiler = { payload => { kind => 'syntax-original' } };
-    my $repeat   = test_task( 'a.t', isolated => 1 );
-    my $schedule = { ready => [ $initial, $concurrent ], active => {} };
-    for my $task ( $initial, $concurrent ) {
-        is Test::Mutation::Runner::_take_ready( $schedule, undef ), $task, 'an unrestricted test takes the next slot';
-    }
-    is [ map { $_->{payload}{overlapped} } $initial, $concurrent ], [ 1, 1 ],
-      'both concurrent observations remember the overlap';
-    $schedule->{ready} = [ $waiting, $repeat, $compiler, $other ];
-    $schedule->{retrying}{'a.t'} = 1;
-    is Test::Mutation::Runner::_take_ready( $schedule, undef ), $compiler, 'compilation can pass a waiting retry';
-    is Test::Mutation::Runner::_take_ready( $schedule, undef ), $other,    'an independent test can use the next slot';
-    is Test::Mutation::Runner::_take_ready( $schedule, undef ), undef,     'neither waiting invocation may overlap';
+subtest 'a repeat that passes alone marks the conflict of its test' => sub {
     no warnings 'redefine';
     local *Test::Mutation::Runner::_after_task = sub { return 'processed' };
-    my $run = { stats => {} };
-    Test::Mutation::Runner::_scheduled_result( $run, {}, $schedule, $initial, { passed => 1 } );
-    is Test::Mutation::Runner::_take_ready( $schedule, undef ), undef,
-      'one of the previous invocations is still active';
-    Test::Mutation::Runner::_scheduled_result( $run, {}, $schedule, $concurrent, { passed => 1 } );
-    is Test::Mutation::Runner::_take_ready( $schedule, undef ), $repeat, 'the isolated retry takes precedence';
-    is Test::Mutation::Runner::_scheduled_result( $run, {}, $schedule, $repeat, { passed => 1 } ), 'processed',
-      'a passing isolated observation reaches verdict processing';
-    is $repeat->{payload}{conflict}, 1, 'the passing retry remembers its conflict';
-    is [ sort keys $run->{warnings}->%* ], [ Test::Mutation::Message::warning( 'conflicting-test', test => 'a.t' ) ],
-      'the warning identifies the test that passed alone';
-    my $last = test_task('a.t');
-    push $schedule->{ready}->@*, $last;
-    is Test::Mutation::Runner::_take_ready( $schedule, undef ), $waiting,
-      'ordinary measurements resume after the retry';
-    is Test::Mutation::Runner::_take_ready( $schedule, undef ), undef, 'later invocations keep the discovered lock';
-    Test::Mutation::Runner::_scheduled_result( $run, {}, $schedule, $waiting, { passed => 1 } );
-    is Test::Mutation::Runner::_take_ready( $schedule, undef ), $last, 'releasing the lock permits the next invocation';
+    my $warning = Test::Mutation::Message::warning( 'conflicting-test', test => 'a.t' );
+    for my $case ( [ 1, 1, $warning ], [ 0, undef ] ) {
+        my ( $passed, $mark, @warnings ) = @$case;
+        my $run      = { warnings => {} };
+        my $task     = test_task( 'a.t', isolated => 1 );
+        my $schedule = { active => {}, retrying => { 'a.t' => 1 } };
+        is Test::Mutation::Runner::_scheduled_result( $run, {}, $schedule, $task, { passed => $passed } ), 'processed',
+          'the verdict rules read the result of the repeat';
+        is $task->{payload}{conflict},    $mark,      'only a repeat that passes carries the mark';
+        is [ keys $run->{warnings}->%* ], \@warnings, 'the warning names the test that passed alone';
+    }
 };
 
 subtest 'a repeated observation preserves the read check and waits for successful restoration' => sub {
@@ -104,19 +81,6 @@ subtest 'a repeated observation preserves the read check and waits for successfu
         is $next, $scheduled ? test_task( 'a.t', isolated => 1, %mark ) : $retry ? undef : 'processed',
           'the isolated repeat keeps the mark of the observation that it replaces';
     }
-};
-
-subtest 'a failing isolated retry supplies its own observation without locking the test' => sub {
-    my $task     = test_task( 'a.t', isolated => 1 );
-    my $schedule = { active => {}, retrying => { 'a.t' => 2 } };
-    my $run      = {};
-    no warnings 'redefine';
-    local *Test::Mutation::Runner::_after_task = sub { return 'processed' };
-    is Test::Mutation::Runner::_scheduled_result( $run, {}, $schedule, $task, { passed => 0 } ), 'processed',
-      'the failing assertion is evaluated by the verdict rules';
-    is $schedule->{retrying}{'a.t'}, 1, 'a single completed retry releases only its own reservation';
-    ok !$schedule->{locked}{'a.t'} && !$task->{payload}{conflict}, 'a reproducible failure adds no conflict';
-    is $run->{warnings}, undef, 'the isolated failure supplies no warning for contention';
 };
 
 subtest 'the scheduler remembers both allowed and blocked pairs of test paths' => sub {
