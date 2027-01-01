@@ -85,12 +85,16 @@ sub expected_steps () {
     return \%after;
 }
 
+sub first_of_each_effect () {
+    my %first;
+    $first{ $effects[$_] } //= $_ for keys @effects;
+    return [ sort { $a <=> $b } values %first ];
+}
+
 sub first_wrong_step ($step) {
     local $SIG{__WARN__} = sub ($warning) { die $warning };
     my $after = expected_steps();
-    my %first;
-    $first{ $effects[$_] } //= $_ for keys @effects;
-    for my $order ( [ sort { $a <=> $b } values %first ], [ keys @observations ] ) {
+    for my $order ( first_of_each_effect(), [ keys @observations ] ) {
         for my $number ( sort { $a <=> $b } keys %$after ) {
             my $state = state_of( $states[$number] );
             for my $index (@$order) {
@@ -99,6 +103,20 @@ sub first_wrong_step ($step) {
                 my $expected = $after->{$number}{ $effects[$index] };
                 return "state $number, effect $effects[$index]: $got, not $expected" if $got ne $expected;
             }
+        }
+    }
+    return;
+}
+
+sub first_wrong_anomaly ($step) {
+    my $start = { fields( $model->{start}[0][0] ) };
+    for my $row ( $model->{anomaly}->@* ) {
+        my ( $reason, $change ) = @$row;
+        my $expected = after( $start, $change );
+        for my $index ( first_of_each_effect()->@* ) {
+            my %test = ( $observations[$index]->%*, anomaly => { reason => $reason, detail => 'an anomaly' } );
+            my $got  = text_of( $step->( state_of($start), \%test ) );
+            return "$reason, effect $effects[$index]: $got, not $expected" if $got ne $expected;
         }
     }
     return;
@@ -151,6 +169,12 @@ subtest 'the code gives the state of every step of the model' => sub {
     is scalar @observations,                                5760,  'the columns give every observation';
     is scalar @effects,                                     5760,  'the table holds the effect of each one';
     is first_wrong_step( \&Test::Mutation::Verdict::step ), undef, 'every state and observation agree';
+};
+
+subtest 'the code gives the state of every anomaly of the model' => sub {
+    is [ map { $_->[0] } $model->{anomaly}->@* ], Test::Mutation::Status::of('NoVerdict')->reasons,
+      'the table holds each reason of a missing verdict';
+    is first_wrong_anomaly( \&Test::Mutation::Verdict::step ), undef, 'every anomaly agrees beside each effect';
 };
 
 subtest 'the code gives the conclusion of every state of the model' => sub {
