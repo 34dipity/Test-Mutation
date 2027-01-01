@@ -17,6 +17,20 @@ sub test_task ( $name, %attributes ) {
 }
 
 ## no critic (Subroutines::ProtectPrivateSubs Variables::ProtectPrivateVars)
+subtest 'the order of the runs gives the task whose number the core names' => sub {
+    ok my $order_of = Test::Mutation::Runner->can('_run_order'), 'the runner keeps its tasks by their numbers'
+      or return;
+    my $order = $order_of->( undef, sub { return } );
+    my ( $waiting, $repeat ) = ( test_task('a.t'), test_task( 'a.t', isolated => 1 ) );
+    my $compile = { payload => { kind => 'syntax' } };
+    $order->{offer}->($_) for $waiting, $repeat, $compile;
+    is [ map { $order->{take}->() } 1 .. 3 ], [ $repeat, $compile ], 'the repeat holds the earlier run of its test';
+    is [ map { $order->{ended}->( $_, { passed => 1 } ) } $compile, $repeat ], [qw(record conflict)],
+      'a compilation keeps its result, and a repeat that passes shows a conflict';
+    is $order->{take}->(),     $waiting, 'the earlier run follows the repeat';
+    is $order->{next_job}->(), undef,    'an empty inventory gives no job';
+};
+
 subtest 'a repeated observation preserves the read check and waits for successful restoration' => sub {
     for my $case (
         [ 'failed',         1, 0, 0, 0, 'confirm_read' ],

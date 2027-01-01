@@ -31,6 +31,7 @@ use Test::Mutation::Evidence;
 use Test::Mutation::Result;
 use Test::Mutation::Signals;
 use Test::Mutation::Schedule;
+use Test::Mutation::Scheduler;
 use Test::Mutation::Select;
 use Test::Mutation::Source;
 use Test::Mutation::Status;
@@ -1789,6 +1790,46 @@ sub _spread_jobs ( $schedule, $rules, $inventory ) {
         my $next = shift $waiting{$test}->@*;
         delete $waiting{$test} unless $waiting{$test}->@*;
         return $inventory->( $next->{mutant} );
+    };
+}
+
+sub _run_order ( $rules, $inventory ) {
+    my $state = Test::Mutation::Scheduler::start();
+    my ( %task_of, %known, $fresh );
+    my $moved  = sub ($step) { $state = $step->{state}; return $step };
+    my $beside = sub ( $test, $other ) {
+        return 1 if !$rules;
+        return $known{$test}{$other} //= Test::Mutation::Schedule::compatible( $rules, $test, $other ) ? 1 : 0;
+    };
+    my $draw = sub () {
+        undef $fresh;
+        $fresh = $inventory->() or return;
+        return { test => $fresh->{detector} // $fresh->{tests}[0], item => $fresh->{mutant} };
+    };
+    return {
+        offer => sub ($task) {
+            my $payload = $task->{payload};
+            my $test    = $payload->{kind} eq 'test' ? $payload->{test} : undef;
+            my $step    = $moved->( Test::Mutation::Scheduler::offer( $state, $test, $payload->{isolated} ? 1 : 0 ) );
+            $payload->{number} = $step->{number};
+            $task_of{ $step->{number} } = $task;
+            return;
+        },
+        take => sub () {
+            my $step = Test::Mutation::Scheduler::take( $state, $beside ) or return;
+            return delete $task_of{ $moved->($step)->{number} };
+        },
+        ended => sub ( $task, $result ) {
+            my $number = $task->{payload}{number};
+            return $moved->( Test::Mutation::Scheduler::ended( $state, $number, _ending($result) ) )->{action};
+        },
+        next_job => sub () {
+            my $step   = Test::Mutation::Scheduler::next_job( $state, $beside, $draw ) or return;
+            my $mutant = $moved->($step)->{item};
+            my $job    = $fresh || $inventory->($mutant);
+            undef $fresh;
+            return $job;
+        },
     };
 }
 
