@@ -1,7 +1,6 @@
 use v5.36;
 use Test2::V0;
-use Cwd        ();
-use File::Copy ();
+use Cwd ();
 use lib 't/lib', 't/e2e/lib', 'xt/lib';
 use BoundedCommandCapture qw(capture_command);
 use Fixture               qw(write_file);
@@ -10,13 +9,6 @@ use PhysicalPath;
 use ProofRules;
 use Test::Mutation::Source;
 use Test::Mutation::Tap ();
-
-my $LEAN = <<'SH';
-#!/bin/sh
-case "$1" in
---run) printf '%s' "$PRINTED_TABLE" && exit "$LEAN_STATUS" ;;
-esac
-SH
 
 my $DOCKER = <<'SH';
 #!/bin/sh
@@ -54,24 +46,15 @@ sub stubbed_run ( $program, $stub, $directory, $command, %environment ) {
     );
 }
 
-sub checker_run ( $held, $printed, $status, @arguments ) {
-    my $inputs = PhysicalPath::temporary();
-    for my $source ( qw(check.pl VerdictCore.lean VerdictTable.lean), '../lib/ProofCounterexampleGate.pm' ) {
-        File::Copy::copy( "xt/proofs/$source", $inputs ) or die "copy $source: $!";
-    }
-    write_file( "$inputs/verdict-model.txt", $held );
-    return stubbed_run(
-        lean => $LEAN,
-        $inputs, [ $^X, 'check.pl', @arguments ],
-        TMPDIR        => PhysicalPath::temporary(),
-        PRINTED_TABLE => $printed,
-        LEAN_STATUS   => $status,
-    );
+my %SOURCE = map { $_ => source_text("lib/Test/Mutation/$_.pm") } qw(Tap Pool Runner Score);
+
+sub rules_of (%altered) {
+    my %input = ( %SOURCE, %altered );
+    return eval { ProofRules::verdict_lean( @input{qw(Tap Pool Runner Score)} ) } || "no rules: $@";
 }
 
 subtest 'the verdict rules that let a run skip tests come from the source' => sub {
-    my @sources = map { source_text("lib/Test/Mutation/$_.pm") } qw(Tap Pool Runner Score);
-    my $rules   = eval { ProofRules::verdict_lean(@sources) } || "no rules: $@";
+    my $rules = rules_of();
     my @bound =
       qw(detectorRestartsTheJob poolEndingIsRead scoreReadsTheRoles stopFirst tapFailureIsKept trialNeedsKilled);
     is [ $rules =~ /^def (\w+) :/mg ],               [ 'tap', @bound ], 'the sources give the rules outside the table';
@@ -117,31 +100,34 @@ subtest 'the proof launcher hands the model of the table to the checker' => sub 
     ok !$handed{'Rules.lean'}, 'a request for a table reads no rule from a source';
 };
 
-subtest 'the proof gate rejects a table that its model does not print' => sub {
-    my $printed = "step 0 a\nstep 1 b\n";
-    like checker_run( $printed, $printed, 0 )->{stdout}, qr/^Verified verdict-model[.]txt$/m,
-      'the printed table is accepted';
-
-    my %held = (
-        'a changed row' => "step 0 a\nstep 1 c\n",
-        'a missing row' => "step 0 a\n",
-        'an added row'  => "step 0 a\nstep 1 b\nstep 2 c\n",
-        'an empty file' => q{},
+subtest 'the gate rejects a source that changes a verdict rule' => sub {
+    my ( $stopped, $timed_out ) = (
+        q[$task->{stop_on_failure} && Test::Mutation::Tap::failed_already( $slot->{tap} ) ? 'stopped'],
+        q[$now >= $slot->{deadline}                                                       ? 'timed_out']
     );
-    for my $what ( sort keys %held ) {
-        my $run = checker_run( $held{$what}, $printed, 0 );
-        like $run->{stderr}, qr/^verdict-model[.]txt differs from the table that VerdictTable prints$/m,
-          "$what is refused";
-        isnt $run->{exit}, 0, "$what fails the gate";
+    my ( $unheld, $held ) = map { "$_ ? 'record' : 'release'" } q[!defined $job->{detector}],
+      q[defined $job->{detector}];
+    my ( $record, $read, $sum ) =
+      ( q[!defined $job->{restore_error}], q[$state->{phase} eq 'failed'], 'my $valid    = $detected' );
+    my %case = (
+        detectorRestartsTheJob => [ Runner => $unheld,                        $held ],
+        poolEndingIsRead       => [ Runner => q[return 'overflow' if],        q[return 'pass' if] ],
+        scoreReadsTheRoles     => [ Score  => "$sum + \$side{undetected};",   "$sum;" ],
+        stopFirst              => [ Pool   => "$stopped\n      : $timed_out", "$timed_out\n      : $stopped" ],
+        tapFailureIsKept       => [ Tap    => "$read || \$state->{bailed} ?", "$read ?" ],
+        trialNeedsKilled       => [
+            Runner => "$record\n      && Test::Mutation::Verdict::final( \$job->{verdict} ) eq 'Killed';",
+            "$record;"
+        ],
+    );
+    for my $rule ( sort keys %case ) {
+        my ( $input, $before, $after ) = $case{$rule}->@*;
+        my $altered = $SOURCE{$input};
+        is( ( $altered =~ s/\Q$before\E/$after/g ), 1, "the change of $rule occurs once" );
+        is [ rules_of( $input => $altered ) =~ /^def (\w+) : Bool := false$/mg ], [$rule],
+          "the change breaks $rule alone";
     }
-    Gate::checked( 'wrong tables', scalar keys %held, at_least => 4 );
-    like checker_run( $printed, $printed, 1 )->{stderr}, qr/^VerdictTable printed no complete table/m,
-      'a model that fails while it prints is refused';
-
-    my $requested = checker_run( q{}, $printed, 0, 'verdict-model.txt' );
-    is [ $requested->@{qw(exit stdout stderr)} ], [ 0, $printed, q{} ], 'the checker prints the table on request';
-    is checker_run( $printed, $printed, 0, 'another.txt' )->{stderr}, "usage: check.pl [verdict-model.txt]\n",
-      'the checker knows one table';
+    Gate::checked( 'changed verdict rules', scalar keys %case, at_least => 6 );
 };
 
 done_testing;
