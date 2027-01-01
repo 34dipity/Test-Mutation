@@ -415,4 +415,116 @@ private theorem endKeepsSound {s : State} (sound : Sound s) (number : Nat) (resu
         rw [numberOf a (kept a ha) listed, numberOf b (kept b hb) (same ▸ listed)]
     · exact sound.apart a (kept a ha) b (kept b hb) listed same
 
+private theorem offerKeepsSound {s : State} (sound : Sound s) (test : Option Nat) (alone : Bool) :
+    Sound (offer s test alone) := by
+  have moved : (numbers (offer s test alone)).Perm (s.issued :: numbers s) := by
+    unfold numbers offer
+    simp only [List.map_append, List.map_cons, List.map_nil, List.append_assoc]
+    exact List.perm_middle
+  refine ⟨⟨moved.nodup_iff.mpr (List.nodup_cons.mpr ⟨?_, sound.unique.1⟩), ?_⟩, sound.marked, sound.apart⟩
+  · intro h
+    exact Nat.lt_irrefl _ (sound.unique.2 _ h)
+  · intro n h
+    rcases List.mem_cons.mp (moved.mem_iff.mp h) with rfl | h
+    · exact Nat.lt_succ_self _
+    · exact Nat.lt_succ_of_lt (sound.unique.2 n h)
+
+theorem stepKeepsSound {beside : Nat → Nat → Bool} {s after : State} (sound : Sound s)
+    (step : Step beside s after) : Sound after := by
+  cases step with
+  | offer test alone => exact offerKeepsSound sound test alone
+  | take _ t taken => exact takeKeepsSound sound taken
+  | ended number result => exact endKeepsSound sound number result
+
+theorem pathKeepsSound {beside : Nat → Nat → Bool} {s after : State} (sound : Sound s)
+    (path : Path beside s after) : Sound after := by
+  induction path with
+  | here => exact sound
+  | next _ _ _ step ih => exact stepKeepsSound ih step
+
+theorem startIsSound : Sound start :=
+  ⟨⟨by simp [numbers, start], by simp [numbers, start]⟩, by simp [OverlapIsMarked, start],
+    by simp [ApartRunsSingly, start]⟩
+
+private theorem numberNamesOneRun : ∀ (runs : List Run), (runs.map (·.number)).Nodup →
+    ∀ a ∈ runs, ∀ b ∈ runs, a.number = b.number → a = b
+  | [], _, _, h, _, _, _ => by cases h
+  | first :: rest, unique, a, ha, b, hb, same => by
+    rw [List.map_cons, List.nodup_cons] at unique
+    rcases List.mem_cons.mp ha with rfl | inA <;> rcases List.mem_cons.mp hb with rfl | inB
+    · rfl
+    · exact (unique.1 (List.mem_map.mpr ⟨b, inB, same.symm⟩)).elim
+    · exact (unique.1 (List.mem_map.mpr ⟨a, inA, same⟩)).elim
+    · exact numberNamesOneRun rest unique.2 a inA b inB same
+
+/-- A run keeps its test and its mark for as long as it runs. -/
+private theorem runKeepsItsMark {beside : Nat → Nat → Bool} {s after : State} (sound : Sound s)
+    (path : Path beside s after) :
+    s.issued ≤ after.issued ∧ (∀ t ∈ after.ready, t.number < s.issued → t ∈ s.ready) ∧
+      ∀ run ∈ s.running, ∀ later ∈ after.running, later.number = run.number →
+        later.test = run.test ∧ later.alone = run.alone ∧ (run.overlapped = true → later.overlapped = true) := by
+  induction path with
+  | here =>
+    refine ⟨Nat.le_refl _, fun _ h _ => h, ?_⟩
+    intro run member later hl same
+    have unique := (List.nodup_append.mp sound.unique.1).2.1
+    have equal := numberNamesOneRun _ unique later hl run member same
+    subst equal
+    exact ⟨rfl, rfl, id⟩
+  | next middle _ _ step ih =>
+    obtain ⟨grows, origin, keeps⟩ := ih
+    cases step with
+    | offer test alone =>
+      refine ⟨Nat.le_succ_of_le grows, ?_, keeps⟩
+      intro t h small
+      simp only [offer, List.mem_append, List.mem_singleton] at h
+      rcases h with h | rfl
+      · exact origin t h small
+      · exact absurd small (Nat.not_lt.mpr grows)
+    | take _ t taken =>
+      obtain ⟨member, _, issued, _, waiting, running⟩ := takenTicket taken
+      refine ⟨issued ▸ grows, fun u h small => origin u (waiting u h) small, ?_⟩
+      intro run hr later hl same
+      rw [running] at hl
+      cases kind : t.test with
+      | none => rw [kind] at hl; exact keeps run hr later hl same
+      | some test =>
+        rw [kind] at hl
+        rcases runOfBegun hl with ⟨old, mo, rfl⟩ | rfl
+        · rw [markedNumber] at same
+          have facts := keeps run hr old mo same
+          rw [markedTest, markedAlone]
+          exact ⟨facts.1, facts.2.1, fun h => markedKeepsTheMark _ _ _ (facts.2.2 h)⟩
+        · have known : run.number ∈ s.running.map (·.number) := List.mem_map.mpr ⟨run, hr, rfl⟩
+          have small := sound.unique.2 run.number (List.mem_append.mpr (.inr known))
+          have early := origin t member (show t.number < s.issued from (show t.number = run.number from same) ▸ small)
+          have both : run.number ∈ s.ready.map (·.number) := List.mem_map.mpr ⟨t, early, same⟩
+          exact absurd rfl ((List.nodup_append.mp sound.unique.1).2.2 _ both _ known)
+    | ended number result =>
+      rcases endedRun everyRule middle number result with ⟨same, _⟩ | ⟨_, _, _, same⟩ <;> rw [same]
+      · exact ⟨grows, origin, keeps⟩
+      · exact ⟨grows, origin, fun run hr later hl number => keeps run hr later (List.mem_of_mem_eraseP hl) number⟩
+
+/-- A failure or a timeout that a job records comes from a run that no other run of its test ever overlapped.
+`moment` is any state between the start and the end of that run. -/
+theorem recordedFailureRanAlone {beside : Nat → Nat → Bool} {moment last : State} {run : Run} {result : Result}
+    (reached : Path beside start moment) (runs : run ∈ moment.running) (path : Path beside moment last)
+    (stillRuns : ∃ later ∈ last.running, later.number = run.number) (failed : result = .fail ∨ result = .timeout)
+    (records : (ended everyRule last run.number result).1 = .record) :
+    ∀ other ∈ moment.running, other.number ≠ run.number → other.test ≠ run.test := by
+  have sound := pathKeepsSound startIsSound reached
+  obtain ⟨later, member, number, kind⟩ : ∃ later ∈ last.running, later.number = run.number ∧
+      actionOf everyRule later result = .record := by
+    rcases endedRun everyRule last run.number result with ⟨_, none⟩ | ⟨later, member, number, same⟩
+    · obtain ⟨later, member, number⟩ := stillRuns
+      exact absurd number (none later member)
+    · rw [same] at records
+      exact ⟨later, member, number, records⟩
+  obtain ⟨_, alone, mark⟩ := (runKeepsItsMark sound path).2.2 run runs later member number
+  intro other ho different same
+  have facts := sound.marked run runs other ho (Ne.symm different) same.symm
+  have marked := mark facts.1
+  rw [facts.2] at alone
+  rcases failed with rfl | rfl <;> simp [actionOf, everyRule, alone, marked] at kind
+
 end Scheduler
