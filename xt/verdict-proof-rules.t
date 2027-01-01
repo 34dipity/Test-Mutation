@@ -43,6 +43,18 @@ sub source_text ($path) {
     return Test::Mutation::Source::read_bytes($path);
 }
 
+sub stubbed_run ( $program, $stub, $directory, $command, %environment ) {
+    my $tools = PhysicalPath::temporary();
+    chmod oct '755', write_file( "$tools/$program", $stub ) or die "make the stub of $program executable: $!";
+    return capture_command(
+        command      => $command,
+        cwd          => $directory,
+        environment  => { %ENV, PATH => "$tools:$ENV{PATH}", %environment },
+        output_limit => 65_536,
+        timeout      => 60,
+    );
+}
+
 subtest 'the verdict rules that let a run skip tests come from the source' => sub {
     my $rules = ProofRules::verdict_lean( map { source_text("lib/Test/Mutation/$_.pm") } @SOURCES );
     like $rules, qr/^  \Q$_\E := true\n/m,          "$_ is bound to the production source" for @FLAGS;
@@ -78,18 +90,12 @@ subtest 'the proof gate checks the verdict model and its theorems' => sub {
 };
 
 subtest 'the proof launcher hands the model of the table to the checker' => sub {
-    my $tools = PhysicalPath::temporary();
-    chmod oct '755', write_file( "$tools/docker", $DOCKER ) or die "make the stub of Docker executable: $!";
-    my $run = capture_command(
-        command      => [ 'sh', 'xt/bin/check-measurement-proofs', 'verdict-model.txt' ],
-        cwd          => Cwd::getcwd(),
-        environment  => { %ENV, PATH => "$tools:$ENV{PATH}", HANDED_OVER => "$tools/handed-over" },
-        output_limit => 65_536,
-        timeout      => 60,
-    );
+    my $listing  = PhysicalPath::temporary() . '/handed-over';
+    my @launcher = ( 'sh', 'xt/bin/check-measurement-proofs', 'verdict-model.txt' );
+    my $run      = stubbed_run( docker => $DOCKER, Cwd::getcwd(), \@launcher, HANDED_OVER => $listing );
     is [ $run->@{qw(exit timed_out stdout stderr)} ], [ 0, 0, "perl check.pl verdict-model.txt\n", q{} ],
       'the container runs the checker with the requested table';
-    my %handed = map { $_ => 1 } split /\n/, -f "$tools/handed-over" ? source_text("$tools/handed-over") : q{};
+    my %handed = map { $_ => 1 } split /\n/, -f $listing ? source_text($listing) : q{};
     ok $handed{$_}, "the container receives $_"
       for qw(VerdictCore.lean VerdictTable.lean verdict-model.txt check.pl ProofCounterexampleGate.pm);
     ok !$handed{'Rules.lean'}, 'a request for a table reads no rule from a source';
