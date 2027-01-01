@@ -12,6 +12,7 @@ my $OUTPUT_LIMIT    = 16 * 1024 * 1024;
 my $CONTROL_SECONDS = 600;
 my $SPARE_SECONDS   = 30;
 my $SLOWDOWN        = 10;
+my $FAILED_TEST     = qr/^[#]\s+Failed test\b/m;
 
 sub _slurp ($path) {
     open my $handle, '<:raw', $path or die "cannot read $path: $!\n";
@@ -50,12 +51,14 @@ sub _answer ( $tree, $command, $seconds ) {
     my $summary = RealWorld::harness($printed) || {};
     my $signal  = $result->{signal};
     my $stopped = $result->{timed_out} || $result->{overflowed};
+    my $failed  = $stopped && $result->{stderr} =~ $FAILED_TEST;
     return {
-        exit    => $signal  ? 128 + $signal : $result->{exit},
-        limit   => $stopped ? 1             : 0,
-        seconds => Time::HiRes::time() - $started,
-        files   => $summary->{files},
-        failing => RealWorld::failing_files($printed),
+        exit     => $signal  ? 128 + $signal : $result->{exit},
+        limit    => $stopped ? 1             : 0,
+        reported => $failed  ? 1             : 0,
+        seconds  => Time::HiRes::time() - $started,
+        files    => $summary->{files},
+        failing  => RealWorld::failing_files($printed),
     };
 }
 

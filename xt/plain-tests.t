@@ -113,6 +113,22 @@ subtest 'the tests of a project answer for each mutant in a fresh copy' => sub {
       'the project keeps its files, and no copy stays';
 };
 
+subtest 'an answer tells a failure before the limit from a test that runs on' => sub {
+    my $waits = '1 while Calc::sum( 2, 3 ) != 5;';
+    my $asks  = 'is Calc::sum( 2, 3 ), 5, q{the sum};';
+    my %body  = (
+        't/reported.t' => "$asks $waits",
+        't/inner.t'    => "subtest inner => sub { $asks $waits };",
+        't/later.t'    => "TODO: { local \$TODO = 'later'; $asks } $waits",
+        't/silent.t'   => "$waits $asks",
+    );
+    my $root    = project( map { $_ => "use strict; use Test::More; use Calc; $body{$_} done_testing;" } keys %body );
+    my @mutants = map { mutant( $_, 'Killed', 4, q{+}, q{-}, killed_by => $_ ) } sort keys %body;
+    my $answers = verdicts( $root, @mutants )->{answers};
+    is [ map { $_->{limit} } $answers->@{ sort keys %body } ], [ 1, 1, 1, 1 ],   'each test runs past the limit';
+    is [ grep { $answers->{$_}{reported} } sort keys %body ],  ['t/reported.t'], 'and one of them failed first';
+};
+
 subtest 'a project is built with the mutant in its source' => sub {
     my $root  = project();
     my @built = ( [qw(mkdir blib)], [qw(cp -R lib blib/lib)] );
