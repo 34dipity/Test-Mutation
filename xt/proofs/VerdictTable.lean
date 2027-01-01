@@ -192,4 +192,67 @@ def ignoredOf (undetectedOnly : Bool) (first second third : Entry) : Char :=
 def inventoryOf (undetectedOnly : Bool) (first : Entry) : List Char :=
   entries.flatMap fun (_, second) => entries.map fun (_, third) => ignoredOf undetectedOnly first second third
 
+/-! ## The alternatives
+
+A row that an alternative changes makes the unit test fail for a code that follows the alternative. -/
+
+def alternatives : List (String × Rules) :=
+  [("decidedGuard", { sourceRules with decidedGuard := false }),
+    ("conflictWaits", { sourceRules with conflictWaits := false }),
+    ("limitBeforeLoad", { sourceRules with limitBeforeLoad := false }),
+    ("servedAfterLoad", { sourceRules with servedAfterLoad := false }),
+    ("loadFailureFirst", { sourceRules with loadFailureFirst := false }),
+    ("timeoutKeepsWaiting", { sourceRules with timeoutKeepsWaiting := false }),
+    ("timeoutStep", { sourceRules with timeoutStep := 0 }),
+    ("timeoutsTried", { sourceRules with timeoutsTried := 1 }),
+    ("waitsBelowBudget", { sourceRules with waitsBelowBudget := false }),
+    ("survivedNeedsLoad", { sourceRules with survivedNeedsLoad := false })]
+
+/-- One observation for each pair of effects that the source rules and the alternative give,
+since `step` reads only the test and the effect of an observation. -/
+def distinguished (r : Rules) : List Observation :=
+  (accepted.foldl (init := []) fun seen (_, o) =>
+    let pair := (classify sourceRules o, classify r o)
+    if seen.any (·.1 == pair) then seen else seen ++ [(pair, o)]).map Prod.snd
+
+def rowsChangedBy (r : Rules) : Nat :=
+  let observations := distinguished r
+  (stepped.map fun s => observations.countP fun o =>
+      changes s (step r s o) != changes s (step sourceRules s o)).sum +
+    states.countP fun s => changes s (conclude r s) != changes s (conclude sourceRules s)
+
+def inventoriesChanged : Nat :=
+  (entries.map fun (_, first) =>
+    ((inventoryOf true first).zip (inventoryOf false first)).countP fun (a, b) => a != b).sum
+
 end VerdictTable
+
+open VerdictTable VerdictCore
+
+def main : IO UInt32 := do
+  for (name, values) in columns do
+    IO.println s!"column\t{name}\t{String.intercalate "," values}"
+  for (head, observations) in groups do
+    IO.println s!"effects\t{head}\t{String.ofList (observations.map fun (_, o) => letterOf o)}"
+  for ((_, spelling, _), index) in effects.zipIdx do
+    IO.println s!"effect\t{letter index}\t{spelling}"
+  for (s, number) in states.zipIdx do
+    IO.println s!"state\t{number}\t{spellFields (fieldsOf s)}"
+  for (s, number) in stepped.zipIdx do
+    for ((_, _, o), index) in effects.zipIdx do
+      IO.println s!"step\t{number}\t{letter index}\t{changes s (step sourceRules s o)}"
+    IO.println s!"step\t{number}\t!\t{if s.status.isSome then "-" else "refused"}"
+  for (s, number) in states.zipIdx do
+    IO.println s!"conclude\t{number}\t{changes s (conclude sourceRules s)}"
+  for status in statuses do
+    IO.println s!"role\t{spellStatus status}\t{spellRole status.role}"
+  IO.println s!"entry\tpath\t{String.intercalate "," (paths.map Prod.fst)}"
+  IO.println s!"entry\tdigest\t{String.intercalate "," (digests.map Prod.fst)}"
+  IO.println s!"entry\tstatus\t{String.intercalate "," (scored.map spellStatus)}"
+  for (spelling, first) in entries do
+    IO.println s!"inventory\t{spelling}\t{String.ofList (inventoryOf true first)}"
+  let counts := (alternatives.map fun (name, rules) => (name, rowsChangedBy rules)) ++
+    [("dedupUndetectedOnly", inventoriesChanged)]
+  for (name, rows) in counts do
+    IO.println s!"alternative\t{name}\t{rows}"
+  return if counts.any (·.2 == 0) then 1 else 0
