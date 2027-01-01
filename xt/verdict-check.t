@@ -58,7 +58,9 @@ sub disputed ( $mutant, $answer, $control = \%PASS ) {
 }
 
 subtest 'the tests confirm a verdict that is right' => sub {
-    is disputed( mutant( 'Killed', killed_by => 't/a.t' ), \%FAIL ), [], 'the killing test fails with a killed mutant';
+    my $killed = mutant( 'Killed', killed_by => 't/a.t' );
+    is disputed( $killed, \%FAIL ), [], 'the killing test fails with a killed mutant';
+    is disputed( $killed, { %HANG, reported => 1 } ), [], 'or it reports a failure and then runs past the limit';
     is disputed( mutant($_), \%PASS ), [], "every test passes with a mutant that is $_"
       for qw(Survived NoCoverage Ignored);
     is disputed( mutant('Timeout'), \%HANG ), [], 'a test runs on with a mutant that timed out';
