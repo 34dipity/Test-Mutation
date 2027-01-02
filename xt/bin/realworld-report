@@ -47,6 +47,16 @@ sub mutant_lines ($mutant) {
     );
 }
 
+sub dispute_lines ($dispute) {
+    my ( $mutant, $answer ) = $dispute->@{qw(mutant answer)};
+    my $says = 'no answer of the tests';
+    if ( $answer && !$answer->{misplaced} ) {
+        $says = sprintf 'the tests exit %d after %.1f s', $answer->@{qw(exit seconds)};
+        $says .= "; $_ fails" for $answer->{failing}->@*;
+    }
+    return ( "dispute   $dispute->{kind}", mutant_lines($mutant), "    $says" );
+}
+
 sub report_lines ( $run, $record ) {
     my ( $tests, $prove, $mutation, $report ) = $record->@{qw(tests prove mutation report)};
     my @lines = (
@@ -74,6 +84,7 @@ sub report_lines ( $run, $record ) {
     else {
         push @lines, map { "stdout    $_" } $mutation->{stdout}->@*;
     }
+    push @lines, map { dispute_lines($_) } RealWorld::disputes($record)->@*;
     push @lines, map { "finding   $_" } RealWorld::findings( $run, $record )->@*;
     push @lines, map { "note      $_" } RealWorld::notes( $run, $record )->@*;
     return @lines;

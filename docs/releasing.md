@@ -42,6 +42,8 @@ Use a separate checkout for the release proposal so you can continue working dur
 The local release gate repeats these checks and runs the Windows check beside them.
 A failed connection to the Windows machine stops the gate.
 The gate also checks the whole mutation inventory, test coverage, the shim on its oldest interpreters, and real Perl distributions.
+For each mutant of a real distribution, it runs the tests of the distribution without the tool and refuses a verdict that they contradict.
+After `mise run realworld`, `mise x -- perl xt/bin/realworld-report` lists each contradiction with its source line.
 The self-measurement runs in a Linux container with a private PID namespace, no network, and a read-only source bundle.
 Run `mise run mutation` for an isolated measurement of the committed source or `mise run discover-mutants` for the isolated corpus checks.
 The gate builds the archive and runs `make disttest` with the pinned modules.

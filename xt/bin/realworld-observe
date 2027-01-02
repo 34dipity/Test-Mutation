@@ -10,6 +10,7 @@ use Time::HiRes ();
 use lib "$FindBin::Bin/../lib", "$FindBin::Bin/../../t/lib", "$FindBin::Bin/../../lib";
 use Library;
 use Oracle;
+use PlainTests;
 use RealWorld;
 
 # Runs inside the container of the real-world harness, as a user without rights and without the network.
@@ -242,6 +243,14 @@ sub observed ( $run, $environment ) {
     my $tests = truth( $run, "$place/tests", $run->{tests} );
     my $prove = "@{ $run->{tests} }" eq "@PROVE" ? $tests : truth( $run, "$place/prove", \@PROVE );
     my ( $mutation, $report ) = measured( $run, "$place/mutation", $environment->{jobs} );
+    my $verdicts = PlainTests::verdicts(
+        tree    => "$DISTRIBUTIONS/$run->{name}-$run->{version}",
+        build   => $run->{build},
+        command => $run->{tests},
+        mutants => $report ? $report->{mutants} : [],
+        place   => "$place/verdicts",
+        jobs    => $environment->{jobs},
+    );
     my $loads = $run->{run} eq $run->{name} ? load_sample( $run, "$place/load" ) : undef;
     my $probe;
 
@@ -266,6 +275,7 @@ sub observed ( $run, $environment ) {
         prove    => $prove,
         mutation => $mutation,
         report   => $report,
+        verdicts => $verdicts,
         ( defined $probe  ? ( compile_probe => $probe )  : () ),
         ( defined $repeat ? ( repeat        => $repeat ) : () ),
         ( defined $loads  ? ( loads         => $loads )  : () ),
