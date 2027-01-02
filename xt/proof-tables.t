@@ -3,6 +3,7 @@ use Test2::V0;
 use Cwd            ();
 use File::Basename ();
 use File::Copy     ();
+use File::Glob     ();
 use lib 't/lib', 't/e2e/lib', 'xt/lib';
 use BoundedCommandCapture qw(capture_command);
 use Fixture               qw(write_file);
@@ -85,7 +86,7 @@ subtest 'the proof launcher hands each model with its table to the checker' => s
 
 subtest 'the proof gate rejects each table that its model does not print' => sub {
     my @tables = sort keys %MODULES;
-    is \@tables, [ sort map { File::Basename::basename($_) } glob 't/unit/fixtures/*-model.txt' ],
+    is \@tables, [ sort map { File::Basename::basename($_) } File::Glob::bsd_glob('t/unit/fixtures/*-model.txt') ],
       'every table of a model has its modules';
     my $printed = "step 0 a\nstep 1 b\n";
     my $held    = checker_run( {}, $printed, 0 );
