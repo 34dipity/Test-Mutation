@@ -15,6 +15,7 @@ use Fixture qw(copy_of);
 use lib 't/shim/lib';
 use ShimHarness qw(project write_file write_spec run_bare run_command run_perl lib_dir);
 use Test::Mutation::Launch;
+use Test::Mutation::NativePath;
 use Test::Mutation::Runner;
 use Test::Mutation::Select;
 use Test::Mutation::Settings;
@@ -65,6 +66,16 @@ PERL
     );
     is $run->{status}, 0, 'the installed driver can read the observer' or diag $run->{stderr};
     is $run->{stdout}, "$installed/$runner\n$change", 'the installed copy receives the replacement from the outer shim';
+};
+
+subtest 'a warning of a run shows the letters of a native name' => sub {
+    my ( $cafe, $sun ) = ( "caf\xc3\xa9.txt", "\xe6\x97\xa5.txt" );
+    my $run = { warnings => {} };
+    Test::Mutation::Runner::_changed_paths( $run, [ "created $cafe", 'deleted plain.txt', "modified $sun" ] );
+    my @shown = map { Test::Mutation::NativePath::text($_) } $cafe, $sun;
+    is [ keys $run->{warnings}->%* ],
+      ["the project changed while the mutants ran: created $shown[0], deleted plain.txt, modified $shown[1]"],
+      'the text that the result carries to every report';
 };
 
 subtest 'a Windows project keeps its full native name when resolving work paths' => sub {

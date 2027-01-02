@@ -205,10 +205,10 @@ subtest 'a failed launch reports its command in the bytes of UTF-8' => sub {
     no warnings qw(once redefine);
     local *Win32::GetACP = sub { return 1252 };
     my $run = sub ($clock) {
-        run_tasks( $clock, sub { }, task( command => ["caf\xe9.exe"] ) );
+        run_tasks( $clock, sub { }, task( command => ["\x8cuvre.exe"] ) );
     };
     my ($result) = exercise( $run, [ undef, 2 ] )->{result}[1]->@*;
-    is $result->{errors}, "mutation: cannot start caf\xc3\xa9.exe: Windows error 2\n", 'as a program prints its own';
+    is $result->{errors}, "mutation: cannot start \xc5\x92uvre.exe: Windows error 2\n", 'as a program prints its own';
 };
 
 subtest 'the native call receives the memory limit of a task in bytes' => sub {

@@ -241,6 +241,38 @@ subtest 'the run refuses a comment that suppresses no mutant, and asks for names
       'the text of each refusal names the given file, in the order of the lines and of the checks';
 };
 
+subtest 'each refusal shows the letters of a native path beside the letters of its comment' => sub {
+    my $mark     = "\x{65e5}";
+    my @comments = (
+        comment( 1, "## no mutate $mark" ),
+        comment( 2, '## no mutate (nonesuch)' ),
+        own( 3, '## use mutate' ),
+        own( 4, "## no mutate sub: $mark" ),
+        own( 5, "## no mutate: $mark" ),
+        own( 6, '## no mutate' ),
+        comment( 7, '## no mutate (logical)' ),
+    );
+    my $refusals = sub ($path) {
+        return Test::Mutation::Suppression::refusals(
+            path           => $path,
+            suppression    => Test::Mutation::Suppression::parse( path => $path, comments => \@comments ),
+            mutants        => [],
+            require_names  => 1,
+            require_reason => 1
+        );
+    };
+    my ( $plain, $native ) = map { $refusals->("lib/$_.pm") } 'cafe', "caf\xc3\xa9";
+    my %seen   = map  { $_->{id} => 1 } $plain->@*;
+    my @listed = grep { /\Asuppression-(?!entry)/ } map { $_->id } Test::Mutation::Message::rows()->@*;
+    is [ sort keys %seen ], [ sort @listed ], 'the comments reach every refusal of the catalog that names a comment';
+    my $shown = Test::Mutation::NativePath::text("caf\xc3\xa9");
+    is [ map { $_->{text} } $native->@* ], [ map { $_->{text} =~ s/cafe/$shown/r } $plain->@* ],
+      'the two texts differ in the name of the file alone';
+    is [ map { [ $_->@{qw(line id)} ] } $native->@* ], [ map { [ $_->@{qw(line id)} ] } $plain->@* ],
+      'the name changes neither the line nor the kind of a refusal';
+    is $refusals->("lib/$shown.pm"), $native, 'a path in characters gives the same refusals';
+};
+
 subtest 'an entry of the configuration names its files, its mutators, and its reason' => sub {
     my $entry = Test::Mutation::Suppression->can('entry');
     ok $entry, 'the reader of an entry' or return;

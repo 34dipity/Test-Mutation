@@ -59,7 +59,8 @@ sub _invocation ( $result, $changes ) {
     my $undecided = grep { Test::Mutation::Status::of( $_->{status} )->incomplete } $result->entries->@*;
     push @caveats, "changes without a verdict: $undecided" if $undecided;
     my @told = map { { level => 'warning', message => _message($_) } } @caveats;
-    unshift @told, { level => 'error', message => _message($failure) } if defined $failure;
+    unshift @told, { level => 'error', message => _message( Test::Mutation::NativePath::text($failure) ) }
+      if defined $failure;
     return {
         executionSuccessful        => defined $failure ? JSON::PP::false : JSON::PP::true,
         toolExecutionNotifications => \@told,
