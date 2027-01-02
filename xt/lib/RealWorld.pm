@@ -3,6 +3,7 @@ use v5.36;
 use JSON::PP   ();
 use List::Util ();
 use TOML::Tiny ();
+use VerdictCheck;
 
 # The logic of the real-world harness: the table of the runs, the record of one run, and the judge of a record.
 # The program inside the container writes a record with these functions, and the gates on the host read it with them.
@@ -352,6 +353,11 @@ sub _different_verdicts ( $expected, $mutants ) {
     return scalar keys %unseen;
 }
 
+sub disputes ($record) {
+    my $report = $record->{report} or return [];
+    return VerdictCheck::disputes( $report->{mutants}, $record->{verdicts} || {} );
+}
+
 sub _seen ( $run, $record ) {
     my $report = $record->{report};
     my $tally  = tally( $report ? $report->{mutants} : [] );
@@ -362,11 +368,16 @@ sub _seen ( $run, $record ) {
         counts    => $tally->{counts},
         score     => $tally->{score},
         warned    => \%warned,
+        disputed  => { map { $_->{kind} => 1 } disputes($record)->@* },
         announced => announced( $record->{mutation}{stderr} ) || {},
         passes    => $record->{tests}{exit} == 0                 ? 1                                 : 0,
         stopped   => $report && $report->{baseline_failures}->@* ? 1                                 : 0,
         exit      => $report                                     ? _promised_exit( $report, $tally ) : undef,
     };
+}
+
+sub _dispute_of_kind ($kind) {
+    return [ $kind, sub ( $run, $record, $seen ) { $seen->{disputed}{$kind} } ];
 }
 
 my $NO_RECORD = 'the run has no record';
@@ -468,6 +479,7 @@ my @INVARIANTS = (
             return !defined $run->{config} && defined $found && defined $proved && $found != $proved;
         }
     ],
+    ( map { _dispute_of_kind($_) } VerdictCheck::kinds() ),
 );
 
 sub kinds () {
