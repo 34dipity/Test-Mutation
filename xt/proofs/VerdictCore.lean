@@ -1,12 +1,15 @@
 /-!
 # A model of how `Test::Mutation::Verdict` decides the status of a mutant
 
-The model follows `lib/Test/Mutation/Verdict.pm` and the parts of `Tap.pm`, `Pool.pm`, `Runner.pm`,
-and `Score.pm` that decide what one test observation contributes to the status of a mutant.
+The model specifies `lib/Test/Mutation/Verdict.pm`.
+It also describes the parts of `Tap.pm`, `Pool.pm`, `Runner.pm`, and `Score.pm` that decide
+what one test observation contributes to the status of a mutant.
 Each definition names the Perl code that it mirrors.
-The rules that a single edit of the Perl source can change are parameters,
-and `VerdictRules` supplies their values from the Perl text.
-Each theorem takes as hypotheses the rules that its proof uses, and every empirical premise is a hypothesis too.
+The rules are parameters, and each theorem takes as hypotheses the rules that its proof uses.
+`sourceRules` and `dedupUndetectedOnly` hold the rules of `Verdict.pm`.
+`VerdictTable` prints what these rules do, and `t/unit/verdict-model.t` runs the Perl code on every printed row.
+`VerdictRules` supplies the rules of the other modules from the Perl text.
+Every empirical premise is a hypothesis too.
 The model drops every `detail` text and abstracts test paths, function names, and digests as natural numbers.
 -/
 
@@ -160,10 +163,10 @@ def start : State :=
   { status := none, served := false, tests := 0, by_ := none, reason := none, waiting := none,
     timeouts := 0 }
 
-/-! ## The rules that the source supplies -/
+/-! ## The rules of a verdict -/
 
-/-- The rules of `Verdict.pm` that `VerdictRules` reads from the source.
-Each flag holds for the rule of the source, and its negation describes the rule that one edit gives. -/
+/-- The rules of `step`, `_timed_out`, and `conclude` in `Verdict.pm`.
+Each flag holds for the code, and its negation describes the rule that one edit gives. -/
 structure Rules where
   /-- `$TIMEOUTS_TRIED`. -/
   timeoutsTried : Nat
@@ -189,12 +192,15 @@ structure Rules where
   survivedNeedsLoad : Bool
   deriving DecidableEq, Repr
 
-/-- The rules of the source when the model was written.
-`Verdict.productionVerdictRulesAreSourceBound` checks the generated rules against these values. -/
+/-- The rules of `Verdict.pm`, which the table of `VerdictTable` compares with the behavior of the code. -/
 def sourceRules : Rules :=
   { timeoutsTried := 2, decidedGuard := true, conflictWaits := true, limitBeforeLoad := true,
     servedAfterLoad := true, loadFailureFirst := true, timeoutKeepsWaiting := true, timeoutStep := 1,
     waitsBelowBudget := true, survivedNeedsLoad := true }
+
+/-- `conclude_inventory` groups undetected entries alone; the negation groups every entry with a digest.
+The same table compares this rule with the code. -/
+def dedupUndetectedOnly : Bool := true
 
 /-! ## The transition -/
 

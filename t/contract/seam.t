@@ -3,6 +3,7 @@ use Test2::V0;
 use lib 't/contract/lib', 't/e2e/lib', 't/lib';
 use PhysicalPath;
 use Cwd               ();
+use Encode            ();
 use Errno             ();
 use File::Basename    ();
 use File::Spec::Win32 ();
@@ -15,6 +16,7 @@ use World;
 use Test::Mutation::CLI;
 use Test::Mutation::Error;
 use Test::Mutation::Interrupted;
+use Test::Mutation::NativePath;
 use Test::Mutation::Runner;
 use Test::Mutation::Tree;
 
@@ -299,6 +301,12 @@ subtest 'the errors of a run end the command with one line and the status of the
       'an error without a type is an internal error, and its line shows no place in the code';
     is $failing->( sub { die "first line\nsecond line\n" } ), [ 6, q{}, "mutation: internal error: first line\n" ],
       'an internal error of several lines keeps the first';
+    my $native = "cannot find caf\xc3\xa9";
+    my $line   = Encode::encode( 'UTF-8', Test::Mutation::NativePath::text($native) );
+    is $failing->( sub { die "$native\n" } ), [ 6, q{}, "mutation: internal error: $line\n" ],
+      'an internal error shows the letters of a native name';
+    is $failing->( sub { die "cannot find \x{65e5}\n" } ),
+      [ 6, q{}, "mutation: internal error: cannot find \xe6\x97\xa5\n" ], 'and keeps the letters of a text';
     is $failing->( sub { die "\n" } ), [ 6, q{}, "mutation: internal error: \n" ], 'an error without a text';
     is $failing->( sub { die bless {}, 'Some::Exception' } ), [ 6, q{}, "mutation: internal error: Some::Exception\n" ],
       'an exception object without a text names its class';

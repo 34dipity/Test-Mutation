@@ -2,17 +2,22 @@ import VerdictCore
 import VerdictRules
 
 /-!
-# The verdict model bound to the Perl source
+# The verdict model with the rules of the Perl code
 
-Each theorem instantiates `VerdictCore` with the rules that `VerdictRules` reads from the source,
+Each theorem instantiates `VerdictCore` with the rules of the code,
 and it discharges by evaluation each rule that its proof uses.
-A change to one of those rules in the source makes the evaluation fail at every theorem that depends on it.
+The table of `VerdictTable` compares the rules of `Verdict.pm` with the behavior of the code.
+`VerdictRules` reads the rules of the other modules from their source.
+A change to one of these rules makes the evaluation fail at every theorem that depends on it.
 The theorems on `sourceRules` with one changed rule show what each alternative rule breaks.
 -/
 
 namespace Verdict
 
 open VerdictCore VerdictRules
+
+/-- The rules of `Verdict.pm`. -/
+def verdict : Rules := sourceRules
 
 /-! ## Theorems over every observation -/
 
@@ -291,6 +296,30 @@ theorem guardKeepsTheFirstDecision :
         (runAll { sourceRules with decidedGuard := false } [servedFail 0, shimErrorAt 1]) = .noVerdict := by
   decide
 
+/-- With the wait swapped, a conflict of tests ends the work and a shim error waits for a later test. -/
+theorem conflictWaitKeepsTheWorkOpen :
+    (step { sourceRules with conflictWaits := false } start (conflictAt 0)).status = some .noVerdict ∧
+      (step { sourceRules with conflictWaits := false } start (shimErrorAt 0)).status = none := by
+  decide
+
+/-- A limit that `step` checks after the load ignores a timeout before the load. -/
+theorem limitBeforeLoadCountsTheTimeout :
+    (step { sourceRules with limitBeforeLoad := false } start (unservedTimeout 0)).timeouts = 0 := by
+  decide
+
+/-- A failing result that decides before the failed load counts a compile error as a detection. -/
+theorem loadFailureFirstKeepsTheCompileError :
+    (step { sourceRules with loadFailureFirst := false } start
+      { servedFail 0 with loadFailed := true, syntaxCheck := some .parse }).status = some .killed := by
+  decide
+
+/-- A later timeout that always replaces the waiting one hides a timeout after the load. -/
+theorem keptWaitingOutranksALaterTimeout :
+    final { sourceRules with timeoutKeepsWaiting := false }
+      (runAll { sourceRules with timeoutKeepsWaiting := false } [servedTimeout 0, unservedTimeout 1]) =
+        .noVerdict := by
+  decide
+
 /-- A `served` flag set before the return of a test that never loaded the mutant makes the test decide `Survived`. -/
 theorem servedAfterLoadKeepsSkipsNeutral :
     isNeutral (quiet 0) = true ∧
@@ -351,16 +380,7 @@ theorem trialNeedsKilledKeepsKilled :
         [servedTimeout 0, servedFail 1, servedTimeout 2]) = .timeout := by
   decide
 
-/-! ## Rules that the model transcribes -/
-
-theorem stepOrderIsSourceBound : stepChecksInOrder = true := by
-  decide
-
-theorem concludeIsSourceBound : concludeKeepsTheRest = true := by
-  decide
-
-theorem timeoutResultIsSourceBound : timeoutResultIsRead = true := by
-  decide
+/-! ## Rules that the model reads from the source -/
 
 theorem tapFailureIsSourceBound : tapFailureIsKept = true := by
   decide
@@ -371,16 +391,14 @@ theorem poolEndingIsSourceBound : poolEndingIsRead = true := by
 theorem detectorIsSourceBound : detectorRestartsTheJob = true := by
   decide
 
-theorem inventoryIsSourceBound : inventoryIsRead = true := by
+theorem scoreIsSourceBound : scoreReadsTheRoles = true := by
   decide
 
 /-- The generated rules equal the rules of the source when the model was written. -/
 theorem productionVerdictRulesAreSourceBound :
-    verdict = sourceRules ∧ Tap.kinds.all (fun k => tap.rows k == Tap.sourceRows k) = true ∧
-      tap.heldBytes = 1048576 ∧ stopFirst = true ∧ trialNeedsKilled = true ∧ dedupUndetectedOnly = true ∧
-      stepChecksInOrder = true ∧ concludeKeepsTheRest = true ∧ timeoutResultIsRead = true ∧
-      tapFailureIsKept = true ∧ poolEndingIsRead = true ∧ detectorRestartsTheJob = true ∧
-      inventoryIsRead = true := by
+    Tap.kinds.all (fun k => tap.rows k == Tap.sourceRows k) = true ∧ tap.heldBytes = 1048576 ∧
+      stopFirst = true ∧ trialNeedsKilled = true ∧ tapFailureIsKept = true ∧ poolEndingIsRead = true ∧
+      detectorRestartsTheJob = true ∧ scoreReadsTheRoles = true := by
   decide
 
 end Verdict

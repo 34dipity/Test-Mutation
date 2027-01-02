@@ -14,6 +14,7 @@ use Type::Params           qw(signature_for);
 use Test::Mutation::Clock;
 use Test::Mutation::Error;
 use Test::Mutation::Message;
+use Test::Mutation::NativePath;
 use Test::Mutation::Pool::Posix;
 use Test::Mutation::Signals;
 use Test::Mutation::Tap;
@@ -238,7 +239,7 @@ sub _start_windows ( $pool, $task, $now ) {
     $slot->{open}   = 0;
     my $text = Test::Mutation::Message::text_of(
         'command-unstartable',
-        command => $task->{command}[0],
+        command => Test::Mutation::NativePath::text( $task->{command}[0] ),
         reason  => "Windows error $code"
     );
     $slot->{errors} = Encode::encode( 'UTF-8', Test::Mutation::Message::line($text) );

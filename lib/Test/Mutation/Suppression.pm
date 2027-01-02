@@ -26,7 +26,7 @@ my $MUTANTS = ArrayRef [ InstanceOf ['Test::Mutation::Mutant'] ];
 signature_for parse => ( named => [ path => Str, comments => ArrayRef [$COMMENT] ], returns => Suppression );
 
 sub parse ($arg) {
-    my $path = $arg->path;
+    my $path = Test::Mutation::NativePath::text( $arg->path );
     my ( @directives, @refusals, $open );
     for my $comment ( grep { $_->{text} =~ $CANDIDATE } $arg->comments->@* ) {
         my ( $line, $text ) = $comment->@{qw(line text)};
@@ -153,7 +153,8 @@ sub refusals ($arg) {
 # The refusals of one directive that the grammar accepted: the names and the reason that the call asks for, and its use.
 sub _checked ( $arg, $directive ) {
     my $line = $directive->{line};
-    my %at   = ( path => $arg->path, line => $line, comment => $directive->{text} );
+    my $path = Test::Mutation::NativePath::text( $arg->path );
+    my %at   = ( path => $path, line => $line, comment => $directive->{text} );
     my $used = used( $directive, $arg->mutants );
     return (
         $arg->require_names && !$directive->{names} ? _refusal(

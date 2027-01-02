@@ -5,6 +5,7 @@ use Encode          ();
 use Types::Standard qw(Enum HashRef Slurpy Str Undef);
 use Type::Params    qw(signature_for);
 use Test::Mutation::Message;
+use Test::Mutation::NativePath;
 
 use overload q{""} => sub ( $self, @ ) { return Encode::encode( 'UTF-8', $self->message . "\n" ) }, fallback => 1;
 
@@ -19,7 +20,8 @@ has message => ( is => 'ro', isa => Str, required => 1 );
 signature_for raise => ( positional => [ Str, Slurpy [ HashRef [Str] ] ], returns => Undef );
 
 sub raise ( $id, $values ) {
-    my $message = Test::Mutation::Message::text_of( $id, $values->%* );
+    my %shown   = map { $_ => Test::Mutation::NativePath::text( $values->{$_} ) } keys $values->%*;
+    my $message = Test::Mutation::Message::text_of( $id, %shown );
     die __PACKAGE__->new( kind => Test::Mutation::Message::row($id)->kind, id => $id, message => $message );    ## no critic (ErrorHandling::RequireCarping)
 }
 
@@ -53,6 +55,7 @@ An uncaught error therefore prints its letters on a stream without an encoding.
 
 Dies with the error of a message of the catalog, with the given values in the slots of its text.
 The message must have the kind C<usage> or C<environment>.
+A value may hold the native bytes of a name, and the text holds its letters.
 
 =head1 ATTRIBUTES
 

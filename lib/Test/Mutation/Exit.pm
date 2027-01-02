@@ -33,26 +33,21 @@ has name    => ( is => 'ro', isa => Str, required => 1 );
 has signal  => ( is => 'ro', isa => Maybe [ Enum [@SIGNALS] ], required => 1 );
 has meaning => ( is => 'ro', isa => Str, required => 1 );
 
+my @TABLE =
+  map { __PACKAGE__->new( code => $_->[0], name => $_->[1], signal => $_->[2], meaning => $_->[3] ) } @ROWS;
+my %ROW = ( ( map { $_->name => $_ } @TABLE ), ( map { $_->signal => $_ } grep { defined $_->signal } @TABLE ) );
+
 signature_for rows => ( positional => [], returns => ArrayRef [ InstanceOf ['Test::Mutation::Exit'] ] );
 
 sub rows () {
-    return [ map { __PACKAGE__->new( code => $_->[0], name => $_->[1], signal => $_->[2], meaning => $_->[3] ) }
-          @ROWS ];
+    return [@TABLE];
 }
 
 signature_for row =>
   ( positional => [ Enum [ ( map { $_->[1] } @ROWS ), @SIGNALS ] ], returns => InstanceOf [__PACKAGE__] );
 
 sub row ($name) {
-    state $by_name = do {
-        my %table;
-        for my $row ( rows()->@* ) {
-            $table{ $row->name }   = $row;
-            $table{ $row->signal } = $row if defined $row->signal;
-        }
-        \%table;
-    };
-    return $by_name->{$name};
+    return $ROW{$name};
 }
 
 signature_for of => ( positional => [ Enum [ map { $_->[1] } @ROWS ] ], returns => Int );

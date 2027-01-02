@@ -790,7 +790,7 @@ sub _suppressed ($mutant) {
 
 # Tasks end in an order that changes from run to run, so the warnings form a set that the result sorts.
 sub _warn ( $run, $text ) {
-    $run->{warnings}{$text} = 1;
+    $run->{warnings}{ Test::Mutation::NativePath::text($text) } = 1;
     return;
 }
 

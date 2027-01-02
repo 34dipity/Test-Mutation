@@ -43,6 +43,12 @@ sub failed ($stem) {
     return Samples::result( baseline_failures => [$failure] );
 }
 
+sub unparsed ($stem) {
+    my $result = Samples::result( path => "lib/$stem.pm", statuses => ['CompileError'], root => "/project/$stem" );
+    $_->{reason} = 'parse' for $result->entries->@*;
+    return $result;
+}
+
 sub shows_the_letters ( $name, $make, $render ) {
     my ( $plain, $shown ) = map { $render->( $make->($_) ) } $ascii, $native;
     like $plain, qr/$ascii/, "$name names a file or a test";
@@ -122,7 +128,8 @@ subtest 'the log of a static analysis' => sub {
         $text =~ s/((?:%[0-9A-F]{2})+)/Encode::decode( 'UTF-8', pack 'H*', $1 =~ tr{%}{}dr )/ge;
         return $text =~ s/"[0-9a-f]{64}"/"digest of a place"/gr;
     };
-    shows_the_letters( 'a measurement', \&measured, $log );
+    shows_the_letters( 'a measurement',     \&measured, $log );
+    shows_the_letters( 'an invalid change', \&unparsed, $log );
 };
 
 subtest 'the event file' => sub {
@@ -161,6 +168,7 @@ subtest 'the lines of a command' => sub {
         return Test::Mutation::Report::Patch::render( text => $result->sources->{ $mutant->path }, mutant => $mutant );
     };
     shows_the_letters( 'a measurement',         \&measured, $run );
+    shows_the_letters( 'an invalid change',     \&unparsed, $run );
     shows_the_letters( 'a failed original run', \&failed,   $baseline );
     shows_the_letters( 'a patch',               \&measured, $patch );
 };

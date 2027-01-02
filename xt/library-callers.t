@@ -17,6 +17,7 @@ my %ENTRY = (
     'Test::Mutation::CompilerInputs::compile' =>
       'the O module of Perl calls compile in the copy that the runner writes as a compiler backend',
     'Test::Mutation::Environment::rows'    => 'xt/lib/Manual.pm writes the manual of the command from it',
+    'Test::Mutation::Exit::rows'           => 'xt/lib/Manual.pm writes the manual of the command from it',
     'Test::Mutation::Message::rows'        => 'xt/lib/Manual.pm writes the manual of the command from it',
     'Test::Mutation::Pool::Windows::count' =>
       'the clock of a caller receives the Windows selector as an IO::Select, whose own count cannot read it',
