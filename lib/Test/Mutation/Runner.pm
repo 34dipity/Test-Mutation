@@ -31,6 +31,7 @@ use Test::Mutation::Evidence;
 use Test::Mutation::Result;
 use Test::Mutation::Signals;
 use Test::Mutation::Schedule;
+use Test::Mutation::Scheduler;
 use Test::Mutation::Select;
 use Test::Mutation::Source;
 use Test::Mutation::Status;
@@ -1770,33 +1771,49 @@ sub _start_job ( $run, $job, $baseline ) {
     return $job->{tests}->@* ? _next_test( $run, $job, $baseline ) : _next_code( $run, $job );
 }
 
-sub _spread_jobs ( $schedule, $rules, $inventory ) {
-    my $active = $schedule->{active};
-    my ( %waiting, $drawn );
-    my $idle = sub ($test) {
-        return 0 if $active->{$test};
-        return !$rules || !grep { !_may_overlap( $schedule, $rules, $test, $_ ) } keys $active->%*;
+sub _run_order ( $rules, $inventory ) {
+    my $state = Test::Mutation::Scheduler::start();
+    my ( %task_of, %known, $fresh );
+    my $moved  = sub ($step) { $state = $step->{state}; return $step };
+    my $beside = sub ( $test, $other ) {
+        return 1 if !$rules;
+        return $known{$test}{$other} //= Test::Mutation::Schedule::compatible( $rules, $test, $other );
     };
-    return sub () {
-        my @idle = grep { $idle->($_) } keys %waiting;
-        while ( !@idle && ( my $job = $inventory->() ) ) {
-            my $test = $job->{detector} // $job->{tests}[0];
-            return $job if !defined $test || $idle->($test);
-            push $waiting{$test}->@*, { place => ++$drawn, mutant => $job->{mutant} };
-        }
-        my ($test) = sort { $waiting{$a}[0]{place} <=> $waiting{$b}[0]{place} } @idle ? @idle : keys %waiting;
-        return unless defined $test;
-        my $next = shift $waiting{$test}->@*;
-        delete $waiting{$test} unless $waiting{$test}->@*;
-        return $inventory->( $next->{mutant} );
+    my $draw = sub () {
+        undef $fresh;
+        $fresh = $inventory->() or return;
+        return { test => $fresh->{detector} // $fresh->{tests}[0], item => $fresh->{mutant} };
+    };
+    return {
+        offer => sub ($task) {
+            my $payload = $task->{payload};
+            my $step = $moved->( Test::Mutation::Scheduler::offer( $state, $payload->{test}, $payload->{isolated} ) );
+            $payload->{number} = $step->{number};
+            $task_of{ $step->{number} } = $task;
+            return;
+        },
+        take => sub () {
+            my $step = Test::Mutation::Scheduler::take( $state, $beside ) or return;
+            return delete $task_of{ $moved->($step)->{number} };
+        },
+        ended => sub ( $task, $result ) {
+            my $number = $task->{payload}{number};
+            return $moved->( Test::Mutation::Scheduler::ended( $state, $number, _ending($result) ) )->{action};
+        },
+        next_job => sub () {
+            my $step   = Test::Mutation::Scheduler::next_job( $state, $beside, $draw ) or return;
+            my $mutant = $moved->($step)->{item};
+            my $job    = $fresh || $inventory->($mutant);
+            undef $fresh;
+            return $job;
+        },
     };
 }
 
 sub _execute_jobs ( $run, $baseline, $inventory, $entries, $cache ) {
     my ( %unfinished, @checkpoints );
-    my $schedule = { ready => [], active => {}, retrying => {}, locked => {}, compatible => {} };
-    my $next_job = _spread_jobs( $schedule, $run->{rules}, $inventory );
-    my $finish   = sub ($job) {
+    my $order  = _run_order( $run->{rules}, $inventory );
+    my $finish = sub ($job) {
         _release( $run, $job );
         my $publish = _publish_finished( $run, $cache, _finish( $run, $job ), $entries, \%unfinished );
         if ($cache) { push @checkpoints, $publish }
@@ -1807,24 +1824,25 @@ sub _execute_jobs ( $run, $baseline, $inventory, $entries, $cache ) {
         my $once = Test::Mutation::Once::coalesce(
             sub {
                 while (1) {
-                    my $prepared = _take_ready( $schedule, $run->{rules} );
+                    my $prepared = $order->{take}->();
                     return $prepared if $prepared;
                     return           if keys %unfinished >= $run->{jobs};
-                    my $job = $next_job->() or return;
+                    my $job = $order->{next_job}->() or return;
 
                     # A job that an interruption leaves pending never runs its detector, so only a started job counts.
                     $run->{stats}{trials}++ if defined $job->{detector};
                     $cache->{checkpoint} ||= Test::Mutation::Store::checkpoints( $cache->{path} ) if $cache;
                     $unfinished{ $job->{mutant}->id } = $job;
                     my $task = _start_job( $run, $job, $baseline );
-                    if ($task) { push $schedule->{ready}->@*, $task }
-                    else       { $finish->($job) }
+                    if   ($task) { $order->{offer}->($task) }
+                    else         { $finish->($job) }
                 }
             },
             sub ( $task, $result ) {
-                my $follow = _scheduled_result( $run, $baseline, $schedule, $task, $result );
-                if ($follow) { push $schedule->{ready}->@*, $follow }
-                else         { $finish->( $task->{payload}{job} ) }
+                my $action = $order->{ended}->( $task, $result );
+                my $follow = _scheduled_result( $run, $baseline, $action, $task, $result );
+                if   ($follow) { $order->{offer}->($follow) }
+                else           { $finish->( $task->{payload}{job} ) }
                 return;
             },
             sub ($task) {
@@ -1854,7 +1872,7 @@ sub _execute_jobs ( $run, $baseline, $inventory, $entries, $cache ) {
     die $error if !$INTERRUPTION->check($error);    ## no critic (ErrorHandling::RequireCarping)
     $run->{interrupted} = $error->signal;
     $_->(1) for @checkpoints;
-    _pending_jobs( $next_job, $entries, values %unfinished );
+    _pending_jobs( $order->{next_job}, $entries, values %unfinished );
     return;
 }
 
@@ -1884,50 +1902,13 @@ sub _pending_jobs ( $next_job, $entries, @unfinished ) {
     return;
 }
 
-sub _may_overlap ( $schedule, $rules, $test, $other ) {
-    my $known = $schedule->{compatible}{$test} ||= {};
-    return $known->{$other} if exists $known->{$other};
-    return $known->{$other} = Test::Mutation::Schedule::compatible( $rules, $test, $other );
-}
-
-sub _take_ready ( $schedule, $rules ) {
-    my $ready  = $schedule->{ready};
-    my $active = $schedule->{active};
-    for my $at ( keys $ready->@* ) {
-        my $payload = $ready->[$at]{payload};
-        if ( $payload->{kind} eq 'test' ) {
-            my $test = $payload->{test};
-            next if $schedule->{retrying}{$test}                           && !$payload->{isolated};
-            next if ( $schedule->{locked}{$test} || $payload->{isolated} ) && $active->{$test};
-            next if $rules && grep { !_may_overlap( $schedule, $rules, $test, $_ ) } keys $active->%*;
-            my $peers = $active->{$test} ||= {};
-            if ( keys $peers->%* ) {
-                $_->{overlapped} = 1 for $payload, values $peers->%*;
-            }
-            $peers->{$payload} = $payload;
-        }
-        my ($task) = splice $ready->@*, $at, 1;
-        return $task;
-    }
-    return;
-}
-
-sub _scheduled_result ( $run, $baseline, $schedule, $task, $result ) {
+sub _scheduled_result ( $run, $baseline, $action, $task, $result ) {
     my $payload = $task->{payload};
-    return _after_task( $run, $baseline, $task, $result ) if $payload->{kind} ne 'test';
-    my $test   = $payload->{test};
-    my $active = $schedule->{active};
-    delete $active->{$test}{$payload};
-    delete $active->{$test} unless keys $active->{$test}->%*;
-    if ( $payload->{isolated} ) {
-        $schedule->{retrying}{$test}--;
-        if ( $result->{passed} ) {
-            $schedule->{locked}{$test} = 1;
-            $payload->{conflict} = 1;
-            _warn( $run, Test::Mutation::Message::warning( 'conflicting-test', test => $test ) );
-        }
+    if ( $action eq 'conflict' ) {
+        $payload->{conflict} = 1;
+        _warn( $run, Test::Mutation::Message::warning( 'conflicting-test', test => $payload->{test} ) );
     }
-    elsif ( $payload->{overlapped} && !$result->{passed} && !$result->{overflowed} ) {
+    elsif ( $action eq 'again' ) {
         my $job = $payload->{job};
         _collect($task);
         $job->{duration} += $result->{duration};
@@ -1941,7 +1922,6 @@ sub _scheduled_result ( $run, $baseline, $schedule, $task, $result ) {
         my $repeat = _next_test( $run, $job, $baseline ) or return;
         $repeat->{payload}{isolated} = 1;
         $repeat->{payload}{$_} = 1 for grep { $payload->{$_} } qw(confirm_read controlled);
-        $schedule->{retrying}{$test}++;
         $run->{stats}{verifications}++;
         return $repeat;
     }

@@ -197,13 +197,13 @@ subtest 'the checked rules reject changes to the production decisions' => sub {
 subtest 'an unfinished job keeps its admission slot until publication' => sub {
     for my $case (
         [
-            'if ($follow) { push',
-            'if ($follow) { delete $unfinished{ $task->{payload}{job}{mutant}->id }; push',
+            '$order->{offer}->($follow)',
+            'delete $unfinished{ $task->{payload}{job}{mutant}->id }; $order->{offer}->($follow)',
             'removing a job while an isolated retry is queued'
         ],
         [
-            'if ($follow) { push',
-            'if ($follow) { $finish->( $task->{payload}{job} ); push',
+            '$order->{offer}->($follow)',
+            '$finish->( $task->{payload}{job} ); $order->{offer}->($follow)',
             'publishing a job before its follow-up runs'
         ],
         [
@@ -3252,12 +3252,10 @@ subtest 'the tasks of every job are bounded as source-bound proof obligations' =
             compilerRetryRunsOnce => runner => 'if ( defined $original && !length $payload->{imports} &&',
             'if ( defined $original &&'
         ],
-        IsolatedRepeatWaits => [
-            isolatedRepeatSkipsTheWait => runner => '&& !$payload->{isolated};',
-            ';'
+        RepeatOfferedUnmarked => [
+            isolatedRepeatRunsOnce => runner => '$payload->{test}, $payload->{isolated} )',
+            '$payload->{test}, 0 )'
         ],
-        IsolatedRepeatUncounted =>
-          [ retryingCountsIsolatedRepeats => runner => "\$schedule->{retrying}{\$test}--;\n", q{} ],
         StopWithPendingCheckpoints =>
           [ poolStopsWhenIdle => pool => q[return 'stop' unless $pending;], q[return 'stop' if !$active;] ],
         CheckpointDeclinesWhenItMayWait => [
@@ -3312,32 +3310,31 @@ subtest 'the tasks of every job are bounded as source-bound proof obligations' =
             '[ 0 => substr( $path, 1, -1 ) ]'
         ],
         CompilationWithoutCause => [ syntaxChecksRunOnce => attribution => q[return 'compile-phase';], 'return;' ],
-        FinishedTestStaysActive =>
-          [ finishedTestLeavesTheActiveSet => runner => "    delete \$active->{\$test}{\$payload};\n", q{} ],
-        FinishedTestKeepsItsEntry => [
-            finishedTestLeavesTheActiveSet => runner =>
-              "    delete \$active->{\$test} unless keys \$active->{\$test}->%*;\n",
-            q{}
+        FinishedTestStaysActive => [
+            everyTaskReachesThePool => runner =>
+              '$moved->( Test::Mutation::Scheduler::ended( $state, $number, _ending($result) ) )->{action};',
+            'Test::Mutation::Scheduler::ended( $state, $number, _ending($result) )->{action};'
         ],
+        OfferedTaskForgotten =>
+          [ everyTaskReachesThePool => runner => "            \$task_of{ \$step->{number} } = \$task;\n", q{} ],
         PreparedTaskDropped =>
           [ everyTaskReachesThePool => runner => 'return $prepared if $prepared;', 'return if $prepared;' ],
         PublishedJobStaysUnfinished =>
           [ everyTaskReachesThePool => runner => "        delete \$unfinished->{\$id};\n", q{} ],
-        WaitingJobReplaced => [
-            spreadJobsKeepTheInventory => runner =>
-              'push $waiting{$test}->@*, { place => ++$drawn, mutant => $job->{mutant} };',
-            '$waiting{$test} = [ { place => ++$drawn, mutant => $job->{mutant} } ];'
+        DrawnJobStartsTwice => [
+            inventoryKeepsEachJob => runner => "            undef \$fresh;\n            return \$job;\n",
+            'return $job;'
         ],
         WaitingMutantPassedOver => [
-            spreadJobsKeepTheInventory => runner => 'return $inventory->( $next->{mutant} );',
-            'return $inventory->();'
+            inventoryKeepsEachJob => runner => '$fresh || $inventory->($mutant);',
+            '$fresh || $inventory->();'
         ],
         AnotherMutantPrepared => [
-            spreadJobsKeepTheInventory => runner => 'while ( !defined $mutant && $position < @$mutants ) {',
+            inventoryKeepsEachJob => runner => 'while ( !defined $mutant && $position < @$mutants ) {',
             'while ( $position < @$mutants ) {'
         ],
         InterruptionForgetsWaitingJobs => [
-            spreadJobsKeepTheInventory => runner => '_pending_jobs( $next_job, $entries, values %unfinished );',
+            inventoryKeepsEachJob => runner => '_pending_jobs( $order->{next_job}, $entries, values %unfinished );',
             '_pending_jobs( $inventory, $entries, values %unfinished );'
         ],
         IndexAdvancesInDeadCode => [

@@ -334,6 +334,34 @@ Each one fails `recordIsUnion` and the theorem of its rule.
 The model takes the streams that `_interpreter_streams` returns as given, and `Coverage::tests_for` stays outside the source rules.
 The rules read the source text, so another handler that replaces the whole record without naming the served map or the hits passes them.
 
+## Order of test runs
+
+`Test::Mutation::Scheduler` decides which task starts next, what the end of a test run means, and which job follows.
+`xt/proofs/Scheduler.lean` states these decisions as rules and proves what the rules give together.
+
+Two runs of one test can disturb each other, so a failure in an overlap repeats alone before a job records it.
+`recordedFailureRanAlone` proves that a recorded failure or timeout comes from a run that no other run of its test overlapped.
+`conflictingTestRunsSingly` proves that a test whose repeat passed never overlaps itself again.
+`repeatEndsItsJobStep` proves that a repeat asks for no other repeat.
+
+`everyTicketStartsOnce` proves that each start takes one waiting task and keeps the others.
+`idleSchedulerStartsATask` proves that a task starts whenever one waits and no test runs.
+`turnKeepsEachJob` proves that each choice of the next job takes one job and keeps the others.
+`turnEndsWithTheLastJob` proves that a choice finds a job for as long as one remains.
+`overlapIsTheLastResort` proves that a job starts beside its own first test only while the first test of every other job is busy too.
+
+A table binds `Scheduler.pm` to the model, as another table binds `Verdict.pm`.
+`xt/proofs/SchedulerTable.lean` prints what the model does with at most two running tests, three waiting tasks, and four jobs.
+It fails when leaving a rule out of the model changes no row.
+The repository holds the printed table as `t/unit/fixtures/scheduler-model.txt`, and the checker fails when the two differ.
+`t/unit/scheduler-model.t` runs `take`, `ended`, and `next_job` on every row and compares the whole state after each call.
+The test also runs a wrong version of these subroutines for each rule, and the table must refuse each of them.
+To change a rule, change the model and then print the table again:
+
+```sh
+mise run --quiet proofs -- scheduler-model.txt > t/unit/fixtures/scheduler-model.txt
+```
+
 ## Job progress
 
 A job of `_execute_jobs` issues each task after its first through one of nine edges.
@@ -362,7 +390,7 @@ The payload of a task names the job, the kind, and the test of the call that iss
 Each step names its arguments in the order of its callers, and `_after_task` gives each result to the step of its kind.
 The rule counts each mention of the test in `_next_test`, so the task runs the test that the step chose.
 It also reads the statement of `_compile_task` that chooses the switch of an original from the configuration alone.
-The scheduler gives the syntax check and the code comparison of one original the same key, so a result that crosses the two kinds comes from the same switch.
+The job loop gives the syntax check and the code comparison of one original the same key, so a result that crosses the two kinds comes from the same switch.
 The key also leaves out the job, and the rule reads the statements that compile an original in the project whatever job asks.
 `jobEdgesAreKnown` counts each call that issues a task or enters a step in every subroutine that makes it, so a new call turns the rule off.
 The same rule reads `_repeat_once` whole, which issues and marks the control repeat and the read check.
@@ -384,17 +412,17 @@ Every edit of a reviewed subroutine has a cost.
 `xt/proof-rules.t` fails, names the subroutine, and prints its digest.
 The person who edits the subroutine reads its rules again and records the digest in `%JOB_REVIEWED` of `xt/lib/ProofRules.pm`.
 
-`_take_ready` holds the other tasks of a test while an isolated repeat of that test is pending, and `retrying` counts those repeats.
-`idleQueueStartsATask` proves that `_take_ready` starts a task whenever no test runs and the ready queue holds every pending isolated repeat.
-`finishedTestLeavesTheActiveSet` binds the statements of `_scheduled_result` that take a test out of the active tests when its task ends, so no test is active when none runs.
-`everyTaskReachesThePool` reads the scheduler of `_execute_jobs` whole.
-The scheduler gives the pool each task that `_take_ready` starts, queues each follow-up, and keeps a job until `_publish_finished` publishes its entry.
-`_spread_jobs` chooses the job that starts next.
-It draws jobs from the inventory until the first test of one can start beside the active tests.
-The mutants of the jobs that it passed wait in their order, and it prepares each job again when its turn comes.
-`takeJob` models one choice: the first job whose first test can start, or the first job of all when no first test can.
-`everyJobIsTakenOnce` proves that each choice takes one job and keeps the others, and that a choice finds a job until the queue is empty.
-`spreadJobsKeepTheInventory` reads `_spread_jobs` whole.
+`_run_order` connects the job loop of `_execute_jobs` with the scheduler.
+It keeps each task by its number from its offer to its start, and it reports the end of each run to the scheduler.
+`everyTaskReachesThePool` reads these statements and the whole job loop.
+The loop gives the pool each task that the scheduler starts, offers each follow-up, and keeps a job until `_publish_finished` publishes its entry.
+`idleQueueStartsATask` proves from this rule that a task starts whenever one waits and no test runs.
+`isolatedRepeatAsksForNoOther` proves that an isolated repeat ends its step of the job.
+Its rule also reads that `_run_order` offers a repeat with its mark.
+`_run_order` draws a job from the inventory when the scheduler asks for one.
+The scheduler keeps the mutant of each job that waits, and the inventory prepares that job again when its turn comes.
+`everyJobIsTakenOnce` proves that each choice takes one job and keeps the others, and that a choice finds a job for as long as one remains.
+`inventoryKeepsEachJob` reads how `_run_order` draws and prepares a job.
 It also reads the last statement of `_execute_jobs`, which reports the jobs that wait after an interruption as pending.
 `poolStopsOnlyWhenIdle` proves that the pool stops only with no running task and no pending checkpoint.
 `idlePoolWaitsOnlyForATask` proves that the pool waits only while a task runs.
@@ -408,10 +436,12 @@ It reads that subroutine whole: both checkpoints decline through a false argumen
 The same rule requires every other return of `_save_observation` to report success.
 
 Counterexamples drop the marker or the memo of each repeat and keep the detector after a discarded trial.
-Others discard a trial without a detector and let an isolated repeat wait for itself.
-Two keep a test among the active tests after its task ends.
-Two more drop a task that `_take_ready` started and keep a published job among the unfinished jobs.
-Two lose a waiting job: another job of the same test replaces it, or an interrupted run reads the inventory alone.
+Others discard a trial without a detector and offer an isolated repeat without its mark.
+One forgets the state after the end of a run, so its test stays among the running tests.
+Three more forget an offered task, drop a task that the scheduler started, and keep a published job among the unfinished jobs.
+Four lose a job or start it twice.
+A drawn job starts again in the next turn, and the inventory prepares another mutant than the one whose turn came.
+An interrupted run reads the inventory alone and forgets the jobs that wait.
 The rest stop the pool with a pending checkpoint or decline an observation without a key.
 Eleven more keep the marker of an edge and break another premise of its rule.
 They pass no first verdict to the confirmation, retry a compilation that misses no operand, and check the syntax of a mutant after each of its checks.
@@ -435,7 +465,7 @@ The theorems bound the tasks of a job, and a job completes under three assumptio
 The model assumes that every task ends, which the deadlines of the pool give.
 It assumes that the pool and `Once::coalesce` give `_scheduled_result` one result for each task that a job issues.
 It assumes that the subroutines that `_start` calls leave the slots of the pool alone, so a slot holds a task from its start to its result.
-The scheduler answers each result with a follow-up or with the end of the job, and `noJobIssuesTasksForever` rules out a follow-up after every result.
+The job loop answers each result with a follow-up or with the end of the job, and `noJobIssuesTasksForever` rules out a follow-up after every result.
 The baseline and control runs of `_unmodified` start one task for each test of a fixed list and stay outside the model.
 The rules read `Runner.pm`, the checkpoints of the store, and the idle action, the flush, the start, the loop, and the result of the pool.
 They also read two values of other modules that a repeat depends on.

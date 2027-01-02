@@ -76,6 +76,7 @@ modules = [
   "Test::Mutation::Report::Terminal",
   "Test::Mutation::Result",
   "Test::Mutation::Schedule",
+  "Test::Mutation::Scheduler",
   "Test::Mutation::Score",
   "Test::Mutation::Selection",
   "Test::Mutation::Setting",
@@ -141,7 +142,7 @@ modules = [
 
 [layer.shell]
 uses = ["core", "adapter", "shell", "shim"]
-subs = 183
+subs = 181
 modules = ["Test::Mutation::Runner", "Test::Mutation::Select"]
 
 [layer.entry]

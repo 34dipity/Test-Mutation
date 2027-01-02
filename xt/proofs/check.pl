@@ -180,18 +180,27 @@ sub verify_table ( $module, $name ) {
     return;
 }
 
-die "usage: check.pl [verdict-model.txt]\n" if @ARGV && "@ARGV" ne 'verdict-model.txt';
-copied(qw(VerdictCore.lean VerdictTable.lean));
-checked('VerdictCore');
-if (@ARGV) {
-    my $table = printed_table('VerdictTable');
+my @tables = ( [qw(scheduler-model.txt Scheduler SchedulerTable)], [qw(verdict-model.txt VerdictCore VerdictTable)] );
+my @requested = grep { $_->[0] eq "@ARGV" } @tables;
+die 'usage: check.pl [', join( q{ | }, map { $_->[0] } @tables ), "]\n" if @ARGV && !@requested;
+for my $table ( @ARGV ? @requested : @tables ) {
+    my ( $name, $model, $printer ) = @$table;
+    copied( "$model.lean", "$printer.lean" );
+    checked($model);
+    if ( !@ARGV ) {
+        verify_table( $printer, $name );
+        next;
+    }
+    my $text = printed_table($printer);
     chdir $inputs or die "leave $work: $!";
-    print $table  or die "write the table: $!";
+    print $text   or die "write the table: $!";
     exit;
 }
-verify_table( 'VerdictTable', 'verdict-model.txt' );
 copied(
-    qw(Measurement.lean Contracts.lean CacheVerification.lean CacheVerificationContracts.lean ReportCompilerBoundaries.lean ReportCompilerBoundariesContracts.lean SelfMeasurementMemory.lean SelfMeasurementMemoryContracts.lean BoundedProcessCapture.lean BoundedProcessCaptureContracts.lean BoundedWindowsProcessCapture.lean BoundedWindowsProcessCaptureContracts.lean PublicationRules.lean Publication.lean PublicationContracts.lean Verdict.lean VerdictContracts.lean PatternFlagCore.lean PatternFlags.lean PatternFlagsContracts.lean PosixDeadlines.lean PosixDeadlinesContracts.lean CoverageRecord.lean CoverageRecordContracts.lean Outcome.lean OutcomeContracts.lean JobProgress.lean JobProgressContracts.lean)
+    qw(SchedulerContracts.lean Measurement.lean Contracts.lean CacheVerification.lean CacheVerificationContracts.lean ReportCompilerBoundaries.lean ReportCompilerBoundariesContracts.lean SelfMeasurementMemory.lean SelfMeasurementMemoryContracts.lean BoundedProcessCapture.lean BoundedProcessCaptureContracts.lean BoundedWindowsProcessCapture.lean BoundedWindowsProcessCaptureContracts.lean PublicationRules.lean Publication.lean PublicationContracts.lean Verdict.lean VerdictContracts.lean PatternFlagCore.lean PatternFlags.lean PatternFlagsContracts.lean PosixDeadlines.lean PosixDeadlinesContracts.lean CoverageRecord.lean CoverageRecordContracts.lean Outcome.lean OutcomeContracts.lean JobProgress.lean JobProgressContracts.lean)
+);
+verify_axioms( 'SchedulerContracts', 'Scheduler',
+    qw(idleSchedulerStartsATask everyTicketStartsOnce stepKeepsSound pathKeepsSound startIsSound recordedFailureRanAlone conflictingTestRunsSingly repeatEndsItsJobStep turnKeepsEachJob turnEndsWithTheLastJob overlapIsTheLastResort)
 );
 rules('Rules');
 checked('Measurement');
@@ -257,8 +266,9 @@ verify_axioms( 'OutcomeContracts', 'Outcome',
 job_progress_rules('JobProgressRules');
 checked('JobProgress');
 verify_axioms( 'JobProgressContracts', 'JobProgress',
-    qw(stepDecreases runsBounded tasksOfEveryJobAreBounded firstResultMayAskForTheRetry noJobIssuesTasksForever fixedPointRunsForever everyRuleIsNeeded idleQueueStartsATask everyJobIsTakenOnce poolStopsOnlyWhenIdle decliningCheckpointStaysPending idlePoolWaitsOnlyForATask isolatedRepeatRunsOnceIsSourceBound controlRepeatRunsOnceIsSourceBound readCheckRunsOnceIsSourceBound syntaxChecksRunOnceIsSourceBound recordAdvancesTheIndexIsSourceBound confirmationRunsOnceIsSourceBound discardDropsTheDetectorIsSourceBound codeComparisonRunsOnceIsSourceBound compilerRetryRunsOnceIsSourceBound isolatedRepeatSkipsTheWaitIsSourceBound retryingCountsIsolatedRepeatsIsSourceBound finishedTestLeavesTheActiveSetIsSourceBound everyTaskReachesThePoolIsSourceBound spreadJobsKeepTheInventoryIsSourceBound poolStopsWhenIdleIsSourceBound flushWaitsWhenNoTaskRunsIsSourceBound checkpointPublishesWhenItMayWaitIsSourceBound jobEdgesAreKnownIsSourceBound resultFollowsItsTaskIsSourceBound subroutinesKeepTheirReviewedTextIsSourceBound)
+    qw(stepDecreases runsBounded tasksOfEveryJobAreBounded firstResultMayAskForTheRetry noJobIssuesTasksForever fixedPointRunsForever everyRuleIsNeeded isolatedRepeatAsksForNoOther idleQueueStartsATask everyJobIsTakenOnce poolStopsOnlyWhenIdle decliningCheckpointStaysPending idlePoolWaitsOnlyForATask isolatedRepeatRunsOnceIsSourceBound controlRepeatRunsOnceIsSourceBound readCheckRunsOnceIsSourceBound syntaxChecksRunOnceIsSourceBound recordAdvancesTheIndexIsSourceBound confirmationRunsOnceIsSourceBound discardDropsTheDetectorIsSourceBound codeComparisonRunsOnceIsSourceBound compilerRetryRunsOnceIsSourceBound everyTaskReachesThePoolIsSourceBound inventoryKeepsEachJobIsSourceBound poolStopsWhenIdleIsSourceBound flushWaitsWhenNoTaskRunsIsSourceBound checkpointPublishesWhenItMayWaitIsSourceBound jobEdgesAreKnownIsSourceBound resultFollowsItsTaskIsSourceBound subroutinesKeepTheirReviewedTextIsSourceBound)
 );
+replayed(qw(Scheduler SchedulerContracts)) == 0 or die "scheduler kernel replay failed: $?";
 replayed(
     qw(Rules Measurement Contracts BoundedProcessCaptureRules BoundedProcessCapture BoundedProcessCaptureContracts)) ==
   0
@@ -1211,7 +1221,14 @@ for my $case (
 }
 my $job_progress_declaration = declarations('JobProgress.lean');
 for my $case (
-    [ IsolatedRepeatUnmarked     => 'tasksOfEveryJobAreBounded', 'isolatedRepeatRunsOnceIsSourceBound' ],
+    [
+        IsolatedRepeatUnmarked => 'tasksOfEveryJobAreBounded',
+        'isolatedRepeatAsksForNoOther', 'isolatedRepeatRunsOnceIsSourceBound'
+    ],
+    [
+        RepeatOfferedUnmarked => 'tasksOfEveryJobAreBounded',
+        'isolatedRepeatAsksForNoOther', 'isolatedRepeatRunsOnceIsSourceBound'
+    ],
     [ ControlRepeatsAlways       => 'tasksOfEveryJobAreBounded', 'controlRepeatRunsOnceIsSourceBound' ],
     [ ReadCheckUnmarked          => 'tasksOfEveryJobAreBounded', 'readCheckRunsOnceIsSourceBound' ],
     [ RequestedRepeatUnmarked    => 'tasksOfEveryJobAreBounded', 'jobEdgesAreKnownIsSourceBound' ],
@@ -1221,8 +1238,6 @@ for my $case (
     [ DiscardKeepsDetector       => 'tasksOfEveryJobAreBounded', 'discardDropsTheDetectorIsSourceBound' ],
     [ CodeNeverSettles           => 'tasksOfEveryJobAreBounded', 'codeComparisonRunsOnceIsSourceBound' ],
     [ RetryWithImports           => 'tasksOfEveryJobAreBounded', 'compilerRetryRunsOnceIsSourceBound' ],
-    [ IsolatedRepeatWaits        => 'idleQueueStartsATask',      'isolatedRepeatSkipsTheWaitIsSourceBound' ],
-    [ IsolatedRepeatUncounted    => 'idleQueueStartsATask',      'retryingCountsIsolatedRepeatsIsSourceBound' ],
     [ StopWithPendingCheckpoints => 'poolStopsOnlyWhenIdle',     'poolStopsWhenIdleIsSourceBound' ],
     [
         CheckpointDeclinesWhenItMayWait => 'poolStopsOnlyWhenIdle',
@@ -1245,14 +1260,14 @@ for my $case (
     [ ReadCheckForgottenByIsolation    => 'tasksOfEveryJobAreBounded', 'readCheckRunsOnceIsSourceBound' ],
     [ ReadOperandKindZero              => 'tasksOfEveryJobAreBounded', 'compilerRetryRunsOnceIsSourceBound' ],
     [ CompilationWithoutCause          => 'tasksOfEveryJobAreBounded', 'syntaxChecksRunOnceIsSourceBound' ],
-    [ FinishedTestStaysActive          => 'idleQueueStartsATask',      'finishedTestLeavesTheActiveSetIsSourceBound' ],
-    [ FinishedTestKeepsItsEntry        => 'idleQueueStartsATask',      'finishedTestLeavesTheActiveSetIsSourceBound' ],
+    [ FinishedTestStaysActive          => 'idleQueueStartsATask',      'everyTaskReachesThePoolIsSourceBound' ],
+    [ OfferedTaskForgotten             => 'idleQueueStartsATask',      'everyTaskReachesThePoolIsSourceBound' ],
     [ PreparedTaskDropped              => 'idleQueueStartsATask',      'everyTaskReachesThePoolIsSourceBound' ],
     [ PublishedJobStaysUnfinished      => 'idleQueueStartsATask',      'everyTaskReachesThePoolIsSourceBound' ],
-    [ WaitingJobReplaced               => 'everyJobIsTakenOnce',       'spreadJobsKeepTheInventoryIsSourceBound' ],
-    [ WaitingMutantPassedOver          => 'everyJobIsTakenOnce',       'spreadJobsKeepTheInventoryIsSourceBound' ],
-    [ AnotherMutantPrepared            => 'everyJobIsTakenOnce',       'spreadJobsKeepTheInventoryIsSourceBound' ],
-    [ InterruptionForgetsWaitingJobs   => 'everyJobIsTakenOnce',       'spreadJobsKeepTheInventoryIsSourceBound' ],
+    [ DrawnJobStartsTwice              => 'everyJobIsTakenOnce',       'inventoryKeepsEachJobIsSourceBound' ],
+    [ WaitingMutantPassedOver          => 'everyJobIsTakenOnce',       'inventoryKeepsEachJobIsSourceBound' ],
+    [ AnotherMutantPrepared            => 'everyJobIsTakenOnce',       'inventoryKeepsEachJobIsSourceBound' ],
+    [ InterruptionForgetsWaitingJobs   => 'everyJobIsTakenOnce',       'inventoryKeepsEachJobIsSourceBound' ],
     [ IndexAdvancesInDeadCode          => 'tasksOfEveryJobAreBounded', 'recordAdvancesTheIndexIsSourceBound' ],
     [ AnotherTestReachesTheTask        => 'tasksOfEveryJobAreBounded', 'resultFollowsItsTaskIsSourceBound' ],
     [ KindChoosesTheSwitchOfAnOriginal => 'tasksOfEveryJobAreBounded', 'resultFollowsItsTaskIsSourceBound' ],

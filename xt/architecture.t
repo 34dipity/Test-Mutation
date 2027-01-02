@@ -400,8 +400,8 @@ for my $name ( sort keys %layer ) {
     note sprintf 'the %s layer holds %d modules and %d subs', $name, scalar @held, $subs;
 }
 my $kept = Architecture::kept( $map, \%library );
-Gate::checked( 'modules of the library',                    scalar @modules,                  at_least => 95 );
-Gate::checked( 'modules of the core',                       scalar $layer{core}{modules}->@*, at_least => 60 );
-Gate::checked( 'modules of the core that reach no finding', scalar $kept->@*,                 at_least => 27 );
+Gate::checked( 'modules of the library',                    scalar @modules,                  at_least => 96 );
+Gate::checked( 'modules of the core',                       scalar $layer{core}{modules}->@*, at_least => 61 );
+Gate::checked( 'modules of the core that reach no finding', scalar $kept->@*,                 at_least => 28 );
 
 done_testing;

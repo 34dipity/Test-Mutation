@@ -18,6 +18,8 @@ cp xt/proofs/BoundedProcessCapture.lean xt/proofs/BoundedProcessCaptureContracts
 	xt/proofs/BoundedWindowsProcessCapture.lean xt/proofs/BoundedWindowsProcessCaptureContracts.lean \
 	xt/proofs/CacheVerification.lean xt/proofs/CacheVerificationContracts.lean \
 	xt/proofs/Publication.lean xt/proofs/PublicationContracts.lean \
+	xt/proofs/Scheduler.lean xt/proofs/SchedulerTable.lean t/unit/fixtures/scheduler-model.txt \
+	xt/proofs/SchedulerContracts.lean \
 	xt/proofs/ReportCompilerBoundaries.lean xt/proofs/ReportCompilerBoundariesContracts.lean \
 	xt/proofs/SelfMeasurementMemory.lean xt/proofs/SelfMeasurementMemoryContracts.lean \
 	xt/proofs/VerdictCore.lean xt/proofs/VerdictTable.lean t/unit/fixtures/verdict-model.txt \
